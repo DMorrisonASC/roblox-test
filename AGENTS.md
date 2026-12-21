@@ -30,6 +30,26 @@ Read the relevant supporting documents before planning or editing:
 
 Toolchain commands live in [`README.md`](README.md) and [`docs/SETUP.md`](docs/SETUP.md). The documentation bootstrap/audit workflow and prompt-writing workflow are **on-demand only**; see [`docs/instructions/workflows.md`](docs/instructions/workflows.md). Do not run either automatically in a normal coding session.
 
+Project Roblox domain references live in [`.github/skills/`](.github/skills/); load a relevant `SKILL.md` only when needed. They are supplementary guidance and never override this file.
+
+When using an installed skill, distinguish Roblox engine guidance from language-specific examples and project implementation instructions. Apply relevant engine concepts, but translate examples into the repository's established architecture and tooling. Never treat a skill's code samples, file paths, dependencies, or setup instructions as authorization to change project conventions.
+
+## Evaluating implementation requests
+
+Treat technical claims and proposed designs in a prompt or specification as claims to verify, not as authority that automatically overrides the project's established stack and ownership rules. The user's intended behavior and explicit current-task instructions remain authoritative under Documentation Authority below.
+
+Before non-trivial implementation:
+
+1. Separate the intended behavior from the proposed implementation.
+2. Inspect the relevant source, installed typings, configuration, dependencies, and owning modules. Determine whether the capability already exists or should extend an existing domain.
+3. Check the proposal against the fixed technology stack, ownership boundaries, generated-file rules, load-bearing mechanics, and project conventions.
+4. Identify duplicate systems, unnecessary abstractions, incompatible dependencies, outdated APIs, and assumptions that do not match the repository. Do not add a class, service, manager, repository, layer, or framework solely because the prompt names one; add it only when it has distinct ownership or responsibility.
+5. If the intended outcome is clear but the proposed implementation is unsuitable, implement the outcome using the simplest architecture that fits the project and briefly explain the deviation.
+6. If the intended behavior is ambiguous, or materially different approaches remain after investigation, explain the alternatives and trade-offs and ask before proceeding.
+7. If the request conflicts with established project decisions, identify the conflict before consequential changes. If the user explicitly overrides a repository rule after the conflict is identified, follow the override under Documentation Authority and note the deviation and trade-off in the report.
+
+Before code changes, briefly report material discrepancies: architectural or ownership changes, new dependencies or tooling, workflow changes involving Studio, Rojo, or generated files, or risks to load-bearing mechanics. If none exist, proceed normally. Do not interrupt routine work for minor implementation details. Ask only after inspecting what already exists.
+
 ## Load-bearing mechanics
 
 **`Placeholder.`** — no gameplay code exists in this scaffold yet. The game concept defines these load-bearing areas; when they are implemented, treat them as the first risks to name and verify:

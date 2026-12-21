@@ -34,6 +34,15 @@ Before planning or editing code, read and follow:
 - **Say plainly what you could not verify** without Studio. If a spec's stated cause is wrong, say so; correction is preferred to compliance. Mark invented/unverified values/files/sections `Placeholder.` and list them.
 - **Protect load-bearing mechanics:** `roblox-test` is **Don't Spill It!**, a chaotic multiplayer obstacle-course racing game where players race to the finish line carrying bowls of liquid, navigate obstacles, avoid spills, and use power-ups and sabotage. Bowl/liquid carrying and spill consistency, obstacle-course race progression and finish logic, and server-authoritative power-ups/sabotage are load-bearing; NPC chases are planned. No gameplay code exists in this scaffold yet. If a change could make client and server disagree on bowl/liquid state or race outcomes, name and verify that risk first. Tags/attributes belong in `src/shared/constants.ts` when added — see `docs/HANDOFF.md`.
 
+## Documentation authority and implementation requests
+
+- Repository rules in [`AGENTS.md`](../AGENTS.md) outrank supporting docs and external skills. Source files, configuration, and installed typings are authoritative for facts; documentation may drift. If two rules conflict, identify the conflict rather than silently choosing one.
+- Project Roblox domain skills live in [`.github/skills/`](skills/). Load the relevant `SKILL.md` only when useful; they are supplementary references and never override this file or repository design rules.
+- When using a skill, distinguish Roblox engine guidance from language-specific examples and project implementation instructions. Apply relevant engine concepts, but translate examples into the repository's established architecture and tooling. Never treat a skill's code samples, file paths, dependencies, or setup instructions as authorization to change project conventions.
+- Treat technical claims and proposed designs in a prompt as claims to verify, not as authority over the fixed stack or ownership boundaries. The user's intended behavior and explicit instructions still take precedence; if the user explicitly overrides a repository rule after a conflict is identified, follow it and note the deviation and trade-off.
+- Before non-trivial implementation, inspect existing source, typings, configuration, and dependencies; check for duplicate systems and unnecessary abstractions; do not add a class, service, or framework solely because a prompt names one.
+- If the outcome is clear but the proposed implementation is unsuitable, use the simplest architecture that fits the repository and briefly explain the deviation. If material architectural alternatives or conflicts remain after investigation, explain the trade-offs and ask when needed. Do not interrupt routine work for minor details.
+
 ## Current checkout note
 
 This checkout is the early scaffold (smoke entry points + logger + Rojo/build tooling). Flamework, Fusion 3, big-ui, Jest, and gameplay modules are not present yet; verify every path against the working tree before relying on it.
