@@ -4,7 +4,7 @@ These standards apply to every change in this repository. Read [`project-overvie
 
 ## Operating contract
 
-1. **Verify APIs against the installed typings before writing code.** Not from memory of Roblox and not from memory of roblox-ts. Several hours have been lost to failures that were one typed signature away. Check `node_modules/@rbxts/types`, `node_modules/@rbxts/compiler-types`, and `node_modules/@flamework` when installed. The typings are the truth; the wiki is only a hint.
+1. **Verify APIs against the installed typings before writing code.** Not from memory of Roblox and not from memory of roblox-ts. Several hours have been lost to failures that were one typed signature away. Check `node_modules/@rbxts/types`, `node_modules/@rbxts/compiler-types`, and `node_modules/@flamework`. The typings are the truth; the wiki is only a hint.
 2. **`npm run build` must pass before reporting completion.** It is fast and catches roblox-ts's non-obvious restrictions. Report the actual exit code and errors verbatim. A red build is a finding; do not hide it.
 3. **Say plainly what you could not verify.** The developer runs the game in Studio and brings back logs. A log line is ground truth; do not dismiss its evidence because the code "should" work. Claiming runtime behaviour you did not observe is the one thing that reliably costs trust here.
 4. **When a spec's stated cause is wrong, say so.** The developer prefers the correction to compliance. Report where the prompt/spec was wrong about the project; that is expected, not a failure.
@@ -58,7 +58,7 @@ Never commit `out/`, `include/`, `node_modules/`, or `*.tsbuildinfo`. Source edi
 - **Requires explicit authorization:** running Jest, `jest-roblox`, or any test/harness that launches or drives Roblox Studio. Never run them just to check something. "Jest where present" does not mean permission to execute it.
 - **Do not run `npm run watch` and `npm run build` simultaneously** against the same `out/`; two compilers corrupt incremental state. If phantom type errors appear, stop, delete `out/tsconfig.tsbuildinfo`, and rebuild once.
 - Reading tests to understand stated behaviour is allowed; report what they claim without executing them.
-- Check `git diff --stat flamework.build` when Flamework is installed: silence after a refactor confirms the decorated dependency graph did not change.
+- Check `git diff --stat flamework.build` after a refactor: silence confirms the decorated dependency graph did not change.
 - Report honestly what compile-time/build checks prove and what still requires Studio verification.
 
 ## Placeholders and uncertainty

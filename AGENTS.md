@@ -6,7 +6,7 @@ Canonical instruction entry point for every AI coding agent working in this repo
 
 `roblox-test` is **Don't Spill It!**, a chaotic multiplayer obstacle-course racing game written in **roblox-ts** (TypeScript compiled to Luau) with **Flamework** for dependency injection and services/controllers, **Fusion 3** for reactive UI, **big-ui** for components, **Rojo** for the Roblox project tree, and **Jest** where present. Players race to the finish line while carrying bowls of liquid. They must navigate obstacles, avoid spilling their contents, and compete against other players using power-ups and sabotage abilities. The primary developer is a web developer, primarily React, so web intuition must be checked against Roblox realities below.
 
-> **Current checkout note.** This checkout is still the early roblox-ts scaffold: smoke-test entry points, a logger, build/lint tooling, and Rojo mapping. Flamework, Fusion, big-ui, Jest, and the gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are not present yet. Treat the game-concept mechanics in this document as requirements for the game being built and verify everything against the working tree before relying on a path. The detailed technical handoff is [`docs/HANDOFF.md`](docs/HANDOFF.md).
+> **Current checkout note.** This checkout is still the early roblox-ts scaffold: smoke-test entry points, a logger, build/lint tooling, Rojo mapping, and installed Flamework, Fusion 3, and big-ui packages and wiring. Jest and the gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are not present yet. Treat the game-concept mechanics in this document as requirements for the game being built and verify everything against the working tree before relying on a path. The detailed technical handoff is [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 These stack choices are fixed:
 
@@ -64,7 +64,7 @@ When changing any of these, inspect the owning module end to end, trace its call
 
 ## Mandatory coding standards
 
-- **Verify APIs against the installed typings** in `node_modules/@rbxts` (and `node_modules/@flamework` when Flamework is installed) before writing code. Do not work from memory of Roblox or roblox-ts; the installed typed signatures are the truth and the wiki is only a hint.
+- **Verify APIs against the installed typings** in `node_modules/@rbxts` and `node_modules/@flamework` before writing code. Do not work from memory of Roblox or roblox-ts; the installed typed signatures are the truth and the wiki is only a hint.
 - **`npm run build` must pass before reporting completion.** Report the command and exit code. A red build is reported verbatim; do not claim success without running it. Do not run `npm run watch` and `npm run build` against the same `out/` simultaneously.
 - **Say plainly what you could not verify.** Studio runtime behaviour is ground truth only when observed. Logs the user brings back are evidence; do not dismiss them because the code "should" work. Never claim runtime behaviour you did not observe.
 - **When a spec's stated cause is wrong, say so.** The developer prefers the correction to compliance. Report where a prompt/spec was wrong about the project; that is expected, not a failure.
@@ -79,7 +79,7 @@ When changing any of these, inspect the owning module end to end, trace its call
 
 - `out/**` — generated Luau emitted by roblox-ts from `src/**`; edit the TypeScript in `src/` instead.
 - `include/**` — compiler runtime files (`RuntimeLib.lua`, `Promise.lua`) written on build. Never edit and never commit. If the optional `jest-roblox` RuntimeLib workaround is enabled, only its vendored copy under `vendor/` is committed, as described in [`docs/instructions/roblox-ts-guide.md`](docs/instructions/roblox-ts-guide.md).
-- `flamework.build` — Flamework's generated decorator manifest, when Flamework is installed. It is committed and changes only when a decorated class or its dependencies change. Regenerate through the build; confirm an unrelated refactor leaves `git diff --stat flamework.build` silent.
+- `flamework.build` — Flamework's generated decorator manifest. It is committed and changes only when a decorated class or its dependencies change. Regenerate through the build; confirm an unrelated refactor leaves `git diff --stat flamework.build` silent.
 - `node_modules/**` and build-info files such as `out/tsconfig.tsbuildinfo` — managed by npm/build tooling. `package-lock.json` is updated by npm, not hand-edited.
 
 Also never commit `out/`, `include/`, `node_modules/`, or `.tsbuildinfo` files.
@@ -110,7 +110,7 @@ Full stack details, failure modes, and generated-file mechanics are in [`docs/in
 Before reporting completion:
 
 1. Read the relevant files and installed typings; confirm every path/symbol you rely on exists.
-2. Run `npm run build` and check the exit code. If Flamework is installed, check `git diff --stat flamework.build` when decorators/dependencies changed.
+2. Run `npm run build` and check the exit code. Check `git diff --stat flamework.build` when decorators/dependencies changed.
 3. Review the diff to confirm no generated file was hand-edited and comments were not trimmed.
 4. Report: what changed; what was verified against source/typings; build result; where the spec or docs were wrong; what could not be verified without Studio; any remaining risk to a load-bearing mechanic; and every `Placeholder.` left behind.
 

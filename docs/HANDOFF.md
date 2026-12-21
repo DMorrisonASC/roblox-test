@@ -27,7 +27,7 @@ The canonical always-on rules live in [`AGENTS.md`](../AGENTS.md) with detail in
 - **NPC chases** — if NPC opponents/chasers are added, behaviour dispatch and race participation must not strand a rig or corrupt race ownership.
 - **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts` when that registry exists.
 
-**Current checkout reality:** this repository is still the scaffold. `src/server/main.server.ts` prints `server up`, `src/client/main.client.ts` prints `client up`, both through `src/shared/logger.ts`. No gameplay modules, Flamework, Fusion, big-ui, or Jest are present yet. All game-system paths below are **`Placeholder.`** until that code lands.
+**Current checkout reality:** this repository is still the scaffold. `src/server/main.server.ts` prints `server up`, `src/client/main.client.ts` prints `client up`, both through `src/shared/logger.ts`. Flamework, Fusion 3, and big-ui are installed and wired; no gameplay modules or Jest harness are present yet. All game-system paths below are **`Placeholder.`** until that code lands.
 
 ## §2 Comment / documentation style
 
@@ -93,7 +93,7 @@ Generated — never hand-edit:
 
 - `out/**` — emitted Luau; edit `src/**`.
 - `include/RuntimeLib.lua`, `include/Promise.lua` — build-written runtime; never edit/commit. Only a patched `vendor/RuntimeLib.lua` for `jest-roblox` is committed if that harness is enabled.
-- `flamework.build` — Flamework decorator manifest when installed; commit build-produced changes, never hand-edit; `git diff --stat flamework.build` should be silent after non-decorator refactors.
+- `flamework.build` — Flamework decorator manifest; commit build-produced changes, never hand-edit; `git diff --stat flamework.build` should be silent after non-decorator refactors.
 - `node_modules/**`, `out/tsconfig.tsbuildinfo`, `*.tsbuildinfo` — never edit/commit.
 - `package-lock.json` — managed by npm, not manual edits.
 
@@ -102,7 +102,7 @@ Ownership boundaries: `src/shared/` is the only code both runtime sides may requ
 ## §5 Open items and flags
 
 - **Gameplay not implemented yet.** Bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, and NPC chases are target features from the Don't Spill It! concept; none exist in this checkout. **`Placeholder.`**
-- **Required target-stack packages not installed yet.** Flamework, Fusion 3, and big-ui are fixed stack choices required for the game (Jest is the test harness where tests exist), but they are absent from `package.json`/`tsconfig.json` in this scaffold. When adding them, follow [`instructions/roblox-ts-guide.md`](instructions/roblox-ts-guide.md) and `docs/SETUP.md` §6; do not introduce alternatives.
+- **Target-stack packages installed; feature code not started.** Flamework, Fusion 3, and big-ui are installed and wired in `package.json`, `tsconfig.json`, `default.project.json`, and `flamework.build` (Jest remains the test harness where tests exist and is not installed yet). Follow [`instructions/roblox-ts-guide.md`](instructions/roblox-ts-guide.md) and `docs/SETUP.md` §6; do not introduce alternatives.
 - **Docs referenced by legacy prompts absent here.** `TAGS.md`, `SHOP-PANEL-BRIEFING.md`, and a pre-existing detailed `docs/HANDOFF.md` were not present before this instruction setup; this file is the current handoff and marks prompt-supplied production paths `Placeholder.`. Do not claim they were verified against code that does not exist.
 - **No known application bugs or runtime claims.** Build and smoke run were previously observed green, but the current checkout has no game mechanics to verify in Studio.
 - **Studio/Jest safety.** No automated Studio-driving harness exists here yet. When Jest arrives, never execute it without explicit permission.

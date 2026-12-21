@@ -10,8 +10,8 @@ The repository is currently an early scaffold, not the finished game:
 
 - `src/server/main.server.ts` logs `server up`; `src/client/main.client.ts` logs `client up`; both import `shared/logger`.
 - `src/types/` is reserved for ambient `.d.ts` declarations and emits nothing.
-- `default.project.json` maps `out/server` → `ServerScriptService.TS`, `out/shared` → `ReplicatedStorage.TS`, `out/client` → `StarterPlayer.StarterPlayerScripts.TS`, plus `include` and `@rbxts` under `ReplicatedStorage.rbxts_include`.
-- Installed tooling is roblox-ts, TypeScript, `@rbxts/types`, `@rbxts/compiler-types`, ESLint/Prettier. Flamework, Fusion 3, big-ui, Jest, and gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are mandated for the game but are **not installed or present in this checkout yet**.
+- `default.project.json` maps `out/server` → `ServerScriptService.TS`, `out/shared` → `ReplicatedStorage.TS`, `out/client` → `StarterPlayer.StarterPlayerScripts.TS`, plus `include`, `@rbxts`, and `@flamework` under `ReplicatedStorage.rbxts_include`.
+- Installed tooling is roblox-ts, TypeScript, `@rbxts/types`, `@rbxts/compiler-types`, ESLint/Prettier, Flamework (`@flamework/core`, `@flamework/components`, and the transformer), Fusion 3, and big-ui. Jest and gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are mandated for the game but are **not present in this checkout yet**.
 
 Everything below marked **Placeholder.** comes from the game concept as target game architecture and must be verified against the working tree when that code exists.
 

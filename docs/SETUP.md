@@ -649,7 +649,8 @@ These files are already committed. This section records why they are shaped this
 		"moduleDetection": "force",
 		"strict": true,
 		"target": "ESNext",
-		"typeRoots": ["node_modules/@rbxts"],
+		"typeRoots": ["node_modules/@rbxts", "node_modules/@flamework"],
+		"plugins": [{ "transform": "rbxts-transformer-flamework" }],
 
 		"rootDir": "src",
 		"outDir": "out",
@@ -664,7 +665,7 @@ These files are already committed. This section records why they are shaped this
 - `noLib` and the `jsx` trio are required by roblox-ts — do not "clean them up".
 - `baseUrl: "src"` makes `shared/foo` an import path from anywhere.
 - `"include": ["src"]` prevents `eslint.config.ts` and `node_modules` type files from being compiled into the `rootDir` program (`TS6059` / `TS2344` errors otherwise).
-- Add `"node_modules/@flamework"` to `typeRoots` only when Flamework is installed — it is required by the target game stack but is not in this checkout yet (see §6).
+- `"node_modules/@flamework"` is in `typeRoots` and `rbxts-transformer-flamework` is configured for the installed Flamework stack; keep both when updating the stack (see §6).
 
 ### `default.project.json`
 
@@ -686,7 +687,8 @@ Rojo's map from disk to the Roblox DataModel:
 				"$path": "include",
 				"node_modules": {
 					"$className": "Folder",
-					"@rbxts": { "$path": "node_modules/@rbxts" }
+					"@rbxts": { "$path": "node_modules/@rbxts" },
+					"@flamework": { "$path": "node_modules/@flamework" }
 				}
 			},
 			"TS": { "$path": "out/shared" }
@@ -704,7 +706,7 @@ Rojo's map from disk to the Roblox DataModel:
 ```
 
 - `rbxts_include` → `include` is where the compiler puts `RuntimeLib.lua` and `Promise.lua`. It is generated on every build; **never edit it and never commit it.**
-- `@rbxts` under `node_modules` is how runtime packages (`@rbxts/fusion-3.0`, etc.) reach the game.
+- The `@rbxts` and `@flamework` mounts under `node_modules` are how runtime packages (`@rbxts/fusion-3.0`, `@rbxts/big-ui`, Flamework, etc.) reach the game.
 - A child with the same name does **not** override what the folder's own `$path` already provides — Rojo mounts both. If you ever need to override one generated file, add a `globIgnorePaths` entry to hide the original.
 
 ### `.gitignore`, `.prettierrc`, `eslint.config.ts`, `.vscode/`
@@ -811,13 +813,13 @@ logInfo("client up");
 
 ---
 
-## 6. Required target stack not yet installed (not part of base clone setup)
+## 6. Required target stack and test harness
 
-**These are not architecturally optional.** Flamework, Fusion 3, and big-ui are fixed stack choices required for Don't Spill It!; Jest is the test harness where tests exist. They are in this section because this checkout is still the scaffold and does **not** have them installed yet (`package.json`, `tsconfig.json`, and `default.project.json` do not reference them).
+**These are not architecturally optional.** Flamework, Fusion 3, and big-ui are fixed stack choices required for Don't Spill It!, and they are installed and wired in this checkout (`package.json`, `package-lock.json`, `tsconfig.json`, `default.project.json`, and the generated `flamework.build`). Jest is the test harness where tests exist; its packages and configuration are not installed yet.
 
-Why they are not installed by the base setup runbook: `npm ci` must reproduce the committed lockfile, and changing dependencies is an implementation task with its own review. A clean-clone setup must not add them or introduce alternatives unless the task calls for it. When the first Flamework/Fusion/big-ui feature is implemented, follow the wiring below and commit the resulting manifests/config. Do not treat their absence as permission to replace them with another framework.
+The commands and wiring below are the reference for recreating or upgrading the stack. Do not replace these frameworks with alternatives. Dependency changes remain implementation changes: let npm manage `package-lock.json` and commit build-produced manifest changes without hand-editing them.
 
-### Target stack — Flamework (dependency injection; required, not installed yet)
+### Target stack — Flamework (dependency injection; installed and wired)
 
 ```powershell
 npm i @flamework/core @flamework/components
@@ -839,7 +841,7 @@ and mount `@flamework` under `rbxts_include.node_modules` in `default.project.js
 
 `npm run build` writes **`flamework.build`** at the repo root. **Commit it.** It is the decorator manifest; it changes only when a decorated class or its dependencies change, and `git diff --stat flamework.build` being silent after a refactor is how you confirm you did not change the graph. Never hand-edit it.
 
-### Target stack — Fusion 3 and big-ui (required, not installed yet)
+### Target stack — Fusion 3 and big-ui (installed)
 
 ```powershell
 npm i @rbxts/fusion-3.0 @rbxts/big-ui

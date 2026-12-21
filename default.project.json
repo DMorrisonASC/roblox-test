@@ -13,7 +13,8 @@
 				"$path": "include",
 				"node_modules": {
 					"$className": "Folder",
-					"@rbxts": { "$path": "node_modules/@rbxts" }
+					"@rbxts": { "$path": "node_modules/@rbxts" },
+					"@flamework": { "$path": "node_modules/@flamework" }
 				}
 			},
 			"TS": { "$path": "out/shared" }

@@ -25,7 +25,7 @@ Before planning or editing code, read and follow:
 
 ## Non-negotiable rules
 
-- **Verify APIs against installed typings** in `node_modules/@rbxts` (and `node_modules/@flamework` when present), never from memory or the wiki.
+- **Verify APIs against installed typings** in `node_modules/@rbxts` and `node_modules/@flamework`, never from memory or the wiki.
 - **`npm run build` must pass before reporting completion.** Report command, exit code, and any errors verbatim. Never run `npm run watch` and `npm run build` concurrently against the same `out/`.
 - **Never run Jest or any Studio-driving harness/test without explicit user authorization.** Studio is the developer's runtime; logs they provide are ground truth.
 - **Never manually edit generated files:** `out/**` (generated Luau), `include/**` (`RuntimeLib.lua`, `Promise.lua`), `flamework.build` (generated Flamework manifest — commit build changes, never hand-edit), `node_modules/**`, lockfiles by hand, or `.tsbuildinfo`. Never commit `out/`, `include/`, `node_modules/`.
@@ -45,4 +45,4 @@ Before planning or editing code, read and follow:
 
 ## Current checkout note
 
-This checkout is the early scaffold (smoke entry points + logger + Rojo/build tooling). Flamework, Fusion 3, big-ui, Jest, and gameplay modules are not present yet; verify every path against the working tree before relying on it.
+This checkout is the early scaffold (smoke entry points + logger + Rojo/build tooling, with Flamework, Fusion 3, and big-ui installed and wired). Jest and gameplay modules are not present yet; verify every path against the working tree before relying on it.
