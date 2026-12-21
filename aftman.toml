@@ -1,0 +1,4 @@
+# Aftman-compatible manifest for terminals whose PATH still resolves the Aftman shim.
+# Keep the pin in sync with rokit.toml.
+[tools]
+rojo = "rojo-rbx/rojo@7.7.0"

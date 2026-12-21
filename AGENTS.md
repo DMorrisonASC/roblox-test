@@ -1,0 +1,111 @@
+# AGENTS.md
+
+Canonical instruction entry point for every AI coding agent working in this repository. These instructions are always on. Codex reads this file automatically; Claude Code reaches it through the import in [`CLAUDE.md`](CLAUDE.md); Gemini CLI reaches it through the import in [`GEMINI.md`](GEMINI.md); VS Code Copilot receives the repository adapter in [`.github/copilot-instructions.md`](.github/copilot-instructions.md). If your harness does not load it automatically, read this file first.
+
+## Project and fixed technology stack
+
+`roblox-test` is **Don't Spill It!**, a chaotic multiplayer obstacle-course racing game written in **roblox-ts** (TypeScript compiled to Luau) with **Flamework** for dependency injection and services/controllers, **Fusion 3** for reactive UI, **big-ui** for components, **Rojo** for the Roblox project tree, and **Jest** where present. Players race to the finish line while carrying bowls of liquid. They must navigate obstacles, avoid spilling their contents, and compete against other players using power-ups and sabotage abilities. The primary developer is a web developer, primarily React, so web intuition must be checked against Roblox realities below.
+
+> **Current checkout note.** This checkout is still the early roblox-ts scaffold: smoke-test entry points, a logger, build/lint tooling, and Rojo mapping. Flamework, Fusion, big-ui, Jest, and the gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are not present yet. Treat the game-concept mechanics in this document as requirements for the game being built and verify everything against the working tree before relying on a path. The detailed technical handoff is [`docs/HANDOFF.md`](docs/HANDOFF.md).
+
+These stack choices are fixed:
+
+- **roblox-ts** is the TypeScript development environment.
+- **Flamework** handles dependency injection and services/controllers.
+- **Fusion 3** is based on **SolidJS**, not React.
+- **big-ui** is **Bootstrap**, not a framework.
+- **Rojo** manages the Roblox project tree.
+- **Jest**, where present, is the test harness; its Studio-driving tests must not be run without explicit authorization.
+- Do not introduce alternative frameworks or dependencies without a clear technical justification. When a spec asks for ceremony or a framework this project does not need, say so and propose the smaller solution with its trade-off named.
+
+## Required reading before making changes
+
+Read the relevant supporting documents before planning or editing:
+
+1. [`docs/instructions/project-overview.md`](docs/instructions/project-overview.md) — domain, load-bearing mechanics, architecture, ownership, and source map.
+2. [`docs/instructions/coding-standards.md`](docs/instructions/coding-standards.md) — operating contract, comment style, design principles, placeholders, and reporting.
+3. [`docs/instructions/roblox-ts-guide.md`](docs/instructions/roblox-ts-guide.md) — roblox-ts, Flamework, Fusion 3, big-ui, Roblox UI, Jest, and generated-file rules.
+4. [`docs/instructions/roblox-ui-guide.md`](docs/instructions/roblox-ui-guide.md) — Roblox UI layout and structure preferences: flex-like flow, `AutomaticSize`, `UIFlexItem`, grids, scrolling, uniform composition scaling, fixed-pixel exceptions, and cross-platform UI rules. Read before building or restructuring any UI.
+5. [`docs/HANDOFF.md`](docs/HANDOFF.md) — detailed technical handoff. Consult it when beginning unfamiliar work, especially before changing architecture or a load-bearing mechanic. Verify its claims against the source; where documentation and source disagree, the source wins.
+
+Toolchain commands live in [`README.md`](README.md) and [`docs/SETUP.md`](docs/SETUP.md). The documentation bootstrap/audit workflow and prompt-writing workflow are **on-demand only**; see [`docs/instructions/workflows.md`](docs/instructions/workflows.md). Do not run either automatically in a normal coding session.
+
+## Load-bearing mechanics
+
+**`Placeholder.`** — no gameplay code exists in this scaffold yet. The game concept defines these load-bearing areas; when they are implemented, treat them as the first risks to name and verify:
+
+- **Bowl carrying and liquid spill mechanics** — players race while carrying bowls of liquid and must avoid spilling. Changes to movement, carrying, collision, liquid state, or spill detection must not make the client's presentation of the bowl/liquid disagree with the server's authoritative state. If a change could cause that disagreement or make spilling behave inconsistently, that is the first risk to name and verify.
+- **Obstacle-course racing and finish flow** — course traversal, obstacle behaviour, checkpoints/finish detection, race start/end, and winner determination. Changes must not strand a racer or let client prediction disagree with authoritative race state.
+- **Power-ups and sabotage abilities** — server-authoritative effects that interact consistently for every racer; a second subsystem must not write state owned by the first.
+- **NPC chases** — if NPC opponents/chasers are added, their behaviour dispatch and participation in races must not strand a rig or corrupt race ownership.
+- **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts` when the registry exists. **`Placeholder.`** — not yet in this scaffold.
+
+When changing any of these, inspect the owning module end to end, trace its callers, and consult [`docs/HANDOFF.md`](docs/HANDOFF.md). Do not let a second subsystem write state owned by the first.
+
+## Mandatory coding standards
+
+- **Verify APIs against the installed typings** in `node_modules/@rbxts` (and `node_modules/@flamework` when Flamework is installed) before writing code. Do not work from memory of Roblox or roblox-ts; the installed typed signatures are the truth and the wiki is only a hint.
+- **`npm run build` must pass before reporting completion.** Report the command and exit code. A red build is reported verbatim; do not claim success without running it. Do not run `npm run watch` and `npm run build` against the same `out/` simultaneously.
+- **Say plainly what you could not verify.** Studio runtime behaviour is ground truth only when observed. Logs the user brings back are evidence; do not dismiss them because the code "should" work. Never claim runtime behaviour you did not observe.
+- **When a spec's stated cause is wrong, say so.** The developer prefers the correction to compliance. Report where a prompt/spec was wrong about the project; that is expected, not a failure.
+- **Preserve the detailed comment style.** Comments in this codebase are intentionally essayistic and load-bearing: every non-obvious decision carries a paragraph explaining why it is that way and what the alternative would cost; comments frequently name the bug they prevent. Match that style. Never "tidy", shorten, or delete comments as cleanup.
+- **Avoid placeholder or example values in comments.** Do not restate literal sample values or defaults in prose — for example `name = "john"` — because placeholders drift as code changes and a stale comment is confusing to read. The TypeScript declaration already conveys the type, and the code/constant is the source of truth for the value. Explain intent and rationale instead, refer to the symbol by name, and put concrete values in code/constants.
+- **When a decision changes, update the comment that argued for the old decision.** A comment arguing for a design and another arguing against it must not both be left behind.
+- **Mark invented or unverified values, files, and sections `Placeholder.`** and list them in the report.
+- **Never manually edit generated files** (see below).
+- **No new dependency or framework without clear technical justification.** Prefer existing stack and the smallest solution that fits.
+
+## Generated files — never edit by hand
+
+- `out/**` — generated Luau emitted by roblox-ts from `src/**`; edit the TypeScript in `src/` instead.
+- `include/**` — compiler runtime files (`RuntimeLib.lua`, `Promise.lua`) written on build. Never edit and never commit. If the optional `jest-roblox` RuntimeLib workaround is enabled, only its vendored copy under `vendor/` is committed, as described in [`docs/instructions/roblox-ts-guide.md`](docs/instructions/roblox-ts-guide.md).
+- `flamework.build` — Flamework's generated decorator manifest, when Flamework is installed. It is committed and changes only when a decorated class or its dependencies change. Regenerate through the build; confirm an unrelated refactor leaves `git diff --stat flamework.build` silent.
+- `node_modules/**` and build-info files such as `out/tsconfig.tsbuildinfo` — managed by npm/build tooling. `package-lock.json` is updated by npm, not hand-edited.
+
+Also never commit `out/`, `include/`, `node_modules/`, or `.tsbuildinfo` files.
+
+## Architecture and ownership
+
+- **Loose coupling, strict ownership.** Each subsystem owns its state and exposes narrow, intent-named queries and commands. Direct calls between services/controllers are fine when small; the rule is **no unnecessary direct calls**, not "no calls".
+- **One service per domain.** A domain owns everything about its state. Where two services would write one property, make one service own it as a **sum of named contributions**.
+- **Modular over monolithic.** A helper for two lines that two files need beats a service for two lines that one file needs. When a spec asks for ceremony — an interface with one implementation, a service for one method — say so; a smaller solution with a named trade-off beats a framework for a problem the project does not have.
+- Respect existing subsystem ownership and architectural boundaries. Do not bypass an owning service, duplicate its state, or move responsibility between client/server/shared without tracing the boundary.
+
+## Key stack traps
+
+- **Fusion 3 is SolidJS, not React.** A `Computed`'s dependencies are the `use()` calls that actually ran; a read inside an `if` is a subscription that exists only while that branch is taken. Read a `Value` with `Fusion.peek` or a `use` callback; there is no `.get()`.
+- **big-ui is Bootstrap, not a framework.** Props are taken at construction; changing contents means building a new component. There is no rerender, only rebuild.
+- **Roblox UI has no CSS.** No flexbox, margin, `calc()`, or media queries. Flex is `UIListLayout`/`UIFlexItem`; grids are `UIGridLayout`; relative sizing is `UDim2.fromScale`; `Scale` refers to the parent's size unless the chain reaches a `ScreenGui`. Web-developer translations go in comments.
+
+Full stack details, failure modes, and generated-file mechanics are in [`docs/instructions/roblox-ts-guide.md`](docs/instructions/roblox-ts-guide.md). Detailed Roblox UI layout/structure rules are in [`docs/instructions/roblox-ui-guide.md`](docs/instructions/roblox-ui-guide.md).
+
+## Testing and Studio safety
+
+- `npm run build` is a safe compile-time check and is required before reporting.
+- **Never run the Jest harness or any test that opens/drives Roblox Studio without explicit authorization.** `jest-roblox` drives Studio (`backend: "studio-cli"` where configured) and can disturb an open Studio session. Reading tests for stated behaviour is allowed; executing them requires the user's explicit go-ahead.
+- Do not start `rojo serve`/Studio automation or mutate an open place unless the task and user request require it. Report runtime verification that remains outstanding without Studio.
+
+## Verification and reporting
+
+Before reporting completion:
+
+1. Read the relevant files and installed typings; confirm every path/symbol you rely on exists.
+2. Run `npm run build` and check the exit code. If Flamework is installed, check `git diff --stat flamework.build` when decorators/dependencies changed.
+3. Review the diff to confirm no generated file was hand-edited and comments were not trimmed.
+4. Report: what changed; what was verified against source/typings; build result; where the spec or docs were wrong; what could not be verified without Studio; any remaining risk to a load-bearing mechanic; and every `Placeholder.` left behind.
+
+## Documentation Authority
+
+When instructions conflict, use this precedence:
+
+1. System and platform instructions.
+2. Explicit instructions from the user for the current task.
+3. This repository's AGENTS.md.
+4. Relevant supporting project documentation.
+5. External skills, examples, and recommendations.
+
+CLAUDE.md, GEMINI.md, and .github/copilot-instructions.md are derived adapters for AGENTS.md; if an adapter disagrees with AGENTS.md, AGENTS.md wins.
+
+Supporting documents provide additional detail and cannot override core project rules. Source code and installed typings remain authoritative for facts about what exists and for API signatures.
+
+If two rules at the same level conflict, identify the conflict rather than silently choosing one. If an explicit user instruction intentionally overrides a repository rule, follow it and note the deviation and trade-off in the report.

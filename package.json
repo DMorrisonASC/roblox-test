@@ -1,0 +1,36 @@
+{
+  "name": "roblox-test",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "node node_modules/roblox-ts/out/CLI/cli.js",
+    "watch": "node node_modules/roblox-ts/out/CLI/cli.js -w"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DMorrisonASC/roblox-test.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/DMorrisonASC/roblox-test/issues"
+  },
+  "homepage": "https://github.com/DMorrisonASC/roblox-test#readme",
+  "devDependencies": {
+    "@rbxts/compiler-types": "^3.0.0-types.0",
+    "@rbxts/types": "^1.0.966",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "eslint-plugin-roblox-ts": "^1.5.0",
+    "jiti": "^2.7.0",
+    "prettier": "^3.10.3",
+    "roblox-ts": "^3.0.0",
+    "typescript": "^5.9.3"
+  }
+}

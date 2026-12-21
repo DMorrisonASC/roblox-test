@@ -1,0 +1,139 @@
+# Don't Spill It!
+
+**Don't Spill It!** is a chaotic multiplayer obstacle-course racing game built with **roblox-ts** (TypeScript compiled to Luau) and synced into Roblox Studio with **Rojo** in the `roblox-test` repository. This README is the human-facing entry point; detailed setup and technical references are linked below.
+
+## Game overview
+
+Don't Spill It! is a chaotic multiplayer obstacle-course racing game. Players race to the finish line while carrying bowls of liquid. They must navigate obstacles, avoid spilling their contents, and compete against other players using power-ups and sabotage abilities.
+
+The repository is currently an **early scaffold**. The build pipeline, Rojo mapping, and basic entry-point logging are in place; gameplay systems are planned but not implemented yet.
+
+## Current project status
+
+| Area | Status | Notes |
+|---|---|---|
+| Project scaffold and build | Implemented | `roblox-ts` compiles `src/` to `out/`; `npm run build` emits Luau and runtime helpers; Rojo maps the output into Studio. |
+| Server and client entry points | Implemented (smoke test) | `src/server/main.server.ts` logs `server up`; `src/client/main.client.ts` logs `client up`; both use `src/shared/logger.ts`. |
+| Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.7.0 pinned through Rokit/Aftman. |
+| Flamework dependency injection | Planned / not installed yet | Required target stack for services and controllers; not present in `package.json` or `tsconfig.json` yet. |
+| Fusion 3 and big-ui | Planned / not installed yet | Required target stack for reactive UI and components. |
+| Bowl carrying and liquid spill mechanics | Planned | Core gameplay mechanic: carry bowls of liquid through obstacles without spilling. Not implemented yet. |
+| Obstacle courses | Planned | Obstacles and course traversal are not implemented yet. |
+| Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
+| Power-ups | Planned | Competitive power-up abilities are not implemented yet. |
+| Sabotage abilities | Planned | Competitive sabotage abilities are not implemented yet. |
+| NPC chases | Planned | NPC opponents/chases are not implemented yet. |
+| Automated tests | Not present yet | Jest / `jest-roblox` configuration and specs have not been added. |
+
+## Technology stack
+
+- **roblox-ts** — TypeScript-to-Luau compiler
+- **TypeScript and npm** — source language and dependency/script runner
+- **Rojo 7.7.0** — Roblox project tree and Studio sync, installed through Rokit
+- **ESLint and Prettier** — lint and format tooling
+- **Flamework** — dependency injection and services/controllers (required target stack; not installed yet)
+- **Fusion 3** — reactive UI (required target stack; not installed yet)
+- **big-ui** — UI components (required target stack; not installed yet)
+- **Jest / jest-roblox** — test harness where tests exist (not installed yet)
+
+## Getting started
+
+### Prerequisites
+
+- Git
+- Node.js 20 LTS or newer
+- Roblox Studio, installed and signed in (Windows or macOS; Roblox Studio has no official native Linux support)
+- Rokit, which installs the repository's pinned Rojo version
+- Optional: VS Code with the extensions listed in [SETUP.md](./docs/SETUP.md)
+
+Platform-specific installation commands, version checks, and troubleshooting are in [SETUP.md](./docs/SETUP.md).
+
+### Minimal workflow
+
+1. Install Git, Node.js 20+, Roblox Studio, and Rokit.
+2. Clone the repository and install the pinned tools from its root:
+
+```powershell
+git clone https://github.com/DMorrisonASC/roblox-test.git
+cd roblox-test
+rokit install
+npm ci
+npm run build
+rojo plugin install
+```
+
+`rojo plugin install` only needs to be run once per machine. See [SETUP.md](./docs/SETUP.md) for first-time Rokit installation, platform-specific commands, and the recommended VS Code extensions.
+
+3. Start the two development processes in separate terminals:
+
+```powershell
+# Terminal 1 — recompile on save
+npm run watch
+```
+
+```powershell
+# Terminal 2 — serve the compiled tree to Studio
+rojo serve
+```
+
+4. In Roblox Studio, open the place, open the **Rojo** plugin, click **Connect** (`127.0.0.1:34872`), and press **Play**. Studio's Output should print:
+
+```text
+server up
+client up
+```
+
+Do not run `npm run watch` and `npm run build` against the same `out/` at the same time. See [SETUP.md](./docs/SETUP.md) for troubleshooting and verification details.
+
+## Repository structure
+
+```text
+.
+├── src/
+│   ├── client/main.client.ts    # Client entry (StarterPlayerScripts.TS)
+│   ├── server/main.server.ts    # Server entry (ServerScriptService.TS)
+│   └── shared/logger.ts         # Shared code (ReplicatedStorage.TS)
+├── default.project.json         # Rojo DataModel tree and output mounts
+├── package.json                 # npm scripts and dev dependencies
+├── package-lock.json            # Locked Node dependency versions
+├── tsconfig.json                # roblox-ts / TypeScript configuration
+├── rokit.toml / aftman.toml     # Rojo 7.7.0 pin (Rokit + Aftman compatibility)
+├── eslint.config.ts / .prettierrc
+├── .vscode/                     # Recommended extensions and editor settings
+├── docs/
+│   ├── SETUP.md                 # Full environment setup and troubleshooting
+│   ├── HANDOFF.md               # Architecture, implementation details, open items
+│   └── instructions/            # Detailed technical guidance for agents/developers
+├── AGENTS.md                    # Canonical AI agent instructions
+├── CLAUDE.md                    # Claude Code instruction adapter
+├── GEMINI.md                    # Gemini CLI instruction adapter
+└── .github/copilot-instructions.md
+```
+
+`out/` (generated Luau), `include/` (generated runtime helpers), `node_modules/`, and `*.tsbuildinfo` appear after installing/building and are ignored by Git. Never edit generated files by hand. Ambient `.d.ts` declarations belong in `src/types/` when that code is added.
+
+## Development workflow
+
+- **GitHub is the source of truth.** Pull changes locally and commit/push work here.
+- **Edit TypeScript in `src/`.** `npm run watch` recompiles it to `out/` as you save; `npm run build` performs a one-off compile.
+- **Rojo syncs `out/` into Roblox Studio.** Start `rojo serve`, connect the Studio plugin, and use Studio for playtesting and inspection.
+- **Do not hand-edit generated files** (`out/`, `include/`, `node_modules/`, or build-info files), and do not run watch and build concurrently against the same `out/`.
+- **Check before reporting changes.** `npm run build` must pass; runtime/Studio behaviour is confirmed only by actually observing it in Studio or its logs.
+
+## Documentation
+
+| File | Purpose |
+|---|---|
+| [docs/SETUP.md](./docs/SETUP.md) | Full installation, configuration, build, run, verification, and troubleshooting guide for Windows, macOS, and Linux. |
+| [docs/HANDOFF.md](./docs/HANDOFF.md) | Current architecture, implementation details, load-bearing mechanics, and outstanding work. |
+| [AGENTS.md](./AGENTS.md) | Canonical always-on instructions for AI coding agents. |
+| [CLAUDE.md](./CLAUDE.md) | Claude Code entry point that imports the canonical agent instructions. |
+| [GEMINI.md](./GEMINI.md) | Gemini CLI entry point that imports the canonical agent instructions. |
+| [.github/copilot-instructions.md](./.github/copilot-instructions.md) | Repository-wide VS Code/GitHub Copilot instructions. |
+| [docs/instructions/project-overview.md](./docs/instructions/project-overview.md) | Game domain, architecture, load-bearing mechanics, and source map. |
+| [docs/instructions/coding-standards.md](./docs/instructions/coding-standards.md) | Coding standards, comment style, ownership principles, and reporting. |
+| [docs/instructions/roblox-ts-guide.md](./docs/instructions/roblox-ts-guide.md) | roblox-ts, Flamework, Fusion 3, big-ui, Roblox UI, Jest, and generated-file rules. |
+| [docs/instructions/roblox-ui-guide.md](./docs/instructions/roblox-ui-guide.md) | Roblox UI layout and structure preferences: flex-like flow, sizing authorities, grids, scrolling, uniform composition scaling, fixed-pixel exceptions, and cross-platform UI rules. |
+| [docs/instructions/workflows.md](./docs/instructions/workflows.md) | On-demand documentation audit/bootstrap and prompt-writing workflows; not run automatically. |
+
+AI coding agents should start with [AGENTS.md](./AGENTS.md) and the relevant technical references above; this README is not a mandatory agent instruction file.

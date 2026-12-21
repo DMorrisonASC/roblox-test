@@ -1,0 +1,50 @@
+# Dependencies and generated build output (recreated by npm / roblox-ts)
+/node_modules/
+/out/
+/include/
+*.tsbuildinfo
+
+# Local environment files and secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# IDE-local settings (.vscode/extensions.json and .vscode/settings.json are intentionally committed)
+/.idea/
+*.iml
+*.code-workspace
+
+# Operating-system clutter
+.DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+
+# Logs, caches, and temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+.prettiercache
+/.cache/
+/coverage/
+/.jest-roblox/
+*.tmp
+*.temp
+*.bak
+*.swp
+*.orig
+*.rej
+*~
+
+# Local Roblox Studio place saves (the synced source is out/, mapped by default.project.json)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock

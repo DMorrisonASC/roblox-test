@@ -1,0 +1,115 @@
+# Handoff — roblox-test
+
+A detailed technical handoff for a fresh session. Written **2026-12-20** against commit **`82cde77`** (working tree clean at session start; this documentation system was added afterward and does not modify source/config). Where this file and the source disagree, the source wins — correct the document.
+
+## §0 Operating contract
+
+The canonical always-on rules live in [`AGENTS.md`](../AGENTS.md) with detail in [`instructions/coding-standards.md`](instructions/coding-standards.md) and [`instructions/roblox-ts-guide.md`](instructions/roblox-ts-guide.md). The essentials:
+
+- **Verify APIs against installed typings** (`node_modules/@rbxts`, `@flamework`, and each runtime package) before writing code. Not from memory of Roblox or roblox-ts.
+- **`npm run build` must pass before reporting completion.** Report exit code and errors verbatim. Do not run `npm run watch` and `npm run build` against the same `out/` at once.
+- **Say plainly what you could not verify.** Studio runtime behaviour is only confirmed by observed output/logs. Logs brought back by the developer are ground truth; never dismiss them because code "should" work.
+- **If a spec's stated cause is wrong, say so.** The developer prefers correction to compliance.
+- **Preserve the essayistic comment style** (§2) and update comments when a decision changes.
+- **Never run Jest or any Studio-driving harness/test without explicit user authorization.**
+- **Never hand-edit generated files** (§4.3).
+- **Do not run documentation bootstrap/audit or prompt-writing workflows automatically.** They live in [`instructions/workflows.md`](instructions/workflows.md) and run only when explicitly requested.
+
+## §1 What the game is
+
+**Don't Spill It!** is a chaotic multiplayer obstacle-course racing game written in roblox-ts with Flamework DI, Fusion 3 reactive UI, and big-ui components. Players race to the finish line while carrying bowls of liquid. They must navigate obstacles, avoid spilling their contents, and compete against other players using power-ups and sabotage abilities. The primary developer is a web developer, primarily React.
+
+**Load-bearing mechanics (`Placeholder.` — no gameplay code exists in this scaffold yet):**
+
+- **Bowl carrying and liquid spill consistency** — players race while carrying bowls of liquid and must avoid spilling. Any change that could make the client's view of the bowl/liquid disagree with the server's authoritative state, or make spill detection behave inconsistently, is broken and that risk must be named and checked first.
+- **Obstacle-course racing and finish flow** — obstacle traversal, checkpoints/finish detection, race start/end, and winner determination must not strand a racer or let client prediction disagree with authoritative race state.
+- **Power-ups and sabotage abilities** — effects must be server-authoritative and consistent for every racer; no second subsystem may write state owned by another.
+- **NPC chases** — if NPC opponents/chasers are added, behaviour dispatch and race participation must not strand a rig or corrupt race ownership.
+- **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts` when that registry exists.
+
+**Current checkout reality:** this repository is still the scaffold. `src/server/main.server.ts` prints `server up`, `src/client/main.client.ts` prints `client up`, both through `src/shared/logger.ts`. No gameplay modules, Flamework, Fusion, big-ui, or Jest are present yet. All game-system paths below are **`Placeholder.`** until that code lands.
+
+## §2 Comment / documentation style
+
+The codebase's intended style is unusually heavy and deliberate; treat it as a hard requirement:
+
+- Every non-obvious decision carries a paragraph explaining **why it is that way** and **what the alternative would cost**.
+- Comments name the bug they prevent and can cite runtime evidence/logs.
+- Web-developer translations are welcome in comments: say what CSS/React intuition would have suggested and how the Roblox/roblox-ts reality differs.
+- Never "tidy", trim, or shorten these comments as cleanup.
+- Avoid placeholder or example values in comments (for example `name = "john"`): samples and copied defaults go stale when values change, and the TypeScript declaration already conveys the type while the code/constant carries the value. Explain intent and refer to the symbol instead.
+- When a decision changes, update the comment that argued for the old one; contradictory comments must not both remain.
+- Mark invented/unverified values, files, or sections **`Placeholder.`** and list them in the report.
+
+The scaffold's three source files are intentionally minimal and carry almost no comments; new game code should establish the full style described above.
+
+## §3 roblox-ts and Flamework footguns
+
+The canonical footgun table (rule / why / what the failure looks like) lives in [`instructions/roblox-ts-guide.md`](instructions/roblox-ts-guide.md#footgun-quick-reference). Read it before editing. Highest-impact items:
+
+- Verify APIs against installed typings; memory drift causes failures one typed signature away.
+- `npm run build` must pass; two compilers on one `out/` corrupt incremental state.
+- Respect `client/` / `server/` / `shared/` boundaries and `.client.ts` / `.server.ts` suffixes; cross-boundary imports fail in non-obvious directions.
+- Never edit `out/**`, `include/**`, or `flamework.build` by hand.
+- Fusion 3 is SolidJS-style (dependencies are the `use()` calls that actually ran; no `.get()`), big-ui is Bootstrap-style (props at construction; rebuild not rerender), and Roblox UI has no CSS. For UI layout/structure rules — flow, `AutomaticSize`, `UIFlexItem`, grids, scrolling, uniform composition fit, fixed-pixel exceptions — read [`instructions/roblox-ui-guide.md`](instructions/roblox-ui-guide.md).
+- Jest drives Studio and is off-limits without explicit permission.
+
+## §4 Source map
+
+### 4.1 Verified in this checkout
+
+| Path | What it is / who owns it |
+|---|---|
+| `src/server/main.server.ts` | Server boot script for `ServerScriptService.TS`; imports `shared/logger` and logs `server up`. |
+| `src/client/main.client.ts` | Client boot script for `StarterPlayer.StarterPlayerScripts.TS`; imports `shared/logger` and logs `client up`. |
+| `src/shared/logger.ts` | Shared `logInfo(message)` wrapper around `print`; the only shared module today. |
+| `src/types/` | Reserved for ambient `.d.ts` declarations; emits nothing. Empty today. |
+| `default.project.json` | Rojo tree: `out/server` → `ServerScriptService.TS`; `out/shared` → `ReplicatedStorage.TS`; `out/client` → `StarterPlayer.StarterPlayerScripts.TS`; `include` and `node_modules/@rbxts` under `ReplicatedStorage.rbxts_include`. |
+| `tsconfig.json` | roblox-ts settings: `noLib`, JSX factory trio, `strict`, `rootDir: src`, `outDir: out`, `baseUrl: src`, incremental `out/tsconfig.tsbuildinfo`. |
+| `package.json` / `package-lock.json` | Scripts `build`/`watch` calling `node node_modules/roblox-ts/out/CLI/cli.js`; dev dependencies for roblox-ts/TypeScript/types/ESLint/Prettier. No runtime framework packages yet. |
+| `rokit.toml` / `aftman.toml` | Rojo `7.7.0` pin for Rokit (canonical) and Aftman compatibility. |
+| `eslint.config.ts`, `.prettierrc`, `.vscode/` | Lint/format settings and recommended extensions/settings. |
+| `README.md`, `docs/SETUP.md` | Developer install/run instructions and the full machine setup walkthrough. |
+| `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `docs/instructions/` | Persistent AI agent instruction system. |
+
+### 4.2 Target game architecture (Placeholder.)
+
+**`Placeholder.`** — none of these gameplay modules exist in this scaffold yet, and no production paths are assigned. Verify names, ownership, and existence against source when they land.
+
+| Area / path | Ownership / responsibility |
+|---|---|
+| `Placeholder.` — bowl/liquid mechanics | Bowl carrying, liquid state, spill detection, and consistent client/server bowl/liquid presentation. |
+| `Placeholder.` — obstacle/race lifecycle | Obstacle courses, checkpoints/finish, race start/end, and winner determination. |
+| `Placeholder.` — power-ups and sabotage | Power-up pickup/use and sabotage abilities, server-authoritative. |
+| `Placeholder.` — NPC chases | NPC/rig behaviour definitions and dispatch if NPC chases are implemented. |
+| `src/shared/constants.ts` | Every tag and attribute name used by the game. **`Placeholder.`** — not yet present. |
+| `docs/HANDOFF.md` (this file) | Detailed handoff; consult before changing architecture or load-bearing mechanics. |
+
+Optional full-game docs referenced by the original prompts: `TAGS.md` (tag register; report tag count/list during an explicit audit) and `SHOP-PANEL-BRIEFING.md` / UI style docs (briefings; verify they still match the code). They are **`Placeholder.`** here and must not be invented without source tags/UI.
+
+### 4.3 Generated files and ownership boundaries
+
+Generated — never hand-edit:
+
+- `out/**` — emitted Luau; edit `src/**`.
+- `include/RuntimeLib.lua`, `include/Promise.lua` — build-written runtime; never edit/commit. Only a patched `vendor/RuntimeLib.lua` for `jest-roblox` is committed if that harness is enabled.
+- `flamework.build` — Flamework decorator manifest when installed; commit build-produced changes, never hand-edit; `git diff --stat flamework.build` should be silent after non-decorator refactors.
+- `node_modules/**`, `out/tsconfig.tsbuildinfo`, `*.tsbuildinfo` — never edit/commit.
+- `package-lock.json` — managed by npm, not manual edits.
+
+Ownership boundaries: `src/shared/` is the only code both runtime sides may require; `server/` and `client/` are side-specific. Services/controllers own their domain state and expose narrow, intent-named queries/commands; no unnecessary direct calls; one service per domain (sum of named contributions if two would write one property); modular helpers over ceremonial services. See [`instructions/project-overview.md`](instructions/project-overview.md).
+
+## §5 Open items and flags
+
+- **Gameplay not implemented yet.** Bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, and NPC chases are target features from the Don't Spill It! concept; none exist in this checkout. **`Placeholder.`**
+- **Required target-stack packages not installed yet.** Flamework, Fusion 3, and big-ui are fixed stack choices required for the game (Jest is the test harness where tests exist), but they are absent from `package.json`/`tsconfig.json` in this scaffold. When adding them, follow [`instructions/roblox-ts-guide.md`](instructions/roblox-ts-guide.md) and `docs/SETUP.md` §6; do not introduce alternatives.
+- **Docs referenced by legacy prompts absent here.** `TAGS.md`, `SHOP-PANEL-BRIEFING.md`, and a pre-existing detailed `docs/HANDOFF.md` were not present before this instruction setup; this file is the current handoff and marks prompt-supplied production paths `Placeholder.`. Do not claim they were verified against code that does not exist.
+- **No known application bugs or runtime claims.** Build and smoke run were previously observed green, but the current checkout has no game mechanics to verify in Studio.
+- **Studio/Jest safety.** No automated Studio-driving harness exists here yet. When Jest arrives, never execute it without explicit permission.
+
+## §6 Doc currency
+
+- **Date verified:** 2026-12-20
+- **Commit:** `82cde77` (`Docs: add developer setup README`) — all source/config/generated files match this commit; the agent-instruction documentation files were added afterward as documentation-only working-tree changes.
+- **Build command of record:** `npm run build` (roblox-ts CLI). Documentation-only changes require no build validation unless docs tests exist; for code changes, build must exit `0` before reporting.
+- **Next review:** update this section's date and commit whenever the handoff is re-verified, and when architecture, load-bearing mechanics, or the stack changes.
