@@ -73,6 +73,7 @@ When changing any of these, inspect the owning module end to end, trace its call
 - **When a decision changes, update the comment that argued for the old decision.** A comment arguing for a design and another arguing against it must not both be left behind.
 - **Mark invented or unverified values, files, and sections `Placeholder.`** and list them in the report.
 - **Never manually edit generated files** (see below).
+- **Never create or edit scripts inside the Rojo `$path`-mapped folders in Studio.** `ServerScriptService.TS`, `ReplicatedStorage.TS`, `StarterPlayer.StarterPlayerScripts.TS`, and `ReplicatedStorage.rbxts_include` are mapped from `out/`, `include/`, and `node_modules/`; Rojo owns those subtrees and deletes unknown instances inside `$path` nodes on sync. Author game code in `src/` and build it into them.
 - **No new dependency or framework without clear technical justification.** Prefer existing stack and the smallest solution that fits.
 
 ## Generated files — never edit by hand
@@ -81,8 +82,11 @@ When changing any of these, inspect the owning module end to end, trace its call
 - `include/**` — compiler runtime files (`RuntimeLib.lua`, `Promise.lua`) written on build. Never edit and never commit. If the optional `jest-roblox` RuntimeLib workaround is enabled, only its vendored copy under `vendor/` is committed, as described in [`docs/instructions/roblox-ts-guide.md`](docs/instructions/roblox-ts-guide.md).
 - `flamework.build` — Flamework's generated decorator manifest. It is committed and changes only when a decorated class or its dependencies change. Regenerate through the build; confirm an unrelated refactor leaves `git diff --stat flamework.build` silent.
 - `node_modules/**` and build-info files such as `out/tsconfig.tsbuildinfo` — managed by npm/build tooling. `package-lock.json` is updated by npm, not hand-edited.
+- `ServerScriptService.TS`, `ReplicatedStorage.TS`, `StarterPlayer.StarterPlayerScripts.TS`, and `ReplicatedStorage.rbxts_include` — the Studio-side Rojo `$path` mounts for `out/` and `include/`/`node_modules/`. Never create or edit scripts or other instances inside these mapped folders in Studio: Rojo treats them as owned output and deletes unknown instances there on the next sync, and the next build overwrites their generated Luau.
 
 Also never commit `out/`, `include/`, `node_modules/`, or `.tsbuildinfo` files.
+
+**Studio-created content outside the mapped folders.** Rojo's `$ignoreUnknownInstances` defaults to `false` when `$path` is specified and `true` otherwise, so nodes without `$path` — `Workspace`, `ServerScriptService`, `StarterPlayerScripts`, and `ReplicatedStorage` themselves — keep Studio-created children across a sync. Studio-built models/parts in `Workspace`, and even a Script placed directly under `ServerScriptService` or `StarterPlayerScripts`, therefore survive re-sync, but they are unmanaged: not in `src/`, not compiled or typechecked by `npm run build`, not in Git, and absent from any other checkout. Save/export the place to preserve such content, and keep all permanent scripts and logic in `src/` unless an explicit user instruction says otherwise. Do not add speculative template/cloning/syncback infrastructure for Studio-authored assets; the rule is simply to separate mapped output folders from unmanaged place content and save the place.
 
 ## Architecture and ownership
 

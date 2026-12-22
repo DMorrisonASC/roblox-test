@@ -104,6 +104,9 @@ Generated — never hand-edit:
 - `flamework.build` — Flamework decorator manifest; commit build-produced changes, never hand-edit; `git diff --stat flamework.build` should be silent after non-decorator refactors.
 - `node_modules/**`, `out/tsconfig.tsbuildinfo`, `*.tsbuildinfo` — never edit/commit.
 - `package-lock.json` — managed by npm, not manual edits.
+- `ServerScriptService.TS`, `ReplicatedStorage.TS`, `StarterPlayer.StarterPlayerScripts.TS`, `ReplicatedStorage.rbxts_include` — Rojo `$path`-mapped Studio folders mirroring `out/` and `include/`/`node_modules/`. Never create or edit scripts or other instances inside these mapped folders in Studio; sync deletes unknown instances there and builds overwrite generated Luau.
+
+Rojo sync ownership: `$ignoreUnknownInstances` defaults to `false` when `$path` is specified and `true` otherwise (Rojo v7 project format). Nodes without `$path` — `Workspace`, `ServerScriptService`, `StarterPlayerScripts`, and `ReplicatedStorage` themselves — retain Studio-created children across sync, so Studio-built `Workspace` assets (or a Script placed directly in `ServerScriptService`) survive. They remain unmanaged: not in `src/`, not compiled/typechecked by `npm run build`, not in Git, and not present on other checkouts; save/export the place to keep them and keep permanent logic in `src/`.
 
 Ownership boundaries: `src/shared/` is the only code both runtime sides may require; `server/` and `client/` are side-specific. Services/controllers own their domain state and expose narrow, intent-named queries/commands; no unnecessary direct calls; one service per domain (sum of named contributions if two would write one property); modular helpers over ceremonial services. See [`instructions/project-overview.md`](instructions/project-overview.md).
 

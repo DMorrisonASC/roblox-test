@@ -130,6 +130,7 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 - **Edit TypeScript in `src/`.** `npm run watch` recompiles it to `out/` as you save; `npm run build` performs a one-off compile.
 - **Rojo syncs `out/` into Roblox Studio.** Start `rojo serve`, connect the Studio plugin, and use Studio for playtesting and inspection.
 - **Do not hand-edit generated files** (`out/`, `include/`, `node_modules/`, or build-info files), and do not run watch and build concurrently against the same `out/`.
+- **Do not create or edit scripts inside the Rojo `$path`-mapped Studio folders** (`ServerScriptService.TS`, `ReplicatedStorage.TS`, `StarterPlayer.StarterPlayerScripts.TS`, `ReplicatedStorage.rbxts_include`); sync deletes unknown instances there and builds overwrite generated Luau. Author code in `src/`. Studio-created assets in `Workspace` (and scripts placed directly in services) survive re-sync, but they are not in `src/`, the build, or Git — save/export the place to preserve them.
 - **Check before reporting changes.** `npm run build` must pass; runtime/Studio behaviour is confirmed only by actually observing it in Studio or its logs.
 
 ## Documentation
