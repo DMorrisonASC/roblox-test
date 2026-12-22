@@ -22,6 +22,7 @@ The repository is currently an **early scaffold with the first round and develop
 | Round phase state machine | Implemented (placeholder timers, pause/resume) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame`, publishes phase/end-time/paused/remaining attributes, and supports admin pause/resume and direct phase selection; no player handling or scoring yet. |
 | Round phase display | Implemented (client-only) | Top-centre `ScreenGui`/`TextLabel` readout in `src/client/roundPhaseDisplay.ts`; reads the replicated phase and clamps placement to `TopbarInset`; no countdown or other screens. |
 | Developer admin service and panel | Implemented (placeholder gating/config) | `AdminService` enforces Studio access or `src/shared/admin.ts` whitelist, exposes fly/walk/round actions over `ReplicatedStorage.Remotes`, and backs a collapsible middle-right client panel; whitelist and speed values are placeholders. |
+| Tagged trampoline parts | Implemented (placeholder launch speed) | Server `TrampolineService` finds `BasePart`s tagged `Trampoline` anywhere under Workspace and applies one fixed vertical super-jump via a short-lived Y-only `LinearVelocity` constraint when a player jumps while touching one or arrives from the air; touch-grace and a short launch cooldown prevent jitter misses and double launches while keeping rapid/held jumping responsive. No visual feedback or freeze deferral yet. |
 | Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
 | Power-ups | Planned | Competitive power-up abilities are not implemented yet. |
 | Sabotage abilities | Planned | Competitive sabotage abilities are not implemented yet. |
@@ -99,6 +100,7 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 │   ├── server/main.server.ts    # Server entry (ServerScriptService.TS)
 │   ├── server/roundService.ts   # Server-owned phase cycle, timer, and replication
 │   ├── server/adminService.ts   # Server-side admin gate, actions, and remotes
+│   ├── server/trampolineService.ts # Tagged trampoline jump/air-arrival launch
 │   ├── shared/constants.ts      # Attribute/tag name registry
 │   ├── shared/admin.ts          # Admin whitelist, remote names, and speed placeholders
 │   ├── shared/logger.ts         # Shared logger
