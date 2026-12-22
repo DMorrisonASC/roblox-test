@@ -8,10 +8,12 @@
 
 The repository is currently an early scaffold, not the finished game:
 
-- `src/server/main.server.ts` logs `server up` and starts `RoundService`; `src/client/main.client.ts` logs `client up` and starts the client-created round-phase display; both import `shared/logger`.
+- `src/server/main.server.ts` logs `server up`, starts `RoundService`, then starts `AdminService` with the round service reference; `src/client/main.client.ts` logs `client up` and starts the client-created round-phase display and admin panel; both import `shared/logger`.
 - `src/client/roundPhaseDisplay.ts` creates the top-centre phase `ScreenGui` and reads the replicated round phase.
-- `src/server/roundService.ts` owns the server-side `Lobby` → `Playing` → `PostGame` cycle, its placeholder timers, and replicated phase attributes.
-- `src/shared/roundPhase.ts` defines the phase union and shared client read path; `src/shared/constants.ts` holds attribute names.
+- `src/client/adminPanel.ts` creates the collapsible middle-right admin panel only after the server confirms admin access, and mirrors the replicated pause state.
+- `src/server/roundService.ts` owns the server-side `Lobby` → `Playing` → `PostGame` cycle, its placeholder timers, pause/resume capability, and replicated phase/end-time/paused/remaining attributes.
+- `src/server/adminService.ts` owns the Studio/whitelist gate, admin actions, fly cleanup, and the `ReplicatedStorage.Remotes` surface.
+- `src/shared/roundPhase.ts` defines the phase union and shared client read path; `src/shared/constants.ts` holds attribute names; `src/shared/admin.ts` holds the placeholder whitelist, remote names, and speed constants.
 - `src/types/` is reserved for ambient `.d.ts` declarations and emits nothing.
 - `default.project.json` maps `out/server` → `ServerScriptService.TS`, `out/shared` → `ReplicatedStorage.TS`, `out/client` → `StarterPlayer.StarterPlayerScripts.TS`, plus `include`, `@rbxts`, and `@flamework` under `ReplicatedStorage.rbxts_include`.
 - Installed tooling is roblox-ts, TypeScript, `@rbxts/types`, `@rbxts/compiler-types`, ESLint/Prettier, Flamework (`@flamework/core`, `@flamework/components`, and the transformer), Fusion 3, and big-ui. Jest and gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are mandated for the game but are **not present in this checkout yet**.
@@ -26,7 +28,7 @@ Everything below marked **Placeholder.** comes from the game concept as target g
 - **Obstacle-course racing and finish progress** — obstacle traversal, checkpoints/finish line, race start/end, and winner determination. Changes must not strand a racer or let client prediction disagree with authoritative race state.
 - **Power-ups and sabotage abilities** — server-authoritative effects that interact consistently for every racer; do not let a second subsystem write state owned by another.
 - **NPC chases** — if NPC opponents/chasers are added, behaviour dispatch and race participation must not strand an NPC rig or corrupt race ownership.
-- **Tag/attribute registry** — every `CollectionService` tag and `SetAttribute`/`GetAttribute` name belongs in `src/shared/constants.ts`. It now exists and holds the replicated round-phase attribute names.
+- **Tag/attribute registry** — every `CollectionService` tag and `SetAttribute`/`GetAttribute` name belongs in `src/shared/constants.ts`. It now exists and holds the replicated round-phase phase/end-time/paused/remaining attribute names.
 
 Other load-bearing domains expected for Don't Spill It!:
 
@@ -36,9 +38,9 @@ Other load-bearing domains expected for Don't Spill It!:
 | Obstacle courses and race lifecycle | `Placeholder.` — path not assigned yet | Owns course progression, race start/end, and winner determination; must not strand a racer. | **Placeholder.** |
 | Power-ups and sabotage | `Placeholder.` — path not assigned yet | Multiplayer competition effects; must be server-authoritative and consistent for every racer. | **Placeholder.** |
 | NPC chases | `Placeholder.` — path not assigned yet | NPC behaviour dispatch and participation in races; must not strand a rig or corrupt ownership. | **Placeholder.** |
-| Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | Implemented with round-phase attributes |
-| Server boot | `src/server/main.server.ts` | Registers/initializes server services/controllers in order. | Smoke logger only |
-| Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Smoke logger only |
+| Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | Implemented with round-phase phase/end-time/paused/remaining attributes |
+| Server boot | `src/server/main.server.ts` | Registers/initializes server services/controllers in order. | Logs `server up`; starts `RoundService` then `AdminService` |
+| Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Logs `client up`; starts round-phase display then admin panel |
 
 Consult [`HANDOFF.md`](../HANDOFF.md) for the detailed handoff before changing any of these areas. If docs and source disagree, source wins; update the doc.
 
@@ -71,8 +73,11 @@ No gameplay modules exist in this scaffold yet, so no production paths are verif
 | `Placeholder.` — power-ups and sabotage | Power-up pickup/use and sabotage abilities, server-authoritative. |
 | `Placeholder.` — NPC chases | NPC/rig behaviour definitions and dispatch if NPC chases are implemented. |
 | `src/shared/constants.ts` | Every tag and attribute name used by the game; currently the replicated round-phase attributes. |
-| `src/shared/roundPhase.ts` | Shared `RoundPhase` union and the shared read path for replicated round state. |
-| `src/server/roundService.ts` | Server-owned phase cycle, timer ownership, queries, and server-only change subscriptions. |
+| `src/shared/roundPhase.ts` | Shared `RoundPhase` union and the shared read path for replicated round state, including paused state. |
+| `src/server/roundService.ts` | Server-owned phase cycle, timer ownership, pause/resume, queries, and server-only change subscriptions. |
+| `src/shared/admin.ts` | Shared placeholder admin whitelist, remote names, and fly/walk speed constants. |
+| `src/server/adminService.ts` | Server-owned admin gate, remote handlers, actions, and fly cleanup. |
+| `src/client/adminPanel.ts` | Client-created admin panel; visibility is a UX gate only, with enforcement on the server. |
 | `HANDOFF.md` | Detailed architecture and mechanics reference; consult when unfamiliar. |
 
 If a tag/attribute registry exists, keep it in `TAGS.md` and verify it against `src/shared/constants.ts` and actual `AddTag`/`SetAttribute` calls during a documentation audit. This checkout has no `TAGS.md` or gameplay tags yet; do not invent one.

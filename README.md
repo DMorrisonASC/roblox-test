@@ -6,21 +6,22 @@
 
 Don't Spill It! is a chaotic multiplayer obstacle-course racing game. Players race to the finish line while carrying bowls of liquid. They must navigate obstacles, avoid spilling their contents, and compete against other players using power-ups and sabotage abilities.
 
-The repository is currently an **early scaffold**. The build pipeline, Rojo mapping, and basic entry-point logging are in place; gameplay systems are planned but not implemented yet.
+The repository is currently an **early scaffold with the first round and developer-tooling slices in place**. The build pipeline, Rojo mapping, entry-point logging, placeholder round-phase cycle/display, and a gated developer admin panel exist; core gameplay systems are planned but not implemented yet.
 
 ## Current project status
 
 | Area | Status | Notes |
 |---|---|---|
 | Project scaffold and build | Implemented | `roblox-ts` compiles `src/` to `out/`; `npm run build` emits Luau and runtime helpers; Rojo maps the output into Studio. |
-| Server and client entry points | Implemented (smoke test) | `src/server/main.server.ts` logs `server up`; `src/client/main.client.ts` logs `client up`; both use `src/shared/logger.ts`. |
+| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round and admin services; `src/client/main.client.ts` logs `client up` and starts the phase display and admin panel; both use `src/shared/logger.ts`. |
 | Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.8.1 pinned through Rokit/Aftman. |
 | Flamework dependency injection | Installed and wired | Packages, transformer, typings, Rojo mount, and `flamework.build` are configured; no decorated services or controllers yet. |
-| Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; no UI implemented yet. |
+| Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; the current phase display and admin panel use plain Roblox `ScreenGui` instances. |
 | Bowl carrying and liquid spill mechanics | Planned | Core gameplay mechanic: carry bowls of liquid through obstacles without spilling. Not implemented yet. |
 | Obstacle courses | Planned | Obstacles and course traversal are not implemented yet. |
-| Round phase state machine | Implemented (placeholder timers) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame` and publishes phase/end time attributes; no player handling, freeze, or scoring yet. |
+| Round phase state machine | Implemented (placeholder timers, pause/resume) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame`, publishes phase/end-time/paused/remaining attributes, and supports admin pause/resume and direct phase selection; no player handling or scoring yet. |
 | Round phase display | Implemented (client-only) | Top-centre `ScreenGui`/`TextLabel` readout in `src/client/roundPhaseDisplay.ts`; reads the replicated phase and clamps placement to `TopbarInset`; no countdown or other screens. |
+| Developer admin service and panel | Implemented (placeholder gating/config) | `AdminService` enforces Studio access or `src/shared/admin.ts` whitelist, exposes fly/walk/round actions over `ReplicatedStorage.Remotes`, and backs a collapsible middle-right client panel; whitelist and speed values are placeholders. |
 | Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
 | Power-ups | Planned | Competitive power-up abilities are not implemented yet. |
 | Sabotage abilities | Planned | Competitive sabotage abilities are not implemented yet. |
@@ -94,9 +95,12 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 ├── src/
 │   ├── client/main.client.ts    # Client entry (StarterPlayerScripts.TS)
 │   ├── client/roundPhaseDisplay.ts # Top-centre round-phase readout
+│   ├── client/adminPanel.ts     # Collapsible middle-right admin panel
 │   ├── server/main.server.ts    # Server entry (ServerScriptService.TS)
-│   ├── server/roundService.ts   # Server-owned phase cycle and replication
+│   ├── server/roundService.ts   # Server-owned phase cycle, timer, and replication
+│   ├── server/adminService.ts   # Server-side admin gate, actions, and remotes
 │   ├── shared/constants.ts      # Attribute/tag name registry
+│   ├── shared/admin.ts          # Admin whitelist, remote names, and speed placeholders
 │   ├── shared/logger.ts         # Shared logger
 │   └── shared/roundPhase.ts     # Shared phase type and client read path
 ├── default.project.json         # Rojo DataModel tree and output mounts

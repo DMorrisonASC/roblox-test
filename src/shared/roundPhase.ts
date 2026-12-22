@@ -1,10 +1,16 @@
-import { ROUND_PHASE_ATTRIBUTE, ROUND_PHASE_ENDS_AT_ATTRIBUTE } from "shared/constants";
+import {
+	ROUND_PHASE_ATTRIBUTE,
+	ROUND_PHASE_ENDS_AT_ATTRIBUTE,
+	ROUND_PHASE_PAUSED_ATTRIBUTE,
+	ROUND_PHASE_REMAINING_ATTRIBUTE,
+} from "shared/constants";
 
 export type RoundPhase = "Lobby" | "Playing" | "PostGame";
 
 export interface RoundPhaseSnapshot {
 	readonly phase: RoundPhase;
 	readonly timeRemaining: number;
+	readonly paused: boolean;
 }
 
 export function isRoundPhase(value: unknown): value is RoundPhase {
@@ -22,14 +28,24 @@ export function getReplicatedRoundPhaseSnapshot(): RoundPhaseSnapshot | undefine
 	const replicatedStorage = game.GetService("ReplicatedStorage");
 	const phase = replicatedStorage.GetAttribute(ROUND_PHASE_ATTRIBUTE);
 	const endsAt = replicatedStorage.GetAttribute(ROUND_PHASE_ENDS_AT_ATTRIBUTE);
+	const pausedValue = replicatedStorage.GetAttribute(ROUND_PHASE_PAUSED_ATTRIBUTE);
+	const remainingWhilePaused = replicatedStorage.GetAttribute(ROUND_PHASE_REMAINING_ATTRIBUTE);
 
 	if (!isRoundPhase(phase) || !typeIs(endsAt, "number")) {
 		return undefined;
 	}
 
+	const paused = pausedValue === true;
 	const now = game.GetService("Workspace").GetServerTimeNow();
+	const timeRemaining = paused
+		? typeIs(remainingWhilePaused, "number")
+			? math.max(0, remainingWhilePaused)
+			: 0
+		: math.max(0, endsAt - now);
+
 	return {
 		phase,
-		timeRemaining: math.max(0, endsAt - now),
+		timeRemaining,
+		paused,
 	};
 }

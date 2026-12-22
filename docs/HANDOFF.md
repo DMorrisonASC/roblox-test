@@ -27,7 +27,7 @@ The canonical always-on rules live in [`AGENTS.md`](../AGENTS.md) with detail in
 - **NPC chases** — if NPC opponents/chasers are added, behaviour dispatch and race participation must not strand a rig or corrupt race ownership.
 - **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts`; the registry now exists.
 
-**Current checkout reality:** this repository is still the scaffold. `src/server/main.server.ts` prints `server up` and starts `RoundService`; `src/client/main.client.ts` prints `client up`, both through `src/shared/logger.ts`. Flamework, Fusion 3, and big-ui are installed and wired, and `RoundService` runs the placeholder-timed `Lobby` → `Playing` → `PostGame` cycle. No gameplay modules or Jest harness are present yet. All game-system paths below are **`Placeholder.`** until that code lands.
+**Current checkout reality:** this repository is still the scaffold. `src/server/main.server.ts` prints `server up`, starts `RoundService`, and then starts `AdminService` with the round service reference; `src/client/main.client.ts` prints `client up` and starts the round-phase display and admin panel, all through `src/shared/logger.ts`. Flamework, Fusion 3, and big-ui are installed and wired, and `RoundService` runs the placeholder-timed `Lobby` → `Playing` → `PostGame` cycle with pause/resume support. `AdminService` provides the Studio/whitelist-gated developer actions over `ReplicatedStorage.Remotes`, backed by the client-created middle-right `AdminPanelGui`. No gameplay modules or Jest harness are present yet. All game-system paths below are **`Placeholder.`** until that code lands.
 
 ## §2 Comment / documentation style
 
@@ -41,7 +41,7 @@ The codebase's intended style is unusually heavy and deliberate; treat it as a h
 - When a decision changes, update the comment that argued for the old one; contradictory comments must not both remain.
 - Mark invented/unverified values, files, or sections **`Placeholder.`** and list them in the report.
 
-The scaffold's three source files are intentionally minimal and carry almost no comments; new game code should establish the full style described above.
+The original scaffold's source files were intentionally minimal; newer game code follows the full style described above.
 
 ## §3 roblox-ts and Flamework footguns
 
@@ -60,13 +60,16 @@ The canonical footgun table (rule / why / what the failure looks like) lives in 
 
 | Path | What it is / who owns it |
 |---|---|
-| `src/server/main.server.ts` | Server boot script for `ServerScriptService.TS`; imports `shared/logger`, logs `server up`, and calls `RoundService.start()`. |
-| `src/server/roundService.ts` | Server-owned round-phase state machine with placeholder timers, change subscriptions, queries, and replicated phase/end-time attributes. |
-| `src/client/main.client.ts` | Client boot script for `StarterPlayer.StarterPlayerScripts.TS`; imports `shared/logger`, logs `client up`, and starts the round-phase display. |
+| `src/server/main.server.ts` | Server boot script for `ServerScriptService.TS`; imports `shared/logger`, logs `server up`, calls `RoundService.start()`, then calls `AdminService.start(RoundService)`. |
+| `src/server/roundService.ts` | Server-owned round-phase state machine with placeholder timers, pause/resume via `task.cancel` plus rescheduling, change subscriptions, queries, and replicated phase/end-time/paused/remaining attributes. |
+| `src/server/adminService.ts` | Server-owned admin gate (Studio or shared whitelist), remote handlers, camera-relative fly control with PlatformStand/LinearVelocity/AlignOrientation and respawn cleanup, walk-speed control, round controls, and graceful no-op handling when no round service was supplied. |
+| `src/client/main.client.ts` | Client boot script for `StarterPlayer.StarterPlayerScripts.TS`; imports `shared/logger`, logs `client up`, and starts the round-phase display and admin panel. |
 | `src/client/roundPhaseDisplay.ts` | Client-created `ScreenGui` with a top-centre phase `TextLabel`; reads the replicated phase and repositions against `GuiService.TopbarInset` and viewport size changes. |
-| `src/shared/constants.ts` | Central registry for tag and attribute names; currently the round-phase attributes. |
+| `src/client/adminPanel.ts` | Client-created collapsible middle-right admin panel; queries `AdminCheckAccess` before building, sends speed/fly/round requests over remotes, sends camera-relative WASD/Space/Ctrl flight direction while flying, and mirrors replicated pause state. |
+| `src/shared/constants.ts` | Central registry for tag and attribute names; currently the round-phase phase/end-time/paused/remaining attributes. |
+| `src/shared/admin.ts` | Shared placeholder admin whitelist, remote names, and fly/walk speed defaults and bounds. |
 | `src/shared/logger.ts` | Shared `logInfo(message)` wrapper around `print`. |
-| `src/shared/roundPhase.ts` | Shared `RoundPhase` union, validation helper, and client-readable replicated snapshot helper. |
+| `src/shared/roundPhase.ts` | Shared `RoundPhase` union, validation helper, and client-readable replicated snapshot helper including parse of paused/remaining state. |
 | `src/types/` | Reserved for ambient `.d.ts` declarations; emits nothing. Empty today. |
 | `default.project.json` | Rojo tree: `out/server` → `ServerScriptService.TS`; `out/shared` → `ReplicatedStorage.TS`; `out/client` → `StarterPlayer.StarterPlayerScripts.TS`; `include` and `node_modules/@rbxts` under `ReplicatedStorage.rbxts_include`. |
 | `tsconfig.json` | roblox-ts settings: `noLib`, JSX factory trio, `strict`, `rootDir: src`, `outDir: out`, `baseUrl: src`, incremental `out/tsconfig.tsbuildinfo`. |
@@ -105,7 +108,8 @@ Ownership boundaries: `src/shared/` is the only code both runtime sides may requ
 
 ## §5 Open items and flags
 
-- **Gameplay not implemented yet.** Bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, and NPC chases are target features from the Don't Spill It! concept; none exist in this checkout. **`Placeholder.`** The round-phase service exists with placeholder durations, but no player handling, freeze, teleporting, scoring, or win/lose logic consumes it yet.
+- **Gameplay not implemented yet.** Bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, and NPC chases are target features from the Don't Spill It! concept; none exist in this checkout. **`Placeholder.`** The round-phase service exists with placeholder durations, and the admin service can pause/resume or select a phase, but no player handling, teleporting, scoring, or win/lose logic consumes it yet.
+- **Admin panel configuration is placeholder.** `ADMIN_WHITELIST_USER_IDS` in `src/shared/admin.ts` is empty by design until real numeric UserIds are supplied; outside Studio nobody is an admin until it is populated and rebuilt. Fly/walk speed defaults and bounds, panel dimensions, margins, and timings are also placeholders. Runtime behaviour (fly cleanup, panel placement, pause/resume, and production access denial) still requires Studio and non-Studio verification.
 - **Target-stack packages installed; feature code not started.** Flamework, Fusion 3, and big-ui are installed and wired in `package.json`, `tsconfig.json`, `default.project.json`, and `flamework.build` (Jest remains the test harness where tests exist and is not installed yet). Follow [`instructions/roblox-ts-guide.md`](instructions/roblox-ts-guide.md) and `docs/SETUP.md` §6; do not introduce alternatives.
 - **Docs referenced by legacy prompts absent here.** `TAGS.md`, `SHOP-PANEL-BRIEFING.md`, and a pre-existing detailed `docs/HANDOFF.md` were not present before this instruction setup; this file is the current handoff and marks prompt-supplied production paths `Placeholder.`. Do not claim they were verified against code that does not exist.
 - **No known application bugs or runtime claims.** Build and smoke run were previously observed green, but the current checkout has no game mechanics to verify in Studio.

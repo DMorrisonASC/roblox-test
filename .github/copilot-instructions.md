@@ -45,4 +45,4 @@ Before planning or editing code, read and follow:
 
 ## Current checkout note
 
-This checkout is the early scaffold (smoke entry points + logger + Rojo/build tooling, with Flamework, Fusion 3, and big-ui installed and wired). Jest and gameplay modules are not present yet; verify every path against the working tree before relying on it.
+This checkout is the early scaffold (smoke entry points + logger + Rojo/build tooling, with Flamework, Fusion 3, and big-ui installed and wired, a placeholder-timed round-phase service and display, and a Studio/whitelist-gated admin service and panel). Jest and gameplay modules are not present yet; verify every path against the working tree before relying on it.

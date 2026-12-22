@@ -4,3 +4,5 @@
 // a missing attribute instead of a compile error.
 export const ROUND_PHASE_ATTRIBUTE = "RoundPhase";
 export const ROUND_PHASE_ENDS_AT_ATTRIBUTE = "RoundPhaseEndsAt";
+export const ROUND_PHASE_PAUSED_ATTRIBUTE = "RoundPhasePaused";
+export const ROUND_PHASE_REMAINING_ATTRIBUTE = "RoundPhaseRemaining";
