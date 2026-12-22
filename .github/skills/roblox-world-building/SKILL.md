@@ -148,7 +148,7 @@ automatically.
 Studio saves asset references as `Content` since Nov 11, 2026. Prefer the `*Content` properties in new code
 (`Sound.AudioContent`, `ImageLabel.ImageContent`, `Trail.TextureContent`) after verifying the pinned toolchain
 supports them; the legacy string properties (`SoundId`, `Image`, ...) still work. This repository pins Rojo
-7.7.0 (`rokit.toml` and `aftman.toml`); do not bump Rojo or adopt version-dependent properties without
+7.8.1 (`rokit.toml` and `aftman.toml`); do not bump Rojo or adopt version-dependent properties without
 explicit approval. From January 19, 2027, meshes and images can get new versions under the same ID: pin one
 with `rbxassetid://ID&version=N`.
 

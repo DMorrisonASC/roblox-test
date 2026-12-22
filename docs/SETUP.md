@@ -13,13 +13,13 @@ Commands are given for **Windows (PowerShell)**, **macOS**, and **Linux** (bash/
 - **roblox-ts** (installed by `npm ci`) compiles TypeScript in `src/` to Luau in `out/`.
 - **Rojo** (installed by Rokit from `rokit.toml`) serves the compiled tree to Roblox Studio over a local HTTP server.
 - **The Rojo Studio plugin** connects an open Studio session to that server.
-- **Rokit** manages the pinned Rojo version so every machine gets **Rojo 7.7.0**.
+- **Rokit** manages the pinned Rojo version so every machine gets **Rojo 7.8.1**.
 - **Node.js** runs roblox-ts and npm scripts. **Git** manages the checkout.
 
 The repository commits **two** tool manifests:
 
-- `rokit.toml` — canonical Rokit manifest: `rojo = "rojo-rbx/rojo@7.7.0"`.
-- `aftman.toml` — compatibility manifest with the same `7.7.0` pin for machines whose stale terminal `PATH` still resolves the older Aftman shim. Keep both pins in sync. Do not delete either file or change the version during setup.
+- `rokit.toml` — canonical Rokit manifest: `rojo = "rojo-rbx/rojo@7.8.1"`.
+- `aftman.toml` — compatibility manifest with the same `7.8.1` pin for machines whose stale terminal `PATH` still resolves the older Aftman shim. Keep both pins in sync. Do not delete either file or change the version during setup.
 
 Two long-running processes stay up while you work: `npm run watch` (recompile on save) and `rojo serve` (sync to Studio). Neither one alone is enough.
 
@@ -41,7 +41,7 @@ Two long-running processes stay up while you work: `npm run watch` (recompile on
 | **Git** | Cloning/updating the repo | `git --version` | Windows: `winget install --id Git.Git -e --source winget`; macOS: `xcode-select --install` (includes Git) or `brew install git`; Linux: `sudo apt install git` / `sudo dnf install git` / `sudo pacman -S git`. A machine that already cloned the repo has Git. |
 | **Node.js 20 LTS or newer** | Runs roblox-ts, ESLint, npm scripts | `node --version` → `v20+` (verified on `v24.21.0`), `npm --version` | See [§2.1](#21-install-nodejs-if-missing) |
 | **Rokit** | Installs the pinned Rojo toolchain | `rokit --version` | Windows/macOS/Linux install scripts in [§2.2](#22-install-rokit-and-the-pinned-rojo) |
-| **Rojo CLI 7.7.0** | Serves `out/` to Studio | `rojo --version` → `Rojo 7.7.0`; Windows: `(Get-Command rojo).Source`; macOS/Linux: `command -v rojo` | `rokit install` from the repo root (never `npm install rojo`) |
+| **Rojo CLI 7.8.1** | Serves `out/` to Studio | `rojo --version` → `Rojo 7.8.1`; Windows: `(Get-Command rojo).Source`; macOS/Linux: `command -v rojo` | `rokit install` from the repo root (never `npm install rojo`) |
 | **Node dependencies** (`roblox-ts`, TypeScript, `@rbxts/types`, `@rbxts/compiler-types`, ESLint, Prettier, …) | Compiler, typings, lint/format | `npm ls roblox-ts typescript @rbxts/types @rbxts/compiler-types --depth=0` | `npm ci` from the repo root (reads `package-lock.json`) |
 | **Rojo Studio plugin** (once per machine) | Connects Studio to `rojo serve` | Windows: `Get-ChildItem "$env:LOCALAPPDATA\Roblox\Plugins" -Filter "Rojo*.rbxm"`; macOS: `ls "$HOME/Library/Application Support/Roblox/Plugins"/Rojo*.rbxm`; Linux: check the user's Studio/Wine/Sober Plugins folder | `rojo plugin install` (requires Rojo CLI first; writes `RojoManagedPlugin.rbxm`) |
 | **VS Code + two extensions** (optional for hosting, recommended) | roblox-ts language service and ESLint integration | `code --version`; `code --list-extensions` | `code --install-extension roblox-ts.vscode-roblox-ts` and `code --install-extension dbaeumer.vscode-eslint` (macOS: VS Code **Shell Command: Install 'code' command in PATH** if `code` is missing) |
@@ -199,7 +199,7 @@ Now install the repo-pinned Rojo from the **repository root** (same command in P
 rokit install
 ```
 
-This reads `rokit.toml` and installs `rojo-rbx/rojo@7.7.0`.
+This reads `rokit.toml` and installs `rojo-rbx/rojo@7.8.1`.
 
 **Check the CLI version and executable:**
 
@@ -216,8 +216,8 @@ command -v rojo
 which -a rojo 2>/dev/null || true
 ```
 
-- `rojo --version` must print **`Rojo 7.7.0`**.
-- Prefer the resolved path under `%USERPROFILE%\.rokit\bin\rojo.exe` (Windows) or `$HOME/.rokit/bin/rojo` (macOS/Linux). On Windows, if `(Get-Command rojo).Source` reports `C:\Users\<you>\.aftman\bin\rojo.exe` and the version is still `7.7.0` via `aftman.toml`, it can run, but fix the PATH order as described in [§4.1](#41-rojo-resolves-to-aftman-or-prints-an-aftman-error) so the Rokit pin is authoritative. On macOS/Linux, if `type -a rojo` lists an older Aftman shim or standalone binary before `$HOME/.rokit/bin/rojo`, fix the PATH order the same way.
+- `rojo --version` must print **`Rojo 7.8.1`**.
+- Prefer the resolved path under `%USERPROFILE%\.rokit\bin\rojo.exe` (Windows) or `$HOME/.rokit/bin/rojo` (macOS/Linux). On Windows, if `(Get-Command rojo).Source` reports `C:\Users\<you>\.aftman\bin\rojo.exe` and the version is still `7.8.1` via `aftman.toml`, it can run, but fix the PATH order as described in [§4.1](#41-rojo-resolves-to-aftman-or-prints-an-aftman-error) so the Rokit pin is authoritative. On macOS/Linux, if `type -a rojo` lists an older Aftman shim or standalone binary before `$HOME/.rokit/bin/rojo`, fix the PATH order the same way.
 - If the command prints an **Aftman error** or a different version (`7.7.1`, etc.), do not continue: follow [§4.1](#41-rojo-resolves-to-aftman-or-prints-an-aftman-error) and [§4.3](#43-wrong-rojo-version-or-aftman-error).
 
 Now install the Rojo Studio plugin (once per machine; this overwrites an older Rojo plugin file). The command is the same in every shell:
@@ -247,7 +247,7 @@ find "$HOME" -name 'RojoManagedPlugin.rbxm' 2>/dev/null
 - On Windows the list should include `RojoManagedPlugin.rbxm` (this repo's install also left an older `Rojo.rbxm`).
 - On macOS the standard location is `~/Library/Application Support/Roblox/Plugins`; if `rojo plugin install` reports Studio was not found, confirm Studio is installed in `/Applications` and signed in once, or ask the user to check Studio's **Plugins** tab.
 - On Linux, `rojo plugin install` may fail to locate Studio at all because Roblox Studio is unsupported natively; in that case report it and ask the user to install the Rojo plugin from their Studio/Wine/Sober environment. The Node build and Rojo CLI/server steps still run natively on Linux.
-- If Studio was already open before installing, restart Studio or confirm **Plugins → Rojo** appears. The Studio plugin version label can differ from the CLI version (for example a 7.7.1-era plugin connected to a 7.7.0 server); the CLI version pinned by this repo is what `rojo --version` reports.
+- If Studio was already open before installing, restart Studio or confirm **Plugins → Rojo** appears. The Studio plugin version label can differ from the CLI version (for example a 7.7.1-era plugin connected to a 7.8.1 server); the CLI version pinned by this repo is what `rojo --version` reports.
 
 ### 2.3 Install Node dependencies (`roblox-ts`, TypeScript, typings, lint)
 
@@ -425,7 +425,7 @@ Do not report setup complete until every applicable line passes:
 - [ ] `node --version` → **20 LTS or newer**; `npm --version` works (verified on Node `v24.21.0`, npm `11.19.0`).
 - [ ] `rokit --version` works.
 - [ ] `rokit install` completed from the repo root.
-- [ ] `rojo --version` → **Rojo 7.7.0**, and the resolved executable is the Rokit-managed one (or a compatible Aftman shim with the repo's pinned `aftman.toml`; see §4.1).
+- [ ] `rojo --version` → **Rojo 7.8.1**, and the resolved executable is the Rokit-managed one (or a compatible Aftman shim with the repo's pinned `aftman.toml`; see §4.1).
 - [ ] `rojo plugin install` completed; `RojoManagedPlugin.rbxm` exists in Studio's plugins folder (Windows: `%LOCALAPPDATA%\Roblox\Plugins`; macOS: `~/Library/Application Support/Roblox/Plugins`; Linux: the user's Studio/Wine/Sober plugins folder, if applicable).
 - [ ] `npm ci` completed; `npm ls roblox-ts typescript @rbxts/types @rbxts/compiler-types --depth=0` is clean with no peer errors.
 - [ ] VS Code extensions installed if `code` is available (optional; report if skipped).
@@ -474,7 +474,7 @@ Typical bad ordering shows the Aftman bin directory (`%USERPROFILE%\.aftman\bin`
 ```powershell
 $env:PATH = "$env:USERPROFILE\.rokit\bin;$env:PATH"
 (Get-Command rojo).Source   # should be ...\.rokit\bin\rojo.exe
-rojo --version              # Rojo 7.7.0
+rojo --version              # Rojo 7.8.1
 ```
 
 ```bash
@@ -506,9 +506,9 @@ export PATH="$HOME/.rokit/bin:$PATH"
 
 Then open a new terminal (or `source ~/.zshrc` / `source ~/.bashrc` in the current one) and verify `command -v rojo` and `rojo --version`. If a shell was started before the profile edit, its `PATH` is still the old one; either source the profile or apply the immediate `export PATH=...` above. Do not delete `~/.aftman` or another project's tools: other projects on the same machine may rely on them.
 
-**Repo-level compatibility:** this repository also commits `aftman.toml` pinning `rojo-rbx/rojo@7.7.0`, so even a stale terminal that resolves the Aftman shim from inside this repo selects Rojo 7.7.0. Keep `aftman.toml` and `rokit.toml` in sync. `rokit install` still reads `rokit.toml`; run it from the repository root.
+**Repo-level compatibility:** this repository also commits `aftman.toml` pinning `rojo-rbx/rojo@7.8.1`, so even a stale terminal that resolves the Aftman shim from inside this repo selects Rojo 7.8.1. Keep `aftman.toml` and `rokit.toml` in sync. `rokit install` still reads `rokit.toml`; run it from the repository root.
 
-**Check after fixing:** `rojo --version` prints `Rojo 7.7.0` and, in a fresh terminal, `where.exe rojo` (Windows) or `type -a rojo` / `which -a rojo` (macOS/Linux) lists the Rokit path first.
+**Check after fixing:** `rojo --version` prints `Rojo 7.8.1` and, in a fresh terminal, `where.exe rojo` (Windows) or `type -a rojo` / `which -a rojo` (macOS/Linux) lists the Rokit path first.
 
 ### 4.2 `rojo` is not recognized / command not found
 
@@ -530,7 +530,7 @@ If it still fails, re-run `rokit install` from the repository root and confirm `
 
 ### 4.3 Wrong Rojo version or Aftman error
 
-- The repo pins **7.7.0** in both `rokit.toml` and `aftman.toml`. Do not change the pin to silence a warning.
+- The repo pins **7.8.1** in both `rokit.toml` and `aftman.toml`. Do not change the pin to silence a warning.
 - Check which binary ran: Windows `(Get-Command rojo -All).Source`; macOS/Linux `type -a rojo` or `which -a rojo`. A `7.7.1` result usually means the Aftman shim won PATH precedence and found a parent/sibling project's `aftman.toml` (for example another cloned repo pinned to 7.7.1), or a standalone cached Rojo is earlier on PATH. This can happen on all platforms if another project or a previous manual install put a different binary earlier on PATH. Fix PATH order per §4.1; do not remove other projects' manifests.
 - `rojo --version` (CLI) is the project-pinned tool. The Studio plugin shows its own version and can differ. A plugin update prompt (for example 7.7.1/7.8.1) is not proof that the CLI version is wrong and is not the cause of a connection failure; verify the CLI with `rojo --version`.
 

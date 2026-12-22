@@ -14,11 +14,13 @@ The repository is currently an **early scaffold**. The build pipeline, Rojo mapp
 |---|---|---|
 | Project scaffold and build | Implemented | `roblox-ts` compiles `src/` to `out/`; `npm run build` emits Luau and runtime helpers; Rojo maps the output into Studio. |
 | Server and client entry points | Implemented (smoke test) | `src/server/main.server.ts` logs `server up`; `src/client/main.client.ts` logs `client up`; both use `src/shared/logger.ts`. |
-| Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.7.0 pinned through Rokit/Aftman. |
+| Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.8.1 pinned through Rokit/Aftman. |
 | Flamework dependency injection | Installed and wired | Packages, transformer, typings, Rojo mount, and `flamework.build` are configured; no decorated services or controllers yet. |
 | Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; no UI implemented yet. |
 | Bowl carrying and liquid spill mechanics | Planned | Core gameplay mechanic: carry bowls of liquid through obstacles without spilling. Not implemented yet. |
 | Obstacle courses | Planned | Obstacles and course traversal are not implemented yet. |
+| Round phase state machine | Implemented (placeholder timers) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame` and publishes phase/end time attributes; no player handling, freeze, or scoring yet. |
+| Round phase display | Implemented (client-only) | Top-centre `ScreenGui`/`TextLabel` readout in `src/client/roundPhaseDisplay.ts`; reads the replicated phase and clamps placement to `TopbarInset`; no countdown or other screens. |
 | Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
 | Power-ups | Planned | Competitive power-up abilities are not implemented yet. |
 | Sabotage abilities | Planned | Competitive sabotage abilities are not implemented yet. |
@@ -29,7 +31,7 @@ The repository is currently an **early scaffold**. The build pipeline, Rojo mapp
 
 - **roblox-ts** — TypeScript-to-Luau compiler
 - **TypeScript and npm** — source language and dependency/script runner
-- **Rojo 7.7.0** — Roblox project tree and Studio sync, installed through Rokit
+- **Rojo 7.8.1** — Roblox project tree and Studio sync, installed through Rokit
 - **ESLint and Prettier** — lint and format tooling
 - **Flamework** — dependency injection and services/controllers
 - **Fusion 3** — reactive UI
@@ -91,13 +93,17 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 .
 ├── src/
 │   ├── client/main.client.ts    # Client entry (StarterPlayerScripts.TS)
+│   ├── client/roundPhaseDisplay.ts # Top-centre round-phase readout
 │   ├── server/main.server.ts    # Server entry (ServerScriptService.TS)
-│   └── shared/logger.ts         # Shared code (ReplicatedStorage.TS)
+│   ├── server/roundService.ts   # Server-owned phase cycle and replication
+│   ├── shared/constants.ts      # Attribute/tag name registry
+│   ├── shared/logger.ts         # Shared logger
+│   └── shared/roundPhase.ts     # Shared phase type and client read path
 ├── default.project.json         # Rojo DataModel tree and output mounts
 ├── package.json                 # npm scripts and dev dependencies
 ├── package-lock.json            # Locked Node dependency versions
 ├── tsconfig.json                # roblox-ts / TypeScript configuration
-├── rokit.toml / aftman.toml     # Rojo 7.7.0 pin (Rokit + Aftman compatibility)
+├── rokit.toml / aftman.toml     # Rojo 7.8.1 pin (Rokit + Aftman compatibility)
 ├── eslint.config.ts / .prettierrc
 ├── .vscode/                     # Recommended extensions and editor settings
 ├── docs/

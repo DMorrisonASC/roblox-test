@@ -8,7 +8,10 @@
 
 The repository is currently an early scaffold, not the finished game:
 
-- `src/server/main.server.ts` logs `server up`; `src/client/main.client.ts` logs `client up`; both import `shared/logger`.
+- `src/server/main.server.ts` logs `server up` and starts `RoundService`; `src/client/main.client.ts` logs `client up` and starts the client-created round-phase display; both import `shared/logger`.
+- `src/client/roundPhaseDisplay.ts` creates the top-centre phase `ScreenGui` and reads the replicated round phase.
+- `src/server/roundService.ts` owns the server-side `Lobby` → `Playing` → `PostGame` cycle, its placeholder timers, and replicated phase attributes.
+- `src/shared/roundPhase.ts` defines the phase union and shared client read path; `src/shared/constants.ts` holds attribute names.
 - `src/types/` is reserved for ambient `.d.ts` declarations and emits nothing.
 - `default.project.json` maps `out/server` → `ServerScriptService.TS`, `out/shared` → `ReplicatedStorage.TS`, `out/client` → `StarterPlayer.StarterPlayerScripts.TS`, plus `include`, `@rbxts`, and `@flamework` under `ReplicatedStorage.rbxts_include`.
 - Installed tooling is roblox-ts, TypeScript, `@rbxts/types`, `@rbxts/compiler-types`, ESLint/Prettier, Flamework (`@flamework/core`, `@flamework/components`, and the transformer), Fusion 3, and big-ui. Jest and gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are mandated for the game but are **not present in this checkout yet**.
@@ -23,7 +26,7 @@ Everything below marked **Placeholder.** comes from the game concept as target g
 - **Obstacle-course racing and finish progress** — obstacle traversal, checkpoints/finish line, race start/end, and winner determination. Changes must not strand a racer or let client prediction disagree with authoritative race state.
 - **Power-ups and sabotage abilities** — server-authoritative effects that interact consistently for every racer; do not let a second subsystem write state owned by another.
 - **NPC chases** — if NPC opponents/chasers are added, behaviour dispatch and race participation must not strand an NPC rig or corrupt race ownership.
-- **Tag/attribute registry** — every `CollectionService` tag and `SetAttribute`/`GetAttribute` name belongs in `src/shared/constants.ts` when it exists. **`Placeholder.`** — not yet in this scaffold.
+- **Tag/attribute registry** — every `CollectionService` tag and `SetAttribute`/`GetAttribute` name belongs in `src/shared/constants.ts`. It now exists and holds the replicated round-phase attribute names.
 
 Other load-bearing domains expected for Don't Spill It!:
 
@@ -33,7 +36,7 @@ Other load-bearing domains expected for Don't Spill It!:
 | Obstacle courses and race lifecycle | `Placeholder.` — path not assigned yet | Owns course progression, race start/end, and winner determination; must not strand a racer. | **Placeholder.** |
 | Power-ups and sabotage | `Placeholder.` — path not assigned yet | Multiplayer competition effects; must be server-authoritative and consistent for every racer. | **Placeholder.** |
 | NPC chases | `Placeholder.` — path not assigned yet | NPC behaviour dispatch and participation in races; must not strand a rig or corrupt ownership. | **Placeholder.** |
-| Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | **Placeholder.** |
+| Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | Implemented with round-phase attributes |
 | Server boot | `src/server/main.server.ts` | Registers/initializes server services/controllers in order. | Smoke logger only |
 | Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Smoke logger only |
 
@@ -67,7 +70,9 @@ No gameplay modules exist in this scaffold yet, so no production paths are verif
 | `Placeholder.` — obstacle/race lifecycle | Obstacle courses, checkpoints/finish, race start/end, and winner determination. |
 | `Placeholder.` — power-ups and sabotage | Power-up pickup/use and sabotage abilities, server-authoritative. |
 | `Placeholder.` — NPC chases | NPC/rig behaviour definitions and dispatch if NPC chases are implemented. |
-| `src/shared/constants.ts` | Every tag and attribute name used by the game. **`Placeholder.`** — not yet present. |
+| `src/shared/constants.ts` | Every tag and attribute name used by the game; currently the replicated round-phase attributes. |
+| `src/shared/roundPhase.ts` | Shared `RoundPhase` union and the shared read path for replicated round state. |
+| `src/server/roundService.ts` | Server-owned phase cycle, timer ownership, queries, and server-only change subscriptions. |
 | `HANDOFF.md` | Detailed architecture and mechanics reference; consult when unfamiliar. |
 
 If a tag/attribute registry exists, keep it in `TAGS.md` and verify it against `src/shared/constants.ts` and actual `AddTag`/`SetAttribute` calls during a documentation audit. This checkout has no `TAGS.md` or gameplay tags yet; do not invent one.
@@ -81,7 +86,7 @@ Other documents referenced by the original prompts, if present in the full game 
 | `default.project.json` | Rojo DataModel tree and output mounts. |
 | `tsconfig.json` | roblox-ts compiler settings (`noLib`, JSX factory trio, `rootDir: src`, `outDir: out`, `baseUrl: src`, incremental build info in `out`). |
 | `package.json` / `package-lock.json` | npm scripts and pinned dev dependencies. |
-| `rokit.toml` / `aftman.toml` | Rokit/Aftman-compatible pin for Rojo `7.7.0`. |
+| `rokit.toml` / `aftman.toml` | Rokit/Aftman-compatible pin for Rojo `7.8.1`. |
 | `eslint.config.ts` / `.prettierrc` | Lint and format configuration. |
 
 Commands:
@@ -89,7 +94,7 @@ Commands:
 ```powershell
 npm run build    # compile TypeScript to out/ and include/; must exit 0 before reporting
 npm run watch    # recompile on save; do not run alongside npm run build against the same out/
-rojo serve       # serve out/ to Studio (Rojo 7.7.0)
+rojo serve       # serve out/ to Studio (Rojo 7.8.1)
 ```
 
 See [`README.md`](../../README.md) and [`docs/SETUP.md`](../SETUP.md) for machine setup. Full technical rules live in [`coding-standards.md`](coding-standards.md) and [`roblox-ts-guide.md`](roblox-ts-guide.md).

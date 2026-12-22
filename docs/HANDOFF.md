@@ -25,9 +25,9 @@ The canonical always-on rules live in [`AGENTS.md`](../AGENTS.md) with detail in
 - **Obstacle-course racing and finish flow** — obstacle traversal, checkpoints/finish detection, race start/end, and winner determination must not strand a racer or let client prediction disagree with authoritative race state.
 - **Power-ups and sabotage abilities** — effects must be server-authoritative and consistent for every racer; no second subsystem may write state owned by another.
 - **NPC chases** — if NPC opponents/chasers are added, behaviour dispatch and race participation must not strand a rig or corrupt race ownership.
-- **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts` when that registry exists.
+- **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts`; the registry now exists.
 
-**Current checkout reality:** this repository is still the scaffold. `src/server/main.server.ts` prints `server up`, `src/client/main.client.ts` prints `client up`, both through `src/shared/logger.ts`. Flamework, Fusion 3, and big-ui are installed and wired; no gameplay modules or Jest harness are present yet. All game-system paths below are **`Placeholder.`** until that code lands.
+**Current checkout reality:** this repository is still the scaffold. `src/server/main.server.ts` prints `server up` and starts `RoundService`; `src/client/main.client.ts` prints `client up`, both through `src/shared/logger.ts`. Flamework, Fusion 3, and big-ui are installed and wired, and `RoundService` runs the placeholder-timed `Lobby` → `Playing` → `PostGame` cycle. No gameplay modules or Jest harness are present yet. All game-system paths below are **`Placeholder.`** until that code lands.
 
 ## §2 Comment / documentation style
 
@@ -60,14 +60,18 @@ The canonical footgun table (rule / why / what the failure looks like) lives in 
 
 | Path | What it is / who owns it |
 |---|---|
-| `src/server/main.server.ts` | Server boot script for `ServerScriptService.TS`; imports `shared/logger` and logs `server up`. |
-| `src/client/main.client.ts` | Client boot script for `StarterPlayer.StarterPlayerScripts.TS`; imports `shared/logger` and logs `client up`. |
-| `src/shared/logger.ts` | Shared `logInfo(message)` wrapper around `print`; the only shared module today. |
+| `src/server/main.server.ts` | Server boot script for `ServerScriptService.TS`; imports `shared/logger`, logs `server up`, and calls `RoundService.start()`. |
+| `src/server/roundService.ts` | Server-owned round-phase state machine with placeholder timers, change subscriptions, queries, and replicated phase/end-time attributes. |
+| `src/client/main.client.ts` | Client boot script for `StarterPlayer.StarterPlayerScripts.TS`; imports `shared/logger`, logs `client up`, and starts the round-phase display. |
+| `src/client/roundPhaseDisplay.ts` | Client-created `ScreenGui` with a top-centre phase `TextLabel`; reads the replicated phase and repositions against `GuiService.TopbarInset` and viewport size changes. |
+| `src/shared/constants.ts` | Central registry for tag and attribute names; currently the round-phase attributes. |
+| `src/shared/logger.ts` | Shared `logInfo(message)` wrapper around `print`. |
+| `src/shared/roundPhase.ts` | Shared `RoundPhase` union, validation helper, and client-readable replicated snapshot helper. |
 | `src/types/` | Reserved for ambient `.d.ts` declarations; emits nothing. Empty today. |
 | `default.project.json` | Rojo tree: `out/server` → `ServerScriptService.TS`; `out/shared` → `ReplicatedStorage.TS`; `out/client` → `StarterPlayer.StarterPlayerScripts.TS`; `include` and `node_modules/@rbxts` under `ReplicatedStorage.rbxts_include`. |
 | `tsconfig.json` | roblox-ts settings: `noLib`, JSX factory trio, `strict`, `rootDir: src`, `outDir: out`, `baseUrl: src`, incremental `out/tsconfig.tsbuildinfo`. |
-| `package.json` / `package-lock.json` | Scripts `build`/`watch` calling `node node_modules/roblox-ts/out/CLI/cli.js`; dev dependencies for roblox-ts/TypeScript/types/ESLint/Prettier. No runtime framework packages yet. |
-| `rokit.toml` / `aftman.toml` | Rojo `7.7.0` pin for Rokit (canonical) and Aftman compatibility. |
+| `package.json` / `package-lock.json` | Scripts `build`/`watch` calling `node node_modules/roblox-ts/out/CLI/cli.js`; roblox-ts/TypeScript/types/ESLint/Prettier plus installed Flamework, Fusion 3, and big-ui dependencies. |
+| `rokit.toml` / `aftman.toml` | Rojo `7.8.1` pin for Rokit (canonical) and Aftman compatibility. |
 | `eslint.config.ts`, `.prettierrc`, `.vscode/` | Lint/format settings and recommended extensions/settings. |
 | `README.md`, `docs/SETUP.md` | Developer install/run instructions and the full machine setup walkthrough. |
 | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `docs/instructions/` | Persistent AI agent instruction system. |
@@ -82,7 +86,7 @@ The canonical footgun table (rule / why / what the failure looks like) lives in 
 | `Placeholder.` — obstacle/race lifecycle | Obstacle courses, checkpoints/finish, race start/end, and winner determination. |
 | `Placeholder.` — power-ups and sabotage | Power-up pickup/use and sabotage abilities, server-authoritative. |
 | `Placeholder.` — NPC chases | NPC/rig behaviour definitions and dispatch if NPC chases are implemented. |
-| `src/shared/constants.ts` | Every tag and attribute name used by the game. **`Placeholder.`** — not yet present. |
+| `src/shared/constants.ts` | Every tag and attribute name used by the game; currently the replicated round-phase attributes. |
 | `docs/HANDOFF.md` (this file) | Detailed handoff; consult before changing architecture or load-bearing mechanics. |
 
 Optional full-game docs referenced by the original prompts: `TAGS.md` (tag register; report tag count/list during an explicit audit) and `SHOP-PANEL-BRIEFING.md` / UI style docs (briefings; verify they still match the code). They are **`Placeholder.`** here and must not be invented without source tags/UI.
@@ -101,7 +105,7 @@ Ownership boundaries: `src/shared/` is the only code both runtime sides may requ
 
 ## §5 Open items and flags
 
-- **Gameplay not implemented yet.** Bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, and NPC chases are target features from the Don't Spill It! concept; none exist in this checkout. **`Placeholder.`**
+- **Gameplay not implemented yet.** Bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, and NPC chases are target features from the Don't Spill It! concept; none exist in this checkout. **`Placeholder.`** The round-phase service exists with placeholder durations, but no player handling, freeze, teleporting, scoring, or win/lose logic consumes it yet.
 - **Target-stack packages installed; feature code not started.** Flamework, Fusion 3, and big-ui are installed and wired in `package.json`, `tsconfig.json`, `default.project.json`, and `flamework.build` (Jest remains the test harness where tests exist and is not installed yet). Follow [`instructions/roblox-ts-guide.md`](instructions/roblox-ts-guide.md) and `docs/SETUP.md` §6; do not introduce alternatives.
 - **Docs referenced by legacy prompts absent here.** `TAGS.md`, `SHOP-PANEL-BRIEFING.md`, and a pre-existing detailed `docs/HANDOFF.md` were not present before this instruction setup; this file is the current handoff and marks prompt-supplied production paths `Placeholder.`. Do not claim they were verified against code that does not exist.
 - **No known application bugs or runtime claims.** Build and smoke run were previously observed green, but the current checkout has no game mechanics to verify in Studio.

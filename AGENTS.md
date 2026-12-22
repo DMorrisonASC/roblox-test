@@ -6,7 +6,7 @@ Canonical instruction entry point for every AI coding agent working in this repo
 
 `roblox-test` is **Don't Spill It!**, a chaotic multiplayer obstacle-course racing game written in **roblox-ts** (TypeScript compiled to Luau) with **Flamework** for dependency injection and services/controllers, **Fusion 3** for reactive UI, **big-ui** for components, **Rojo** for the Roblox project tree, and **Jest** where present. Players race to the finish line while carrying bowls of liquid. They must navigate obstacles, avoid spilling their contents, and compete against other players using power-ups and sabotage abilities. The primary developer is a web developer, primarily React, so web intuition must be checked against Roblox realities below.
 
-> **Current checkout note.** This checkout is still the early roblox-ts scaffold: smoke-test entry points, a logger, build/lint tooling, Rojo mapping, and installed Flamework, Fusion 3, and big-ui packages and wiring. Jest and the gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are not present yet. Treat the game-concept mechanics in this document as requirements for the game being built and verify everything against the working tree before relying on a path. The detailed technical handoff is [`docs/HANDOFF.md`](docs/HANDOFF.md).
+> **Current checkout note.** This checkout is still the early roblox-ts scaffold: smoke-test entry points, a logger, build/lint tooling, Rojo mapping, installed Flamework, Fusion 3, and big-ui packages and wiring, and a round-phase service with placeholder timers. Jest and the gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are not present yet. Treat the game-concept mechanics in this document as requirements for the game being built and verify everything against the working tree before relying on a path. The detailed technical handoff is [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 These stack choices are fixed:
 
@@ -58,7 +58,7 @@ Before code changes, briefly report material discrepancies: architectural or own
 - **Obstacle-course racing and finish flow** — course traversal, obstacle behaviour, checkpoints/finish detection, race start/end, and winner determination. Changes must not strand a racer or let client prediction disagree with authoritative race state.
 - **Power-ups and sabotage abilities** — server-authoritative effects that interact consistently for every racer; a second subsystem must not write state owned by the first.
 - **NPC chases** — if NPC opponents/chasers are added, their behaviour dispatch and participation in races must not strand a rig or corrupt race ownership.
-- **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts` when the registry exists. **`Placeholder.`** — not yet in this scaffold.
+- **Tags and attributes** — every tag and attribute name belongs in `src/shared/constants.ts`. The registry now exists; add new names there rather than using scattered string literals.
 
 When changing any of these, inspect the owning module end to end, trace its callers, and consult [`docs/HANDOFF.md`](docs/HANDOFF.md). Do not let a second subsystem write state owned by the first.
 
