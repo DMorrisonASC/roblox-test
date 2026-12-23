@@ -10,5 +10,9 @@ export default [
 	},
 	roblox.configs.recommended,
 	prettier,
-	{ ignores: ["out/**", "include/**"] },
+	// Node-side Jest tests use a separate test tsconfig and Jest globals, not
+	// the roblox-ts project service, so they are explicitly excluded from this
+	// Roblox/roblox-ts lint configuration instead of mixing Node test types into
+	// the game's typed lint project. They are still type-checked by ts-jest.
+	{ ignores: ["out/**", "include/**", "tests/**"] },
 ];

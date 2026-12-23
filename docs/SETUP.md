@@ -817,7 +817,7 @@ logInfo("client up");
 
 ## 6. Required target stack and test harness
 
-**These are not architecturally optional.** Flamework, Fusion 3, and big-ui are fixed stack choices required for Don't Spill It!, and they are installed and wired in this checkout (`package.json`, `package-lock.json`, `tsconfig.json`, `default.project.json`, and the generated `flamework.build`). Jest is the test harness where tests exist; its packages and configuration are not installed yet.
+**These are not architecturally optional.** Flamework, Fusion 3, and big-ui are fixed stack choices required for Don't Spill It!, and they are installed and wired in this checkout (`package.json`, `package-lock.json`, `tsconfig.json`, `default.project.json`, and the generated `flamework.build`). Plain Node Jest + ts-jest is installed and configured for pure-module tests (`npm test`, tests in `tests/`); `jest-roblox`/Studio-driving packages are not installed yet.
 
 The commands and wiring below are the reference for recreating or upgrading the stack. Do not replace these frameworks with alternatives. Dependency changes remain implementation changes: let npm manage `package-lock.json` and commit build-produced manifest changes without hand-editing them.
 
@@ -850,6 +850,10 @@ npm i @rbxts/fusion-3.0 @rbxts/big-ui
 ```
 
 Fusion is SolidJS-style fine-grained reactivity, not React: a `Computed`'s dependencies are the `use()` calls that actually ran, and a `Value` is read with `Fusion.peek` — there is no `.get()`. big-ui is Bootstrap-style, not a framework: props are fixed at construction, and changing contents means rebuilding the component.
+
+### Tests — plain Node Jest (installed) and `jest-roblox` (not installed yet)
+
+`npm test` runs the pure-module Jest + ts-jest suite in Node using `jest.config.js`, `tsconfig.test.json`, and `tests/`; test files stay outside the roblox-ts `src/` root and never compile into `out/`. No Studio session is involved. `tests/setup.cjs` provides a small `typeIs` shim for the roblox-ts type-guard macro used by the pure ledger.
 
 ### Tests — `jest-roblox` (used where present; not installed yet)
 

@@ -54,10 +54,10 @@ Never commit `out/`, `include/`, `node_modules/`, or `*.tsbuildinfo`. Source edi
 
 ## Testing and verification
 
-- **Safe/required:** `npm run build`; static review of source and installed typings.
-- **Requires explicit authorization:** running Jest, `jest-roblox`, or any test/harness that launches or drives Roblox Studio. Never run them just to check something. "Jest where present" does not mean permission to execute it.
+- **Safe/required:** `npm run build`; `npm test` (plain Node Jest for pure modules, no Studio); `npx eslint src`; static review of source and installed typings.
+- **Requires explicit authorization:** running `jest-roblox` or any test/harness that launches or drives Roblox Studio. Never run those just to check something. "Jest where present" does not mean permission to execute a Studio-driving harness.
 - **Do not run `npm run watch` and `npm run build` simultaneously** against the same `out/`; two compilers corrupt incremental state. If phantom type errors appear, stop, delete `out/tsconfig.tsbuildinfo`, and rebuild once.
-- Reading tests to understand stated behaviour is allowed; report what they claim without executing them.
+- Reading Studio-driving tests to understand stated behaviour is allowed; report what they claim without executing them. Pure Node tests in `tests/` run via `npm test` without Studio.
 - Check `git diff --stat flamework.build` after a refactor: silence confirms the decorated dependency graph did not change.
 - Report honestly what compile-time/build checks prove and what still requires Studio verification.
 

@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "build": "node node_modules/roblox-ts/out/CLI/cli.js",
-    "watch": "node node_modules/roblox-ts/out/CLI/cli.js -w"
+    "watch": "node node_modules/roblox-ts/out/CLI/cli.js -w",
+    "test": "jest"
   },
   "repository": {
     "type": "git",
@@ -22,16 +23,19 @@
   "devDependencies": {
     "@rbxts/compiler-types": "^3.0.0-types.0",
     "@rbxts/types": "^1.0.966",
+    "@types/jest": "^30.0.0",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-roblox-ts": "^1.5.0",
+    "jest": "^30.5.2",
     "jiti": "^2.7.0",
     "prettier": "^3.10.3",
     "rbxts-transformer-flamework": "^1.3.2",
     "roblox-ts": "^3.0.0",
+    "ts-jest": "^29.4.15",
     "typescript": "^5.5.3"
   },
   "dependencies": {
