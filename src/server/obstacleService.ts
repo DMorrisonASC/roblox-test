@@ -120,6 +120,7 @@ const runService = game.GetService("RunService");
 const connections: RBXScriptConnection[] = [];
 const hazardCooldowns = new Map<string, number>();
 let running = false;
+let activeSessionId = 0;
 
 function startsWith(value: string, prefix: string): boolean {
 	return string.sub(value, 1, prefix.size()) === prefix;
@@ -178,6 +179,7 @@ function applyKnockVelocity(character: Model, awayFromPos: Vector3, speed: numbe
 
 function stop(): void {
 	running = false;
+	activeSessionId += 1;
 	for (const connection of connections) {
 		if (connection.Connected) {
 			connection.Disconnect();
@@ -199,6 +201,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 	}
 
 	running = true;
+	const mySessionId = activeSessionId;
 	const spd = options.speedMultiplier ?? 1.0;
 
 	const obsFolder = mapModel.FindFirstChild(MAP_OBSTACLES_FOLDER_NAME);
@@ -505,7 +508,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 
 	connections.push(
 		runService.Heartbeat.Connect((dt) => {
-			if (!running) {
+			if (!running || activeSessionId !== mySessionId || mapModel.Parent === undefined) {
 				return;
 			}
 			elapsed += dt;
