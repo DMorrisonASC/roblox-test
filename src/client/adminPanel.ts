@@ -4,35 +4,49 @@ import {
 	ADMIN_SET_FLY_DIRECTION_REMOTE_NAME,
 	ADMIN_SET_FLY_REMOTE_NAME,
 	ADMIN_SET_FLY_SPEED_REMOTE_NAME,
-	ADMIN_SET_ROUND_PAUSED_REMOTE_NAME,
-	ADMIN_SET_ROUND_PHASE_REMOTE_NAME,
 	ADMIN_SET_WALK_SPEED_REMOTE_NAME,
 	DEFAULT_FLY_SPEED,
 	DEFAULT_WALK_SPEED,
 } from "shared/admin";
-import { ROUND_PHASE_ATTRIBUTE, ROUND_PHASE_PAUSED_ATTRIBUTE } from "shared/constants";
-import { getReplicatedRoundPhaseSnapshot, isRoundPhase, RoundPhase } from "shared/roundPhase";
+import { applyChunkyChrome, ChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
+import { buildChunkyPanel } from "shared/ui/chunky-panel";
+import { attachPressFeedback } from "shared/ui/press";
+import { FONT, PANEL_TYPE, RAIL_FONT, SPACING } from "shared/ui/scale";
+import { createLabel } from "shared/ui/text";
+import { chunkyDarkTheme } from "shared/ui/theme";
 
-// Placeholder. These panel dimensions, margins, and control heights are
-// first-pass values for the developer control panel, not tuned final styling.
-const PANEL_WIDTH_SCALE = 0.26;
-const PANEL_MIN_WIDTH = 220;
-const PANEL_MAX_WIDTH = 320;
-const PANEL_MAX_HEIGHT = 420;
-const PANEL_EDGE_MARGIN = 12;
-const PANEL_PADDING = 10;
-const CONTROL_HEIGHT = 32;
+// Placeholder. Compact developer overlay tokens. The old panel took a wide
+// horizontal band across the screen and painted its own dark-grey visual
+// language; these values keep the collapsed state a small chip at the right
+// edge and run every control through the shared Chunky UI kit so the admin
+// drawer reads as part of the same arcade shell as the store, HUD and locker.
+const THEME = chunkyDarkTheme();
+const PANEL_COLLAPSED_WIDTH = 112;
+const PANEL_EXPANDED_WIDTH = 224;
+const PANEL_MAX_HEIGHT = 260;
+const PANEL_EDGE_MARGIN = 16;
+const PANEL_PADDING = 8;
+const CONTROL_HEIGHT = 34;
 const CONTROL_GAP = 6;
 const CONTROL_PADDING = 4;
+const LABEL_WIDTH = 42;
+const APPLY_BUTTON_WIDTH = 50;
+const PANEL_CORNER_RADIUS = 14;
 const TEXT_MIN_SIZE = 10;
 const TEXT_MAX_SIZE = 16;
 const REMOTE_WAIT_TIMEOUT_SECONDS = 10;
 const PANEL_DISPLAY_ORDER = 20;
+const PANEL_Z_INDEX = 20;
+const CONTROL_Z_INDEX = PANEL_Z_INDEX + 2;
+const LABEL_Z_INDEX = CONTROL_Z_INDEX + 3;
 const FLY_DIRECTION_CHANGE_EPSILON = 0.001;
-
-const PANEL_BACKGROUND = Color3.fromRGB(20, 24, 32);
-const CONTROL_BACKGROUND = Color3.fromRGB(42, 49, 64);
-const TEXT_COLOR = Color3.fromRGB(255, 255, 255);
+// Dragging a panel is a window gesture, not the deprecated GuiObject.Draggable
+// property or an item drag-and-drop interaction. A small movement threshold
+// keeps a normal click on the ADMIN toggle from being interpreted as a drag,
+// and the short post-drag window suppresses the Activated event that can still
+// follow mouse-up after a drag has moved the panel away from under the pointer.
+const PANEL_DRAG_THRESHOLD_PX = 4;
+const PANEL_DRAG_CLICK_SUPPRESSION_SECONDS = 0.12;
 
 function waitForRemoteEvent(parent: Instance, name: string): RemoteEvent | undefined {
 	const instance = parent.WaitForChild(name, REMOTE_WAIT_TIMEOUT_SECONDS);
@@ -50,42 +64,87 @@ function waitForRemoteFunction(parent: Instance, name: string): RemoteFunction |
 	return instance;
 }
 
-function addTextSizeConstraint(parent: TextButton | TextBox): void {
+function addTextSizeConstraint(parent: TextBox | TextLabel): void {
 	const constraint = new Instance("UITextSizeConstraint");
 	constraint.MinTextSize = TEXT_MIN_SIZE;
 	constraint.MaxTextSize = TEXT_MAX_SIZE;
 	constraint.Parent = parent;
 }
 
-function createButton(text: string, onClick: () => void): TextButton {
+interface AdminButton {
+	readonly button: TextButton;
+	readonly chrome: ChunkyChrome;
+	readonly setFace: (face: Color3) => void;
+	readonly setText: (text: string) => void;
+}
+
+// Admin controls use the same chunky chrome as store tabs and inventory
+// buttons: flat saturated pressable faces, thick black outline, same-hue hard
+// shadow and Gotham label. The helper keeps state recolouring consistent when
+// Fly toggles or the drawer expands instead of letting each call site invent
+// its own button styling.
+function createButton(name: string, text: string, faceColor: Color3, onClick: () => void): AdminButton {
 	const button = new Instance("TextButton");
-	button.BackgroundColor3 = CONTROL_BACKGROUND;
-	button.BackgroundTransparency = 0;
-	button.BorderSizePixel = 0;
-	button.Text = text;
-	button.TextColor3 = TEXT_COLOR;
-	button.Font = Enum.Font.GothamBold;
-	button.TextXAlignment = Enum.TextXAlignment.Center;
-	button.TextYAlignment = Enum.TextYAlignment.Center;
-	button.TextScaled = true;
-	button.AutoButtonColor = true;
-	addTextSizeConstraint(button);
+	button.Name = name;
+	button.AutoButtonColor = false;
+	button.Text = "";
+	button.ZIndex = CONTROL_Z_INDEX;
+
+	const chrome = applyChunkyChrome(button, {
+		color: faceColor,
+		shadowColor: shadowOf(faceColor),
+		zIndex: CONTROL_Z_INDEX,
+		label: {
+			text,
+			textSize: PANEL_TYPE.body2.size,
+			color: THEME.colors.textPrimary,
+			font: RAIL_FONT,
+			zIndex: LABEL_Z_INDEX,
+			outline: true,
+		},
+	});
+	attachPressFeedback(button);
 	button.Activated.Connect(onClick);
-	return button;
+
+	return {
+		button,
+		chrome,
+		setFace: (face: Color3) => {
+			chrome.face.BackgroundColor3 = face;
+			chrome.shadow.Color = shadowOf(face);
+		},
+		setText: (nextText: string) => {
+			if (chrome.label !== undefined) {
+				chrome.label.Text = nextText;
+			}
+		},
+	};
 }
 
 function createTextBox(defaultValue: number): TextBox {
 	const textBox = new Instance("TextBox");
-	textBox.BackgroundColor3 = CONTROL_BACKGROUND;
+	textBox.BackgroundColor3 = THEME.paint.trough.color;
 	textBox.BackgroundTransparency = 0;
 	textBox.BorderSizePixel = 0;
 	textBox.Text = tostring(defaultValue);
-	textBox.TextColor3 = TEXT_COLOR;
-	textBox.Font = Enum.Font.GothamMedium;
+	textBox.TextColor3 = THEME.colors.textPrimary;
+	textBox.Font = FONT;
 	textBox.TextXAlignment = Enum.TextXAlignment.Center;
 	textBox.TextYAlignment = Enum.TextYAlignment.Center;
 	textBox.TextScaled = true;
 	textBox.ClearTextOnFocus = false;
+	const corner = new Instance("UICorner");
+	corner.CornerRadius = new UDim(0, SPACING.sm);
+	corner.Parent = textBox;
+	const stroke = new Instance("UIStroke");
+	stroke.Color = THEME.colors.border;
+	stroke.Thickness = 2;
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
+	stroke.Parent = textBox;
+	const inputPadding = new Instance("UIPadding");
+	inputPadding.PaddingLeft = new UDim(0, SPACING.xs);
+	inputPadding.PaddingRight = new UDim(0, SPACING.xs);
+	inputPadding.Parent = textBox;
 	addTextSizeConstraint(textBox);
 	return textBox;
 }
@@ -111,27 +170,44 @@ function createHorizontalRow(layoutOrder: number): Frame {
 
 function createSpeedRow(
 	layoutOrder: number,
-	applyText: string,
+	labelText: string,
 	defaultValue: number,
 	onApply: (value: number) => void,
 ): Frame {
 	const row = createHorizontalRow(layoutOrder);
+
+	const caption = createLabel({
+		name: "SpeedLabel",
+		text: labelText,
+		size: new UDim2(0, LABEL_WIDTH, 1, 0),
+		textSize: PANEL_TYPE.caption.size,
+		color: THEME.colors.textSecondary,
+		xAlignment: Enum.TextXAlignment.Center,
+		layoutOrder: 1,
+		zIndex: LABEL_Z_INDEX,
+		font: RAIL_FONT,
+		parent: row,
+	});
+	caption.TextTruncate = Enum.TextTruncate.AtEnd;
+
 	const textBox = createTextBox(defaultValue);
 	textBox.Name = "SpeedInput";
-	textBox.LayoutOrder = 1;
-	textBox.Size = UDim2.fromScale(0.64, 1);
+	textBox.LayoutOrder = 2;
+	textBox.Size = UDim2.fromScale(0, 1);
 	textBox.Parent = row;
+	const inputFlex = new Instance("UIFlexItem");
+	inputFlex.FlexMode = Enum.UIFlexMode.Fill;
+	inputFlex.Parent = textBox;
 
-	const applyButton = createButton(applyText, () => {
+	const applyButton = createButton("ApplySpeed", "SET", THEME.colors.accent, () => {
 		const parsed = tonumber(textBox.Text);
 		if (parsed !== undefined) {
 			onApply(parsed);
 		}
 	});
-	applyButton.Name = "ApplySpeed";
-	applyButton.LayoutOrder = 2;
-	applyButton.Size = UDim2.fromScale(0.32, 1);
-	applyButton.Parent = row;
+	applyButton.button.LayoutOrder = 3;
+	applyButton.button.Size = new UDim2(0, APPLY_BUTTON_WIDTH, 1, 0);
+	applyButton.button.Parent = row;
 
 	return row;
 }
@@ -155,17 +231,13 @@ export function startAdminPanel(): void {
 	const setFlySpeedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_FLY_SPEED_REMOTE_NAME);
 	const setFlyDirectionRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_FLY_DIRECTION_REMOTE_NAME);
 	const setWalkSpeedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_WALK_SPEED_REMOTE_NAME);
-	const setRoundPausedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PAUSED_REMOTE_NAME);
-	const setRoundPhaseRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PHASE_REMOTE_NAME);
 
 	if (
 		checkAccess === undefined ||
 		setFlyRemote === undefined ||
 		setFlySpeedRemote === undefined ||
 		setFlyDirectionRemote === undefined ||
-		setWalkSpeedRemote === undefined ||
-		setRoundPausedRemote === undefined ||
-		setRoundPhaseRemote === undefined
+		setWalkSpeedRemote === undefined
 	) {
 		warn("AdminPanel: admin remotes are incomplete; admin panel disabled");
 		return;
@@ -287,24 +359,27 @@ export function startAdminPanel(): void {
 	screenGui.ScreenInsets = Enum.ScreenInsets.None;
 	screenGui.Parent = localPlayer.WaitForChild("PlayerGui");
 
-	const root = new Instance("Frame");
-	root.Name = "AdminPanel";
-	root.AnchorPoint = new Vector2(1, 0.5);
-	root.Position = UDim2.fromScale(0.98, 0.5);
-	root.Size = UDim2.fromScale(PANEL_WIDTH_SCALE, 0);
-	root.AutomaticSize = Enum.AutomaticSize.Y;
-	root.BackgroundColor3 = PANEL_BACKGROUND;
-	root.BackgroundTransparency = 0.1;
-	root.BorderSizePixel = 0;
-	root.Parent = screenGui;
-
-	const corner = new Instance("UICorner");
-	corner.CornerRadius = new UDim(0, 8);
-	corner.Parent = root;
+	const panel = buildChunkyPanel({
+		name: "AdminPanel",
+		parent: screenGui,
+		size: UDim2.fromOffset(PANEL_COLLAPSED_WIDTH, 0),
+		autoHeight: true,
+		cornerRadius: PANEL_CORNER_RADIUS,
+		zIndex: PANEL_Z_INDEX,
+	});
+	const root = panel.frame;
+	const surface = panel.surface;
+	// Top-left anchoring makes a dragged position a simple offset. The old
+	// right-centre anchor was convenient for default placement only, but it
+	// would make a dragged root jump when the viewport or expanded height
+	// changes; placement now computes a clamped top-left for both the initial
+	// right-edge rest position and any user-chosen drag position.
+	root.AnchorPoint = new Vector2(0, 0);
+	root.Position = UDim2.fromOffset(0, 0);
 
 	const sizeConstraint = new Instance("UISizeConstraint");
-	sizeConstraint.MinSize = new Vector2(PANEL_MIN_WIDTH, 0);
-	sizeConstraint.MaxSize = new Vector2(PANEL_MAX_WIDTH, PANEL_MAX_HEIGHT);
+	sizeConstraint.MinSize = new Vector2(PANEL_COLLAPSED_WIDTH, 0);
+	sizeConstraint.MaxSize = new Vector2(PANEL_EXPANDED_WIDTH, PANEL_MAX_HEIGHT);
 	sizeConstraint.Parent = root;
 
 	const rootPadding = new Instance("UIPadding");
@@ -312,7 +387,7 @@ export function startAdminPanel(): void {
 	rootPadding.PaddingBottom = new UDim(0, PANEL_PADDING);
 	rootPadding.PaddingLeft = new UDim(0, PANEL_PADDING);
 	rootPadding.PaddingRight = new UDim(0, PANEL_PADDING);
-	rootPadding.Parent = root;
+	rootPadding.Parent = surface;
 
 	const rootLayout = new Instance("UIListLayout");
 	rootLayout.FillDirection = Enum.FillDirection.Vertical;
@@ -320,10 +395,19 @@ export function startAdminPanel(): void {
 	rootLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center;
 	rootLayout.VerticalAlignment = Enum.VerticalAlignment.Top;
 	rootLayout.Padding = new UDim(0, CONTROL_GAP);
-	rootLayout.Parent = root;
+	rootLayout.Parent = surface;
 
 	let expanded = false;
 	let flyEnabled = false;
+	// `undefined` means the panel is still at its default right-edge rest
+	// position; once the player drags it, the custom top-left is retained
+	// across expand/collapse and viewport resizes (clamped to the screen).
+	let customTopLeft: Vector2 | undefined;
+	let dragKind: "mouse" | "touch" | undefined;
+	let dragMoved = false;
+	let dragPointerStart = Vector2.zero;
+	let dragPanelStart = Vector2.zero;
+	let lastDragEndedAt = -math.huge;
 
 	const controls = new Instance("Frame");
 	controls.Name = "Controls";
@@ -333,7 +417,7 @@ export function startAdminPanel(): void {
 	controls.BackgroundTransparency = 1;
 	controls.BorderSizePixel = 0;
 	controls.Visible = false;
-	controls.Parent = root;
+	controls.Parent = surface;
 
 	const controlsLayout = new Instance("UIListLayout");
 	controlsLayout.FillDirection = Enum.FillDirection.Vertical;
@@ -343,20 +427,25 @@ export function startAdminPanel(): void {
 	controlsLayout.Padding = new UDim(0, CONTROL_GAP);
 	controlsLayout.Parent = controls;
 
-	const toggleButton = createButton("Admin", () => {
+	const toggleButton = createButton("ToggleButton", "ADMIN", THEME.colors.accent, () => {
+		if (os.clock() - lastDragEndedAt < PANEL_DRAG_CLICK_SUPPRESSION_SECONDS) {
+			return;
+		}
 		expanded = !expanded;
 		controls.Visible = expanded;
-		toggleButton.Text = expanded ? "Close" : "Admin";
+		toggleButton.setText(expanded ? "CLOSE" : "ADMIN");
+		toggleButton.setFace(expanded ? THEME.colors.error : THEME.colors.accent);
+		root.Size = new UDim2(0, expanded ? PANEL_EXPANDED_WIDTH : PANEL_COLLAPSED_WIDTH, 0, 0);
 		placePanel();
 	});
-	toggleButton.Name = "ToggleButton";
-	toggleButton.LayoutOrder = 1;
-	toggleButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
-	toggleButton.Parent = root;
+	toggleButton.button.LayoutOrder = 1;
+	toggleButton.button.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+	toggleButton.button.Parent = surface;
 
-	const flyButton = createButton("Fly: Off", () => {
+	const flyButton = createButton("FlyToggle", "FLY: OFF", THEME.paint.card.color, () => {
 		flyEnabled = !flyEnabled;
-		flyButton.Text = flyEnabled ? "Fly: On" : "Fly: Off";
+		flyButton.setText(flyEnabled ? "FLY: ON" : "FLY: OFF");
+		flyButton.setFace(flyEnabled ? THEME.colors.success : THEME.paint.card.color);
 		if (flyEnabled) {
 			setFlyRemote.FireServer(true);
 			startFlyInput();
@@ -365,55 +454,19 @@ export function startAdminPanel(): void {
 			setFlyRemote.FireServer(false);
 		}
 	});
-	flyButton.Name = "FlyToggle";
-	flyButton.LayoutOrder = 1;
-	flyButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
-	flyButton.Parent = controls;
+	flyButton.button.LayoutOrder = 1;
+	flyButton.button.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+	flyButton.button.Parent = controls;
 
-	const flySpeedRow = createSpeedRow(2, "Set fly", DEFAULT_FLY_SPEED, (value) => {
+	const flySpeedRow = createSpeedRow(2, "FLY", DEFAULT_FLY_SPEED, (value) => {
 		setFlySpeedRemote.FireServer(value);
 	});
 	flySpeedRow.Parent = controls;
 
-	const walkSpeedRow = createSpeedRow(3, "Set walk", DEFAULT_WALK_SPEED, (value) => {
+	const walkSpeedRow = createSpeedRow(3, "WALK", DEFAULT_WALK_SPEED, (value) => {
 		setWalkSpeedRemote.FireServer(value);
 	});
 	walkSpeedRow.Parent = controls;
-
-	const pauseButton = createButton("Pause round", () => {
-		const snapshot = getReplicatedRoundPhaseSnapshot();
-		setRoundPausedRemote.FireServer(snapshot?.paused !== true);
-	});
-	pauseButton.Name = "PauseRound";
-	pauseButton.LayoutOrder = 4;
-	pauseButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
-	pauseButton.Parent = controls;
-
-	const phaseRow = createHorizontalRow(5);
-	phaseRow.Name = "PhaseSelector";
-	const phaseButtons: Array<[RoundPhase, string]> = [
-		["Lobby", "Lobby"],
-		["Playing", "Playing"],
-		["PostGame", "PostGame"],
-	];
-	phaseButtons.forEach(([phase, label], index) => {
-		const phaseButton = createButton(label, () => {
-			if (isRoundPhase(phase)) {
-				setRoundPhaseRemote.FireServer(phase);
-			}
-		});
-		phaseButton.Name = `Phase${phase}`;
-		phaseButton.LayoutOrder = index + 1;
-		phaseButton.Size = UDim2.fromScale(0.32, 1);
-		phaseButton.Parent = phaseRow;
-	});
-	phaseRow.Parent = controls;
-
-	const refreshRoundState = (): void => {
-		const snapshot = getReplicatedRoundPhaseSnapshot();
-		const pausedNow = snapshot?.paused === true;
-		pauseButton.Text = pausedNow ? "Resume round" : "Pause round";
-	};
 
 	const placePanel = (): void => {
 		const screenSize = screenGui.AbsoluteSize;
@@ -423,56 +476,133 @@ export function startAdminPanel(): void {
 
 		const availableWidth = math.max(0, screenSize.X - 2 * PANEL_EDGE_MARGIN);
 		const availableHeight = math.max(0, screenSize.Y - 2 * PANEL_EDGE_MARGIN);
-		const minWidth = math.min(PANEL_MIN_WIDTH, availableWidth);
-		const maxWidth = math.max(minWidth, math.min(PANEL_MAX_WIDTH, availableWidth));
+		const minWidth = math.min(PANEL_COLLAPSED_WIDTH, availableWidth);
+		const maxWidth = math.max(minWidth, math.min(PANEL_EXPANDED_WIDTH, availableWidth));
 		const maxHeight = math.min(PANEL_MAX_HEIGHT, availableHeight);
 		sizeConstraint.MinSize = new Vector2(minWidth, 0);
 		sizeConstraint.MaxSize = new Vector2(maxWidth, maxHeight);
 
-		// The root is right-anchored (AnchorPoint.X = 1), so clamping happens on
-		// the right edge, not on the left/top-left origin. The panel is centred
-		// vertically on the full screen and its right edge sits one margin inside
-		// the screen edge; the resolved width/height are used so a narrow screen
-		// cannot push the panel's left edge past the left margin and a short
-		// viewport cannot push its top or bottom edge past the margins. TopbarInset
-		// is deliberately not used here: it describes the top-bar strip, not the
-		// middle-right region. Re-running placement on screen-size and
-		// AbsoluteSize changes prevents stale offset after a viewport resize or
-		// an expand/collapse height change.
+		// Placement computes the root's top-left, which is the same coordinate
+		// the drag gesture writes. Until the player drags, the panel rests one
+		// margin inside the right edge and is centred vertically; afterwards
+		// its chosen top-left is kept and only clamped into the viewport. The
+		// resolved width/height are used so the collapsed chip, expanded
+		// drawer, narrow screen, and short viewport all stay within margins.
+		// TopbarInset is deliberately not used here: it describes the top-bar
+		// strip, not the draggable overlay region. Re-running placement on
+		// screen-size and AbsoluteSize changes keeps a dragged panel on-screen
+		// after a viewport resize or an expand/collapse height change.
 		const panelSize = root.AbsoluteSize;
 		const resolvedWidth = math.min(panelSize.X, maxWidth);
 		const resolvedHeight = math.min(panelSize.Y, maxHeight);
-		const desiredRightEdge = screenSize.X - PANEL_EDGE_MARGIN;
-		const minRightEdge = PANEL_EDGE_MARGIN + resolvedWidth;
-		const maxRightEdge = screenSize.X - PANEL_EDGE_MARGIN;
-		const clampedRightEdge =
-			minRightEdge <= maxRightEdge ? math.clamp(desiredRightEdge, minRightEdge, maxRightEdge) : maxRightEdge;
+		const maxLeft = math.max(PANEL_EDGE_MARGIN, screenSize.X - PANEL_EDGE_MARGIN - resolvedWidth);
+		const maxTop = math.max(PANEL_EDGE_MARGIN, screenSize.Y - PANEL_EDGE_MARGIN - resolvedHeight);
 
-		const desiredCenterY = screenSize.Y / 2;
-		const halfHeight = resolvedHeight / 2;
-		const minCenterY = PANEL_EDGE_MARGIN + halfHeight;
-		const maxCenterY = math.max(minCenterY, screenSize.Y - PANEL_EDGE_MARGIN - halfHeight);
-		const clampedCenterY = math.clamp(desiredCenterY, minCenterY, maxCenterY);
+		let left: number;
+		let top: number;
+		if (customTopLeft !== undefined) {
+			left = math.clamp(customTopLeft.X, PANEL_EDGE_MARGIN, maxLeft);
+			top = math.clamp(customTopLeft.Y, PANEL_EDGE_MARGIN, maxTop);
+			// Store the clamped result so repeated resize/absolute-size events
+			// do not keep pulling a partially off-screen panel toward an
+			// out-of-date drag position.
+			customTopLeft = new Vector2(left, top);
+		} else {
+			const desiredLeft = screenSize.X - PANEL_EDGE_MARGIN - resolvedWidth;
+			left = math.clamp(desiredLeft, PANEL_EDGE_MARGIN, maxLeft);
+			top = math.clamp((screenSize.Y - resolvedHeight) / 2, PANEL_EDGE_MARGIN, maxTop);
+		}
 
-		root.Position = UDim2.fromScale(clampedRightEdge / screenSize.X, clampedCenterY / screenSize.Y);
+		root.Position = UDim2.fromOffset(math.floor(left), math.floor(top));
 	};
 
-	const phaseChanged = replicatedStorage.GetAttributeChangedSignal(ROUND_PHASE_ATTRIBUTE).Connect(refreshRoundState);
-	const pausedChanged = replicatedStorage
-		.GetAttributeChangedSignal(ROUND_PHASE_PAUSED_ATTRIBUTE)
-		.Connect(refreshRoundState);
 	const panelSizeChanged = root.GetPropertyChangedSignal("AbsoluteSize").Connect(placePanel);
 	const screenSizeChanged = screenGui.GetPropertyChangedSignal("AbsoluteSize").Connect(placePanel);
+
+	// Window dragging is deliberately driven from the ADMIN/CLOSE header
+	// rather than by putting a UIDragDetector on the whole root. A detector on
+	// the root would also claim drag gestures that start on the speed TextBoxes
+	// and controls inside the expanded drawer, while a detector parented to
+	// the header would move only the header instead of its ancestor panel.
+	// Raw pointer tracking on the header plus global UserInputService move/end
+	// events lets the whole root follow a header drag, works for mouse and
+	// touch, and leaves the inner controls untouched. The pointer delta is
+	// added to the panel's top-left in pixels; placePanel clamps that result
+	// against the live viewport on every move, so the panel cannot be lost
+	// off-screen and keeps its user-chosen position on resize or toggle.
+	const pointerOf = (input: InputObject): Vector2 => new Vector2(input.Position.X, input.Position.Y);
+
+	const beginPanelDrag = (input: InputObject): void => {
+		if (input.UserInputType === Enum.UserInputType.MouseButton1) {
+			dragKind = "mouse";
+		} else if (input.UserInputType === Enum.UserInputType.Touch) {
+			dragKind = "touch";
+		} else {
+			return;
+		}
+		dragMoved = false;
+		dragPointerStart = pointerOf(input);
+		dragPanelStart = new Vector2(root.AbsolutePosition.X, root.AbsolutePosition.Y);
+	};
+
+	const updatePanelDrag = (input: InputObject): void => {
+		if (dragKind === undefined) {
+			return;
+		}
+		if (dragKind === "mouse") {
+			if (input.UserInputType !== Enum.UserInputType.MouseMovement) {
+				return;
+			}
+		} else if (input.UserInputType !== Enum.UserInputType.Touch) {
+			return;
+		}
+
+		const pointer = pointerOf(input);
+		const delta = new Vector2(pointer.X - dragPointerStart.X, pointer.Y - dragPointerStart.Y);
+		if (!dragMoved && delta.Magnitude < PANEL_DRAG_THRESHOLD_PX) {
+			return;
+		}
+		dragMoved = true;
+		// Hold suppression open for the whole gesture. If Activated arrives
+		// before the global InputEnded on some platform, the timestamp is
+		// still infinite and the toggle is ignored; InputEnded then replaces
+		// it with the real end time for the short post-release guard.
+		lastDragEndedAt = math.huge;
+		customTopLeft = new Vector2(dragPanelStart.X + delta.X, dragPanelStart.Y + delta.Y);
+		placePanel();
+	};
+
+	const endPanelDrag = (input: InputObject): void => {
+		if (dragKind === undefined) {
+			return;
+		}
+		if (dragKind === "mouse" && input.UserInputType !== Enum.UserInputType.MouseButton1) {
+			return;
+		}
+		if (dragKind === "touch" && input.UserInputType !== Enum.UserInputType.Touch) {
+			return;
+		}
+		if (dragMoved) {
+			lastDragEndedAt = os.clock();
+		}
+		dragKind = undefined;
+		dragMoved = false;
+	};
+
+	const toggleInputBegan = toggleButton.button.InputBegan.Connect(beginPanelDrag);
+	const dragInputChanged = userInputService.InputChanged.Connect(updatePanelDrag);
+	const dragInputEnded = userInputService.InputEnded.Connect(endPanelDrag);
+
 	const characterAdded = localPlayer.CharacterAdded.Connect(() => {
 		// The server stops flying on respawn. Reset the local button and stop the
 		// client input loop so it does not keep sending a stale direction to the
 		// new character after the server has already cleaned up the constraint.
 		flyEnabled = false;
-		flyButton.Text = "Fly: Off";
+		flyButton.setText("FLY: OFF");
+		flyButton.setFace(THEME.paint.card.color);
 		stopFlyInput();
 	});
 
-	refreshRoundState();
 	placePanel();
 
 	screenGui.Destroying.Connect(() => {
@@ -480,10 +610,11 @@ export function startAdminPanel(): void {
 			setFlyRemote.FireServer(false);
 		}
 		stopFlyInput();
-		phaseChanged.Disconnect();
-		pausedChanged.Disconnect();
 		panelSizeChanged.Disconnect();
 		screenSizeChanged.Disconnect();
+		toggleInputBegan.Disconnect();
+		dragInputChanged.Disconnect();
+		dragInputEnded.Disconnect();
 		characterAdded.Disconnect();
 	});
 }

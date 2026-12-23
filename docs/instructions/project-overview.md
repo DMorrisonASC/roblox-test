@@ -8,8 +8,9 @@
 
 The repository is currently an early scaffold, not the finished game:
 
-- `src/server/main.server.ts` logs `server up`, starts `RoundService`, starts `AdminService` with the round service reference, starts `TrampolineService`, starts `EconomyService`, starts `LobbyAttractionService`, and hooks `startMapLifecycleBridge(RoundService)`; `src/client/main.client.ts` logs `client up` and starts the client-created admin panel; both import `shared/logger`.
+- `src/server/main.server.ts` logs `server up`, starts `RoundService`, starts `AdminService` with the round service reference, starts `TrampolineService`, starts `EconomyService`, starts `LobbyAttractionService`, and hooks `startMapLifecycleBridge(RoundService)`; `src/client/main.client.ts` logs `client up`, starts the client-created admin panel, and calls `startShopUi()`; both import `shared/logger`.
 - `src/client/adminPanel.ts` creates the collapsible middle-right admin panel only after the server confirms admin access, and mirrors the replicated pause state.
+- `src/client/shop/controller.ts` builds the visual-only Chunky Arcade Store & Inventory rail and panels on `SheetGui`; `storePanel.ts` and `inventoryPanel.ts` read placeholder catalog/ownership/odds from `src/shared/shopConfig.ts`, and shared primitives live under `src/shared/ui/` (theme, scale, chunky chrome/button/panel, tabs, outlined text, press feedback, uniform panel scaling, layered power/coin tokens, and the native `UIShadow` elevation helper). Both sheets start closed; the rail and open sheets are hidden while the player is on the active course (`IN_KITCHEN_ATTRIBUTE`) and reappear once they return to the lobby, without reopening a panel. Purchase/fusion actions set status text only, and no wallet/product/inventory backend is wired.
 - `src/server/roundService.ts` owns the server-side `Lobby` → `Playing` → `PostGame` cycle, its placeholder timers, pause/resume capability, and replicated phase/end-time/paused/remaining attributes.
 - `src/server/adminService.ts` owns the Studio/whitelist gate, admin actions, fly cleanup, and the `ReplicatedStorage.Remotes` surface.
 - `src/server/trampolineService.ts` listens for tagged trampoline parts anywhere under Workspace, detects jumps while touching and air arrivals from the air, and applies a fixed placeholder vertical super-jump via a short-lived Y-only `LinearVelocity` constraint to eligible player characters.
@@ -42,7 +43,8 @@ Other load-bearing domains expected for Don't Spill It!:
 | NPC chases | `Placeholder.` — path not assigned yet | NPC behaviour dispatch and participation in races; must not strand a rig or corrupt ownership. | **Placeholder.** |
 | Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | Implemented with round-phase attributes, `Coins` attribute, trampoline tag, and Studio map/obstacle/lobby asset contract |
 | Server boot | `src/server/main.server.ts` | Registers/initializes server services/controllers in order. | Logs `server up`; starts `RoundService`, `AdminService`, `TrampolineService`, `EconomyService`, `LobbyAttractionService`, then hooks `startMapLifecycleBridge(RoundService)` |
-| Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Logs `client up`; starts the admin panel |
+| Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Logs `client up`; starts the admin panel and the visual-only Store & Inventory UI |
+| Store & Inventory UI | `src/client/shop/*`, `src/shared/ui/*`, `src/shared/shopConfig.ts` | Chunky Arcade visual shell for store chests, prize preview/catalog, owned placeholder powers/buffs, and fusion material selection. | Implemented with placeholder data and status-only actions; no wallet/Robux/backend wiring or Studio layout verification yet |
 
 Consult [`HANDOFF.md`](../HANDOFF.md) for the detailed handoff before changing any of these areas. If docs and source disagree, source wins; update the doc.
 
@@ -88,6 +90,9 @@ The **pay-to-skip, not pay-to-win** economy rule is documented in [`economy.md`]
 | `src/shared/admin.ts` | Shared placeholder admin whitelist, remote names, and fly/walk speed constants. |
 | `src/server/adminService.ts` | Server-owned admin gate, remote handlers, actions, and fly cleanup. |
 | `src/client/adminPanel.ts` | Client-created admin panel; visibility is a UX gate only, with enforcement on the server. |
+| `src/client/shop/` | Visual-only Store and Inventory panels plus rail controller; opens Store on start and toggles sheets via rail/close controls. |
+| `src/shared/ui/` | Plain-Roblox Chunky Arcade primitives: theme/type/spacing, chunky controls/buttons/panels, tabs, panel header/footer, outlined text, press feedback, uniform scale, sheet layer, layered power/coin tokens, and native `UIShadow` elevation. Elevation is a `UIShadow` child attached by `src/shared/ui/shadow.ts`; never create sibling shadow/backdrop frames. |
+| `src/shared/shopConfig.ts` | Placeholder catalog, odds, prices, fusion table, and owned-power/buff list; power names are invented placeholders, not decided mechanics; no economy/purchase/grant/Robux functions. |
 | `HANDOFF.md` | Detailed architecture and mechanics reference; consult when unfamiliar. |
 
 If a tag/attribute registry exists, keep it in `TAGS.md` and verify it against `src/shared/constants.ts` and actual `AddTag`/`SetAttribute` calls during a documentation audit. This checkout has no `TAGS.md`; the trampoline tag is the first `CollectionService` tag and lives in `src/shared/constants.ts`, while `TrampolineService` is its consumer. Do not invent a broader tag register without source tags.

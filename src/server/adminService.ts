@@ -4,8 +4,6 @@ import {
 	ADMIN_SET_FLY_DIRECTION_REMOTE_NAME,
 	ADMIN_SET_FLY_REMOTE_NAME,
 	ADMIN_SET_FLY_SPEED_REMOTE_NAME,
-	ADMIN_SET_ROUND_PAUSED_REMOTE_NAME,
-	ADMIN_SET_ROUND_PHASE_REMOTE_NAME,
 	ADMIN_SET_WALK_SPEED_REMOTE_NAME,
 	ADMIN_WHITELIST_USER_IDS,
 	DEFAULT_FLY_SPEED,
@@ -14,8 +12,6 @@ import {
 	MIN_FLY_SPEED,
 	MIN_WALK_SPEED,
 } from "shared/admin";
-import { RoundPhase, isRoundPhase } from "shared/roundPhase";
-import { RoundServiceApi } from "server/roundService";
 
 interface FlyState {
 	attachment: Attachment;
@@ -37,7 +33,6 @@ const replicatedStorage = game.GetService("ReplicatedStorage");
 const runService = game.GetService("RunService");
 
 const playerStates = new Map<Player, AdminPlayerState>();
-let roundService: RoundServiceApi | undefined;
 let started = false;
 
 function isAdmin(player: Player): boolean {
@@ -274,31 +269,6 @@ function setWalkSpeed(player: Player, speed: number): void {
 	humanoid.WalkSpeed = math.clamp(speed, MIN_WALK_SPEED, MAX_WALK_SPEED);
 }
 
-function setRoundPaused(player: Player, shouldPause: boolean): void {
-	if (!isAdmin(player)) {
-		return;
-	}
-	if (roundService === undefined) {
-		// Degrade gracefully if the round service was not supplied: admin fly
-		// and walk controls still work, while round controls become a logged
-		// no-op instead of taking the whole admin service down.
-		warn("AdminService: round controls requested without RoundService");
-		return;
-	}
-	roundService.setPaused(shouldPause);
-}
-
-function setRoundPhase(player: Player, phase: RoundPhase): void {
-	if (!isAdmin(player)) {
-		return;
-	}
-	if (roundService === undefined) {
-		warn("AdminService: round controls requested without RoundService");
-		return;
-	}
-	roundService.setPhase(phase);
-}
-
 function setupPlayerLifecycle(player: Player): void {
 	getOrCreatePlayerState(player);
 	// A respawn replaces the character and destroys the old root part. Stop the
@@ -320,12 +290,11 @@ function createRemoteEvent(parent: Instance, name: string): RemoteEvent {
 	return remote;
 }
 
-function start(targetRoundService?: RoundServiceApi): void {
+function start(): void {
 	if (started) {
 		return;
 	}
 	started = true;
-	roundService = targetRoundService;
 
 	const remotesFolder = new Instance("Folder");
 	remotesFolder.Name = ADMIN_REMOTES_FOLDER_NAME;
@@ -368,22 +337,6 @@ function start(targetRoundService?: RoundServiceApi): void {
 		}
 	});
 
-	const setRoundPausedRemote = createRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PAUSED_REMOTE_NAME);
-	setRoundPausedRemote.OnServerEvent.Connect((player, ...args) => {
-		const shouldPause = args[0];
-		if (typeIs(shouldPause, "boolean")) {
-			setRoundPaused(player, shouldPause);
-		}
-	});
-
-	const setRoundPhaseRemote = createRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PHASE_REMOTE_NAME);
-	setRoundPhaseRemote.OnServerEvent.Connect((player, ...args) => {
-		const phase = args[0];
-		if (isRoundPhase(phase)) {
-			setRoundPhase(player, phase);
-		}
-	});
-
 	for (const player of players.GetPlayers()) {
 		setupPlayerLifecycle(player);
 	}
@@ -401,6 +354,4 @@ export const AdminService = {
 	setFlySpeed,
 	setFlyDirection,
 	setWalkSpeed,
-	setRoundPaused,
-	setRoundPhase,
 };
