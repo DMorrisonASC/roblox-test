@@ -9,8 +9,6 @@ export const ADMIN_SET_FLY_REMOTE_NAME = "AdminSetFly";
 export const ADMIN_SET_FLY_SPEED_REMOTE_NAME = "AdminSetFlySpeed";
 export const ADMIN_SET_FLY_DIRECTION_REMOTE_NAME = "AdminSetFlyDirection";
 export const ADMIN_SET_WALK_SPEED_REMOTE_NAME = "AdminSetWalkSpeed";
-export const ADMIN_SET_ROUND_PAUSED_REMOTE_NAME = "AdminSetRoundPaused";
-export const ADMIN_SET_ROUND_PHASE_REMOTE_NAME = "AdminSetRoundPhase";
 
 // Placeholder. Initial values and safety bounds for the admin speed controls;
 // tune these once movement design is settled. The server clamps everything it

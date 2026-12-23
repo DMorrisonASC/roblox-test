@@ -101,3 +101,147 @@ export const IN_KITCHEN_ATTRIBUTE = "InKitchen";
 // folder before a shared networking layer is adopted.
 export const MAP_REMOTES_FOLDER_NAME = "MapRemotes";
 export const TRAMPOLINE_VFX_REMOTE_NAME = "TrampolineVfx";
+
+// ---------------------------------------------------------------------------
+// Studio-owned DontSpillIt contract.
+// These folders, remotes, InputActions, and replicated attributes live in the
+// saved place rather than being created by the roblox-ts port. The port reads
+// and writes the existing instances by these exact names; renaming one here
+// without updating the place would silently disconnect the server authority
+// from the client HUD and the existing remotes.
+// ---------------------------------------------------------------------------
+
+export const DONT_SPILL_IT_FOLDER_NAME = "DontSpillIt";
+export const DONT_SPILL_IT_REMOTES_FOLDER_NAME = "Remotes";
+export const DONT_SPILL_IT_INPUT_FOLDER_NAME = "Input";
+export const GAMEPLAY_INPUT_CONTEXT_NAME = "GameplayInput";
+export const GAMEPLAY_INPUT_PUNCH_ACTION_NAME = "PunchAction";
+export const GAMEPLAY_INPUT_THROW_ACTION_NAME = "ThrowAction";
+export const GAMEPLAY_INPUT_BALANCE_ACTION_NAME = "BalanceAction";
+export const GAMEPLAY_INPUT_SWITCH_HAND_ACTION_NAME = "SwitchHandAction";
+export const GAMEPLAY_INPUT_PICKUP_ACTION_NAME = "PickupItemAction";
+export const GAMEPLAY_INPUT_DROP_ACTION_NAME = "DropItemAction";
+
+export const GAME_STATE_CHANGED_REMOTE_NAME = "GameStateChanged";
+export const MAP_VOTE_UPDATE_REMOTE_NAME = "MapVoteUpdate";
+export const CAST_VOTE_REMOTE_NAME = "CastVote";
+export const SOUP_UPDATE_REMOTE_NAME = "SoupUpdate";
+export const COMBAT_ACTION_REMOTE_NAME = "CombatAction";
+export const NOTIFICATION_REMOTE_NAME = "Notification";
+export const RESULTS_UPDATE_REMOTE_NAME = "ResultsUpdate";
+export const RETURN_TO_LOBBY_REMOTE_NAME = "ReturnToLobby";
+export const PLAYER_PROFILE_UPDATE_REMOTE_NAME = "PlayerProfileUpdate";
+export const EQUIP_COSMETIC_REMOTE_NAME = "EquipCosmetic";
+export const SET_SOUP_HAND_REMOTE_NAME = "SetSoupHand";
+export const PICKUP_ACTION_REMOTE_NAME = "PickupAction";
+export const PHYSICS_IMPULSE_REMOTE_NAME = "PhysicsImpulse";
+export const SET_TOURNAMENT_OPT_IN_REMOTE_NAME = "SetTournamentOptIn";
+
+export const TOURNAMENT_PHASE_ATTRIBUTE = "TournamentPhase";
+export const ACTIVE_MAP_THEME_ATTRIBUTE = "ActiveMapTheme";
+export const EQUIPPED_BOWL_SKIN_ATTRIBUTE = "EquippedBowlSkin";
+export const EQUIPPED_SOUP_STYLE_ATTRIBUTE = "EquippedSoupStyle";
+export const EQUIPPED_TRAIL_ATTRIBUTE = "EquippedTrail";
+export const EQUIPPED_EMOTE_ATTRIBUTE = "EquippedEmote";
+export const WINS_ATTRIBUTE = "Wins";
+export const IN_TOURNAMENT_ATTRIBUTE = "InTournament";
+export const TOURNAMENT_QUEUED_ATTRIBUTE = "TournamentQueued";
+export const PARTICIPATION_STATUS_ATTRIBUTE = "ParticipationStatus";
+export const SOUP_ATTRIBUTE = "Soup";
+export const LAST_SPILL_AMOUNT_ATTRIBUTE = "LastSpillAmount";
+export const LAST_SPILL_SEQ_ATTRIBUTE = "LastSpillSeq";
+export const QUALIFIED_ATTRIBUTE = "Qualified";
+export const ELIMINATED_ATTRIBUTE = "Eliminated";
+export const SOUP_HAND_ATTRIBUTE = "SoupHand";
+export const HELD_HAND_ATTRIBUTE = "HeldHand";
+export const STEADY_MODE_ATTRIBUTE = "SteadyMode";
+export const FROZEN_ATTRIBUTE = "Frozen";
+export const GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE = "GameplayPhysicsActive";
+export const RAGDOLL_STATE_ATTRIBUTE = "RagdollState";
+export const BALANCE_ATTRIBUTE = "Balance";
+export const STUMBLE_DIR_X_ATTRIBUTE = "StumbleDirX";
+export const STUMBLE_DIR_Z_ATTRIBUTE = "StumbleDirZ";
+export const ACTIVE_RAGDOLL_RIG_ATTRIBUTE = "ActiveRagdollRig";
+export const FREE_HAND_ACTION_SEQ_ATTRIBUTE = "FreeHandActionSeq";
+export const FREE_HAND_ACTION_TYPE_ATTRIBUTE = "FreeHandActionType";
+export const CARRIED_ITEM_ID_ATTRIBUTE = "CarriedItemId";
+export const CARRIED_ITEM_NAME_ATTRIBUTE = "CarriedItemName";
+export const CARRIED_ITEM_TYPE_ATTRIBUTE = "CarriedItemType";
+export const CARRIED_ITEM_DISPLAY_NAME_ATTRIBUTE = "DisplayName";
+export const ITEM_ID_ATTRIBUTE = "ItemId";
+export const ITEM_TYPE_ATTRIBUTE = "ItemType";
+export const IS_PICKABLE_ATTRIBUTE = "IsPickable";
+export const PICKUP_AVAILABLE_ATTRIBUTE = "PickupAvailable";
+export const HELD_BY_USER_ID_ATTRIBUTE = "HeldByUserId";
+export const IN_LOBBY_WATER_ATTRIBUTE = "InLobbyWater";
+export const SWIM_DIVE_REQUEST_ATTRIBUTE = "SwimDiveRequest";
+export const BASE_ANGLE_ATTRIBUTE = "BaseAngle";
+export const RAD_FRAC_ATTRIBUTE = "RadFrac";
+export const OBSTACLE_AMP_ATTRIBUTE = "Amp";
+export const OBSTACLE_SPIN_ATTRIBUTE = "Spin";
+export const OBSTACLE_SPIN_DIR_ATTRIBUTE = "SpinDir";
+export const OBSTACLE_HIT_PUSH_ATTRIBUTE = "HitPush";
+export const OBSTACLE_HIT_LIFT_ATTRIBUTE = "HitLift";
+export const OBSTACLE_HIT_SPILL_ATTRIBUTE = "HitSpill";
+export const OBSTACLE_HIT_REASON_ATTRIBUTE = "HitReason";
+
+// The Studio DontSpillIt port also reads/writes several place-owned names that
+// the earlier map/obstacle registry did not yet carry. They belong in this
+// shared registry for the same reason as every other tag and attribute: the
+// server and client must not drift on a string typo, which would silently
+// disable a hazard, detach a bowl, or stop a water zone animating instead of
+// producing a compile error.
+export const OBS_LASER_GATE_PREFIX = "OBS_LaserGate";
+export const FALL_ZONES_FOLDER_NAME = "FallZones";
+export const PICKUPS_FOLDER_NAME = "Pickups";
+
+// Character rig and Bowl hierarchy names shared by the soup authority, liquid
+// visual controller, and carry animator. These are engine/Studio hierarchy
+// contracts rather than tunables: renaming one would make the server and client
+// disagree about which attachment/part carries the authoritative bowl state.
+export const HUMANOID_ROOT_PART_NAME = "HumanoidRootPart";
+export const SOUP_BOWL_NAME = "SoupBowl";
+export const SOUP_LIQUID_VISUAL_NAME = "SoupLiquidVisual";
+export const BOWL_REF_NAME = "BowlRef";
+export const SOUP_LIQUID_RENDER_STEP_NAME = "DontSpillIt_SoupLiquid";
+export const HOLD_PART_NAMES = ["RightHand", "LeftHand", "Right Arm", "Left Arm"] as const;
+export const BOWL_PART_NAMES = ["SoupBowl", "SoupLiquidVisual", "SoupBowlModel"] as const;
+export const UPPER_TORSO_NAME = "UpperTorso";
+export const HEAD_NAME = "Head";
+export const TORSO_NAME = "Torso";
+
+// Constraint names the Gang Beasts locomotion controller creates under the
+// local HumanoidRootPart. They are also the cleanup contract used to remove
+// leftover constraints from a previous character or script reload, so they
+// must be shared by setup and teardown rather than repeated as literals.
+export const ROOT_ATTACHMENT_NAME = "GangBeastsRootAtt";
+export const MOMENTUM_VELOCITY_NAME = "GangBeastsMomentumVel";
+export const TURN_ALIGNMENT_NAME = "GangBeastsTurnAlign";
+export const RECOVERY_ALIGNMENT_NAME = "GangBeastsRecoverAlign";
+
+// Lobby water zones and their VFX are authored in the saved place with these
+// CollectionService tags, tunable attributes, and child names. Registering
+// them here lets the client water controller read the same contract that the
+// Studio place authors without scattering unregistered literals through the
+// animation and swim code.
+export const LOBBY_WATER_ZONE_TAG = "LobbyWaterZone";
+export const LOBBY_WATER_RIPPLE_TAG = "LobbyWaterRipple";
+export const LOBBY_WATER_FOAM_TAG = "LobbyWaterFoam";
+export const LOBBY_WATER_SHIMMER_TAG = "LobbyWaterShimmer";
+export const STARTED_ATTR = "LobbyWaterControllerStarted";
+export const WATER_SURFACE_Y_ATTRIBUTE = "WaterSurfaceY";
+export const WATER_FLOOR_Y_ATTRIBUTE = "WaterFloorY";
+export const WATER_FLOW_DIR_ATTRIBUTE = "WaterFlowDir";
+export const ANIM_PERIOD_ATTRIBUTE = "AnimPeriod";
+export const ANIM_PHASE_ATTRIBUTE = "AnimPhase";
+export const MAX_SCALE_ATTRIBUTE = "MaxScale";
+export const FLOATING_ISLAND_NAME = "FloatingIsland";
+export const WATER_POND_NAME = "Water_Pond";
+export const WATER_POND_WATER_NAME = "Water_Pond_Water";
+export const RING_STROKE_NAME = "RingStroke";
+export const SPLASH_PART_NAME = "LobbyWaterSplashVFX";
+export const UNDERWATER_TINT_NAME = "LobbyUnderwaterTint";
+export const SWIM_ATTACHMENT_NAME = "LobbySwimAttachment";
+export const SWIM_VELOCITY_NAME = "LobbySwimVelocity";
+export const SWIM_ORIENTATION_NAME = "LobbySwimOrientation";
+export const SWIM_BUBBLES_NAME = "LobbySwimBubbles";

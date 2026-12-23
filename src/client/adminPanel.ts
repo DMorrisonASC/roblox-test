@@ -4,14 +4,10 @@ import {
 	ADMIN_SET_FLY_DIRECTION_REMOTE_NAME,
 	ADMIN_SET_FLY_REMOTE_NAME,
 	ADMIN_SET_FLY_SPEED_REMOTE_NAME,
-	ADMIN_SET_ROUND_PAUSED_REMOTE_NAME,
-	ADMIN_SET_ROUND_PHASE_REMOTE_NAME,
 	ADMIN_SET_WALK_SPEED_REMOTE_NAME,
 	DEFAULT_FLY_SPEED,
 	DEFAULT_WALK_SPEED,
 } from "shared/admin";
-import { ROUND_PHASE_ATTRIBUTE, ROUND_PHASE_PAUSED_ATTRIBUTE } from "shared/constants";
-import { getReplicatedRoundPhaseSnapshot, isRoundPhase, RoundPhase } from "shared/roundPhase";
 
 // Placeholder. These panel dimensions, margins, and control heights are
 // first-pass values for the developer control panel, not tuned final styling.
@@ -155,17 +151,13 @@ export function startAdminPanel(): void {
 	const setFlySpeedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_FLY_SPEED_REMOTE_NAME);
 	const setFlyDirectionRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_FLY_DIRECTION_REMOTE_NAME);
 	const setWalkSpeedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_WALK_SPEED_REMOTE_NAME);
-	const setRoundPausedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PAUSED_REMOTE_NAME);
-	const setRoundPhaseRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PHASE_REMOTE_NAME);
 
 	if (
 		checkAccess === undefined ||
 		setFlyRemote === undefined ||
 		setFlySpeedRemote === undefined ||
 		setFlyDirectionRemote === undefined ||
-		setWalkSpeedRemote === undefined ||
-		setRoundPausedRemote === undefined ||
-		setRoundPhaseRemote === undefined
+		setWalkSpeedRemote === undefined
 	) {
 		warn("AdminPanel: admin remotes are incomplete; admin panel disabled");
 		return;
@@ -380,41 +372,6 @@ export function startAdminPanel(): void {
 	});
 	walkSpeedRow.Parent = controls;
 
-	const pauseButton = createButton("Pause round", () => {
-		const snapshot = getReplicatedRoundPhaseSnapshot();
-		setRoundPausedRemote.FireServer(snapshot?.paused !== true);
-	});
-	pauseButton.Name = "PauseRound";
-	pauseButton.LayoutOrder = 4;
-	pauseButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
-	pauseButton.Parent = controls;
-
-	const phaseRow = createHorizontalRow(5);
-	phaseRow.Name = "PhaseSelector";
-	const phaseButtons: Array<[RoundPhase, string]> = [
-		["Lobby", "Lobby"],
-		["Playing", "Playing"],
-		["PostGame", "PostGame"],
-	];
-	phaseButtons.forEach(([phase, label], index) => {
-		const phaseButton = createButton(label, () => {
-			if (isRoundPhase(phase)) {
-				setRoundPhaseRemote.FireServer(phase);
-			}
-		});
-		phaseButton.Name = `Phase${phase}`;
-		phaseButton.LayoutOrder = index + 1;
-		phaseButton.Size = UDim2.fromScale(0.32, 1);
-		phaseButton.Parent = phaseRow;
-	});
-	phaseRow.Parent = controls;
-
-	const refreshRoundState = (): void => {
-		const snapshot = getReplicatedRoundPhaseSnapshot();
-		const pausedNow = snapshot?.paused === true;
-		pauseButton.Text = pausedNow ? "Resume round" : "Pause round";
-	};
-
 	const placePanel = (): void => {
 		const screenSize = screenGui.AbsoluteSize;
 		if (screenSize.X <= 0 || screenSize.Y <= 0) {
@@ -457,10 +414,6 @@ export function startAdminPanel(): void {
 		root.Position = UDim2.fromScale(clampedRightEdge / screenSize.X, clampedCenterY / screenSize.Y);
 	};
 
-	const phaseChanged = replicatedStorage.GetAttributeChangedSignal(ROUND_PHASE_ATTRIBUTE).Connect(refreshRoundState);
-	const pausedChanged = replicatedStorage
-		.GetAttributeChangedSignal(ROUND_PHASE_PAUSED_ATTRIBUTE)
-		.Connect(refreshRoundState);
 	const panelSizeChanged = root.GetPropertyChangedSignal("AbsoluteSize").Connect(placePanel);
 	const screenSizeChanged = screenGui.GetPropertyChangedSignal("AbsoluteSize").Connect(placePanel);
 	const characterAdded = localPlayer.CharacterAdded.Connect(() => {
@@ -472,7 +425,6 @@ export function startAdminPanel(): void {
 		stopFlyInput();
 	});
 
-	refreshRoundState();
 	placePanel();
 
 	screenGui.Destroying.Connect(() => {
@@ -480,8 +432,6 @@ export function startAdminPanel(): void {
 			setFlyRemote.FireServer(false);
 		}
 		stopFlyInput();
-		phaseChanged.Disconnect();
-		pausedChanged.Disconnect();
 		panelSizeChanged.Disconnect();
 		screenSizeChanged.Disconnect();
 		characterAdded.Disconnect();
