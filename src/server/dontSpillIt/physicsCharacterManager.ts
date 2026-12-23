@@ -7,8 +7,8 @@
 //
 // The exported `PhysicsCharacterManager` object keeps the Studio PascalCase
 // member names (`SetupCharacter`, `SetGameplayPhysicsActive`, `SetState`,
-// `ApplyImpact`, ...) so CombatManager, PickupManager, ObstacleController,
-// and TournamentManager callers can bind directly. The client-facing
+// `ApplyImpact`, ...) so CombatManager, ObstacleController, and
+// TournamentManager callers can bind directly. The client-facing
 // PhysicsImpulse payload fields and ordering are preserved exactly because
 // the unported GangBeastsController/CharacterCarryAnimator read them by key.
 
@@ -598,7 +598,11 @@ PhysicsImpulse.OnServerEvent.Connect((player, ...args) => {
 	} else if (action === "ReportRagdoll") {
 		const dur = typeIs(payload, "number") ? math.clamp(payload, 0.8, 1.6) : 1.15;
 		if (rec.state !== "Ragdoll") {
-			if (SoupManager.RoundActive) {
+			// A slap stun guards the spill monitor. A client-reported hard
+			// tumble during that same guard is the other landing-spill path;
+			// skip its direct spill too so a stunned target cannot lose soup
+			// through a fall or landing the stun may have contributed to.
+			if (SoupManager.RoundActive && !SoupManager.IsSpillGuarded(player)) {
 				SoupManager.SpillSoup(player, 5.5, "Hard tumble!", "_HardTumble", 0.75);
 			}
 			PhysicsCharacterManager.SetState(player, "Ragdoll", dur);

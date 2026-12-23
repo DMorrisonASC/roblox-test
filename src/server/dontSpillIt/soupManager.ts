@@ -52,6 +52,12 @@ export interface SoupPlayerState {
 	lastHazardTime: Map<string, number>;
 	spillSeq: number;
 	graceUntil: number | undefined;
+	// Set by a combat stun guard: while `now < spillGuardUntil`, the
+	// heartbeat monitor updates its baseline without firing any spill
+	// triggers. This is the no-spill guarantee for Slap: a stunned player must
+	// not lose soup because the landing/turn/fall monitor interpreted the
+	// stun's movement as a spill event.
+	spillGuardUntil: number | undefined;
 	diedConn: RBXScriptConnection | undefined;
 }
 
@@ -62,10 +68,7 @@ export interface SoupManagerApi {
 	FallReason: string | undefined;
 	FallZones: Instance | undefined;
 	OnPlayerEliminated: ((player: Player) => void) | undefined;
-	// optional callback(player, newHand) for PickupManager!
-	OnHandChanged: ((player: Player, newHand: HandSide) => void) | undefined;
 	GetBowlHand: (player: Player) => HandSide;
-	GetFreeHand: (player: Player) => HandSide;
 	// The Studio function returned three Luau values. A TS tuple keeps the
 	// same three values visible to destructuring callers without introducing a
 	// user-defined LuaTuple lint violation for a helper with no external call
@@ -83,6 +86,8 @@ export interface SoupManagerApi {
 	SetCheckpoint: (player: Player, cf: CFrame) => void;
 	MarkQualified: (player: Player) => boolean;
 	SpillSoup: (player: Player, amount: number, reason?: string, hazardKey?: string, cooldown?: number) => boolean;
+	SuppressSpillFor: (player: Player, duration: number) => void;
+	IsSpillGuarded: (player: Player) => boolean;
 }
 
 const players = game.GetService("Players");
@@ -129,10 +134,6 @@ function GetBowlHand(player: Player): HandSide {
 		return "Left";
 	}
 	return "Right";
-}
-
-function GetFreeHand(player: Player): HandSide {
-	return SoupManager.GetBowlHand(player) === "Right" ? "Left" : "Right";
 }
 
 // Locate R15 Hand or R6 Arm for the requested side ("Right" | "Left") and
@@ -309,9 +310,6 @@ function SetSoupHand(player: Player, handSide: string): boolean {
 		}
 	}
 
-	if (SoupManager.OnHandChanged !== undefined) {
-		SoupManager.OnHandChanged(player, handSide);
-	}
 	return true;
 }
 
@@ -365,6 +363,7 @@ function ResetPlayer(player: Player, startCFrame: CFrame): void {
 		lastHazardTime: new Map<string, number>(),
 		spillSeq: 0,
 		graceUntil: os.clock() + 1.25,
+		spillGuardUntil: undefined,
 		diedConn: undefined,
 	};
 	playerState.set(player, st);
@@ -426,6 +425,33 @@ function MarkQualified(player: Player): boolean {
 	return true;
 }
 
+// Narrow combat-stun guard. The spill monitor (sharp turn, hard landing,
+// fall recovery) skips triggers while guarded, and the self-reported hard
+// tumble path checks `IsSpillGuarded` before its direct SpillSoup call.
+// Direct external spill callers such as obstacles/bumps keep their normal
+// authority. The monitor baseline is refreshed while guarded so a landing or
+// turn that occurred during the stun cannot fire a delayed spill on the first
+// frame after expiry.
+function SuppressSpillFor(player: Player, duration: number): void {
+	const st = playerState.get(player);
+	if (st === undefined) return;
+	const guardEndsAt = os.clock() + math.max(0, duration);
+	st.spillGuardUntil = st.spillGuardUntil !== undefined ? math.max(st.spillGuardUntil, guardEndsAt) : guardEndsAt;
+}
+
+function IsSpillGuarded(player: Player): boolean {
+	const st = playerState.get(player);
+	return st !== undefined && st.spillGuardUntil !== undefined && os.clock() < st.spillGuardUntil;
+}
+
+// Spill entry point. Movement-sourced spills must come from the heartbeat
+// monitor below: walking and level jumps must never reach this function, and
+// future powers must trigger a stumble, shove, or other bad movement that the
+// monitor (or a physical impact) turns into a spill rather than calling this
+// as a flat "lose X soup" drain. Existing direct callers are deliberate
+// hazards and physical impacts (obstacle contacts, bumps, hard tumbles), not
+// power effects, so they keep their authored spill values. Slap deliberately
+// does not call this at all.
 function SpillSoup(player: Player, amount: number, reason?: string, hazardKey?: string, cooldown?: number): boolean {
 	if (!SoupManager.RoundActive) return false;
 	if (player.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true || player.GetAttribute(IN_TOURNAMENT_ATTRIBUTE) !== true) {
@@ -479,6 +505,38 @@ function isInFallZone(pos: Vector3): boolean {
 	return false;
 }
 
+// Placeholder. Sharp-turn tuning for the server monitor. Walking on flat
+// ground must never reach SHARP_TURN_MIN_SPEED: NORMAL_WALK_SPEED is 18 and the
+// client momentum controller caps momentum at WalkSpeed while adding at most
+// about 1.6 studs/s of lateral gait sway (roughly 18.1 total), so 22 clears the
+// entire normal walking envelope with room for physics overshoot. The trigger
+// stays armed for genuinely violent movement, such as a shove or stumble
+// carrying a player faster than they can walk. Lowering this back below
+// NORMAL_WALK_SPEED is what made ordinary flat-ground walking spill.
+const SHARP_TURN_MIN_SPEED = 22;
+// Placeholder. Direction dot threshold (~78.5 degrees): the current heading
+// must oppose the smoothed heading by more than this angle while above the
+// speed gate. Walking cannot reach the gate, so this only shapes high-speed
+// turns rather than ordinary flat-ground steering.
+const SHARP_TURN_DOT_THRESHOLD = 0.2;
+// Placeholder. Heading smoothing rate for the sharp-turn detector; retained
+// from the ported monitor so a high-speed direction change is measured over a
+// short window instead of a single physics frame.
+const SHARP_TURN_DIR_TRACKING_RATE = 5.5;
+// Placeholder. Sharp-turn spill curve and cooldown: harder reversals spill up
+// to SHARP_TURN_MAX_SPILL, with a cooldown so one bad turn cannot drain soup
+// multiple times. STEADY_SPILL_FACTOR scales the resulting severity once.
+const SHARP_TURN_SEVERITY_RATE = 4.5;
+const SHARP_TURN_MIN_SPILL = 1.5;
+const SHARP_TURN_MAX_SPILL = 5.0;
+const SHARP_TURN_COOLDOWN_SECONDS = 0.45;
+// Placeholder. Cooldowns and Steady factor for non-sharp-turn monitor
+// triggers; they keep Steady reducing spill amount without applying its
+// sharp-turn multiplier twice or changing the trigger thresholds.
+const HARD_LANDING_COOLDOWN_SECONDS = 0.5;
+const HARD_LANDING_STEADY_FACTOR = 0.6;
+const FALL_OFF_COOLDOWN_SECONDS = 1.0;
+
 // Frame-accurate Server Physics Monitor (checks direction reversals & landings
 // cleanly without draining normal walks!)
 runService.Heartbeat.Connect((dt) => {
@@ -515,28 +573,51 @@ runService.Heartbeat.Connect((dt) => {
 
 			const horizVel = new Vector3(vel.X, 0, vel.Z);
 			const speed = horizVel.Magnitude;
+			// A slap stun must never spill through an indirect fall, landing
+			// or sharp-turn trigger. Keep `lastVel`/`wasAirborne` current while
+			// guarded so the first unguarded frame compares against the body's
+			// actual present state rather than a stale pre-stun snapshot.
+			if (st.spillGuardUntil !== undefined && now < st.spillGuardUntil) {
+				st.wasAirborne = hum.FloorMaterial === Enum.Material.Air;
+				st.lastVel = vel;
+				st.lastDir = Vector3.zero;
+				continue;
+			}
 			const steadyMult = isTruthyAttribute(player.GetAttribute(STEADY_MODE_ATTRIBUTE))
 				? DontSpillItConfig.STEADY_SPILL_FACTOR
 				: 1.0;
 
-			// 1. Sharp direction reversal at running speed (ordinary walking/
-			// starting/stopping = 0% spill!)
-			if (speed > 13.5) {
+			// 1. Sharp direction reversal at genuinely high movement speed
+			// (ordinary walking/starting/stopping = 0% spill!). Reset the
+			// heading whenever speed drops below the gate; keeping a stale
+			// heading through a slow corner and then accelerating back above
+			// the gate used to compare the new heading with the old one and
+			// false-trigger on ordinary movement.
+			if (speed >= SHARP_TURN_MIN_SPEED) {
 				const curDir = horizVel.Unit;
 				if (st.lastDir.Magnitude > 0.5) {
 					const dot = curDir.Dot(st.lastDir);
-					// Sharp turn > ~78 degrees at running speed triggers
-					// controlled spill with 0.45s cooldown!
-					if (dot < 0.2) {
-						const severity = math.clamp((0.2 - dot) * 4.5, 1.5, 5.0) * steadyMult;
-						SoupManager.SpillSoup(player, severity, "Sharp turn!", "_SharpTurn", 0.45);
+					if (dot < SHARP_TURN_DOT_THRESHOLD) {
+						const severity =
+							math.clamp(
+								(SHARP_TURN_DOT_THRESHOLD - dot) * SHARP_TURN_SEVERITY_RATE,
+								SHARP_TURN_MIN_SPILL,
+								SHARP_TURN_MAX_SPILL,
+							) * steadyMult;
+						SoupManager.SpillSoup(
+							player,
+							severity,
+							"Sharp turn!",
+							"_SharpTurn",
+							SHARP_TURN_COOLDOWN_SECONDS,
+						);
 					}
 				}
-				// Smoothly track running heading (~0.18s window so sharp
+				// Smoothly track high-speed heading (~0.18s window so sharp
 				// zig-zags always register!)
-				st.lastDir = st.lastDir.Lerp(curDir, math.clamp(safeDt * 5.5, 0, 1));
+				st.lastDir = st.lastDir.Lerp(curDir, math.clamp(safeDt * SHARP_TURN_DIR_TRACKING_RATE, 0, 1));
 				if (st.lastDir.Magnitude > 0.01) st.lastDir = st.lastDir.Unit;
-			} else if (speed < 4.0) {
+			} else {
 				st.lastDir = Vector3.zero;
 			}
 
@@ -545,8 +626,8 @@ runService.Heartbeat.Connect((dt) => {
 			if (st.wasAirborne && !airborne && st.lastVel.Y < -DontSpillItConfig.HARD_LANDING_SPEED) {
 				const spill =
 					DontSpillItConfig.HARD_LANDING_SPILL *
-					(isTruthyAttribute(player.GetAttribute(STEADY_MODE_ATTRIBUTE)) ? 0.6 : 1.0);
-				SoupManager.SpillSoup(player, spill, "Hard landing!", "_HardLand", 0.5);
+					(isTruthyAttribute(player.GetAttribute(STEADY_MODE_ATTRIBUTE)) ? HARD_LANDING_STEADY_FACTOR : 1.0);
+				SoupManager.SpillSoup(player, spill, "Hard landing!", "_HardLand", HARD_LANDING_COOLDOWN_SECONDS);
 			}
 			st.wasAirborne = airborne;
 			st.lastVel = vel;
@@ -559,7 +640,7 @@ runService.Heartbeat.Connect((dt) => {
 					DontSpillItConfig.FALL_OFF_PENALTY,
 					SoupManager.FallReason ?? "Fell off the counter!",
 					"_FallOff",
-					1.0,
+					FALL_OFF_COOLDOWN_SECONDS,
 				);
 				if (!st.eliminated && st.lastCheckpointCF !== undefined) {
 					hrp.AssemblyLinearVelocity = Vector3.zero;
@@ -589,9 +670,7 @@ export const SoupManager: SoupManagerApi = {
 	FallReason: undefined,
 	FallZones: undefined,
 	OnPlayerEliminated: undefined,
-	OnHandChanged: undefined,
 	GetBowlHand,
-	GetFreeHand,
 	GetHandAndPalmCFrame,
 	RemoveBowl,
 	AttachBowl,
@@ -602,4 +681,6 @@ export const SoupManager: SoupManagerApi = {
 	SetCheckpoint,
 	MarkQualified,
 	SpillSoup,
+	SuppressSpillFor,
+	IsSpillGuarded,
 };
