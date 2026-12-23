@@ -13,7 +13,7 @@ The repository is currently an **early scaffold with the first round and develop
 | Area | Status | Notes |
 |---|---|---|
 | Project scaffold and build | Implemented | `roblox-ts` compiles `src/` to `out/`; `npm run build` emits Luau and runtime helpers; Rojo maps the output into Studio. |
-| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round, admin, trampoline, and economy services; `src/client/main.client.ts` logs `client up` and starts the admin panel; both use `src/shared/logger.ts`. |
+| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round, admin, trampoline, economy, and lobby attraction services plus the map lifecycle bridge; `src/client/main.client.ts` logs `client up` and starts the admin panel; both use `src/shared/logger.ts`. |
 | Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.8.1 pinned through Rokit/Aftman. |
 | Flamework dependency injection | Installed and wired | Packages, transformer, typings, Rojo mount, and `flamework.build` are configured; no decorated services or controllers yet. |
 | Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; the current admin panel uses plain Roblox `ScreenGui` instances. |
