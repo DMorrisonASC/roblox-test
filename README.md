@@ -13,7 +13,7 @@ The repository is currently an **early scaffold with the first round and develop
 | Area | Status | Notes |
 |---|---|---|
 | Project scaffold and build | Implemented | `roblox-ts` compiles `src/` to `out/`; `npm run build` emits Luau and runtime helpers; Rojo maps the output into Studio. |
-| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round, admin, and trampoline services; `src/client/main.client.ts` logs `client up` and starts the admin panel; both use `src/shared/logger.ts`. |
+| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round, admin, trampoline, and economy services; `src/client/main.client.ts` logs `client up` and starts the admin panel; both use `src/shared/logger.ts`. |
 | Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.8.1 pinned through Rokit/Aftman. |
 | Flamework dependency injection | Installed and wired | Packages, transformer, typings, Rojo mount, and `flamework.build` are configured; no decorated services or controllers yet. |
 | Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; the current admin panel uses plain Roblox `ScreenGui` instances. |
@@ -22,11 +22,12 @@ The repository is currently an **early scaffold with the first round and develop
 | Round phase state machine | Implemented (placeholder timers, pause/resume) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame`, publishes phase/end-time/paused/remaining attributes, and supports admin pause/resume and direct phase selection; no player handling or scoring yet. The top-centre phase display was removed at the user's request; the replicated attributes remain for the admin panel. |
 | Developer admin service and panel | Implemented (placeholder gating/config) | `AdminService` enforces Studio access or `src/shared/admin.ts` whitelist, exposes fly/walk/round actions over `ReplicatedStorage.Remotes`, and backs a collapsible middle-right client panel; whitelist and speed values are placeholders. |
 | Tagged trampoline parts | Implemented (placeholder launch speed) | Server `TrampolineService` finds `BasePart`s tagged `Trampoline` anywhere under Workspace and applies one fixed vertical super-jump via a short-lived Y-only `LinearVelocity` constraint when a player jumps while touching one or arrives from the air; touch-grace and a short launch cooldown prevent jitter misses and double launches while keeping rapid/held jumping responsive. No visual feedback or freeze deferral yet. |
+| Coin wallet and economy rules | Implemented (placeholder reasons/cap; DataStore round-trip unverified) | `EconomyService` owns every player's coin balance with `award`/`spend`/`getBalance` backed by the pure `economyLedger` module, replicates `Coins` as a Player attribute, and persists per UserId via `UpdateAsync`/`BindToClose` (`PlayerCoins` in production, `PlayerCoins_Studio` in Studio); `docs/instructions/economy.md` records pay-to-skip, not pay-to-win. No earn hook, shop, Robux products, or admin coin action yet. |
 | Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
 | Power-ups | Planned | Competitive power-up abilities are not implemented yet. |
 | Sabotage abilities | Planned | Competitive sabotage abilities are not implemented yet. |
 | NPC chases | Planned | NPC opponents/chases are not implemented yet. |
-| Automated tests | Not present yet | Jest / `jest-roblox` configuration and specs have not been added. |
+| Automated tests | Implemented (plain Node Jest only) | `npm test` runs Jest + ts-jest unit tests for the pure coin ledger under `tests/`; no Studio-driving `jest-roblox` harness exists yet. |
 
 ## Technology stack
 
@@ -37,7 +38,7 @@ The repository is currently an **early scaffold with the first round and develop
 - **Flamework** — dependency injection and services/controllers
 - **Fusion 3** — reactive UI
 - **big-ui** — UI components
-- **Jest / jest-roblox** — test harness where tests exist (not installed yet)
+- **Jest + ts-jest** — Node unit-test runner for pure modules (`npm test`); `jest-roblox` is not installed yet
 
 ## Getting started
 
@@ -99,10 +100,16 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 │   ├── server/roundService.ts   # Server-owned phase cycle, timer, and replication
 │   ├── server/adminService.ts   # Server-side admin gate, actions, and remotes
 │   ├── server/trampolineService.ts # Tagged trampoline jump/air-arrival launch
+│   ├── server/economyService.ts # Server-owned coin wallet and DataStore persistence
 │   ├── shared/constants.ts      # Attribute/tag name registry
 │   ├── shared/admin.ts          # Admin whitelist, remote names, and speed placeholders
+│   ├── shared/economy.ts        # Conversion-cap placeholder and client coin read path
+│   ├── shared/economyLedger.ts  # Pure coin validation, arithmetic, record checks, store selector
 │   ├── shared/logger.ts         # Shared logger
 │   └── shared/roundPhase.ts     # Shared phase type and client read path
+├── tests/                       # Plain Node Jest tests; outside roblox-ts rootDir/include
+├── jest.config.js               # Node Jest configuration
+├── tsconfig.test.json           # Test-only TypeScript configuration (Node/Jest)
 ├── default.project.json         # Rojo DataModel tree and output mounts
 ├── package.json                 # npm scripts and dev dependencies
 ├── package-lock.json            # Locked Node dependency versions
@@ -126,6 +133,7 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 
 - **GitHub is the source of truth.** Pull changes locally and commit/push work here.
 - **Edit TypeScript in `src/`.** `npm run watch` recompiles it to `out/` as you save; `npm run build` performs a one-off compile.
+- **Run pure-logic tests in Node.** `npm test` runs Jest + ts-jest over `tests/` without Studio; test files live outside `src/` and never compile into `out/`. Studio-driving `jest-roblox` tests still require explicit authorization when added.
 - **Rojo syncs `out/` into Roblox Studio.** Start `rojo serve`, connect the Studio plugin, and use Studio for playtesting and inspection.
 - **Do not hand-edit generated files** (`out/`, `include/`, `node_modules/`, or build-info files), and do not run watch and build concurrently against the same `out/`.
 - **Do not create or edit scripts inside the Rojo `$path`-mapped Studio folders** (`ServerScriptService.TS`, `ReplicatedStorage.TS`, `StarterPlayer.StarterPlayerScripts.TS`, `ReplicatedStorage.rbxts_include`); sync deletes unknown instances there and builds overwrite generated Luau. Author code in `src/`. Studio-created assets in `Workspace` (and scripts placed directly in services) survive re-sync, but they are not in `src/`, the build, or Git — save/export the place to preserve them.
@@ -146,6 +154,7 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 | [docs/instructions/roblox-ts-guide.md](./docs/instructions/roblox-ts-guide.md) | roblox-ts, Flamework, Fusion 3, big-ui, Roblox UI, Jest, and generated-file rules. |
 | [docs/instructions/roblox-ui-guide.md](./docs/instructions/roblox-ui-guide.md) | Roblox UI layout and structure preferences: flex-like flow, sizing authorities, grids, scrolling, uniform composition scaling, fixed-pixel exceptions, and cross-platform UI rules. |
 | [docs/instructions/troubleshooting.md](./docs/instructions/troubleshooting.md) | Ordered troubleshooting checklist for AI agents and developers: roblox-ts watch, Rojo CLI/serve/plugin version and connection, Studio sync, and IDE TypeScript version errors. |
+| [docs/instructions/economy.md](./docs/instructions/economy.md) | Load-bearing economy rule: pay-to-skip, not pay-to-win; coins, powers, Robux boundaries, and conversion-cap placeholder. |
 | [docs/instructions/workflows.md](./docs/instructions/workflows.md) | On-demand documentation audit/bootstrap and prompt-writing workflows; not run automatically. |
 
 AI coding agents should start with [AGENTS.md](./AGENTS.md) and the relevant technical references above; this README is not a mandatory agent instruction file.

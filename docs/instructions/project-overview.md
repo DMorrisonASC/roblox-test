@@ -8,15 +8,17 @@
 
 The repository is currently an early scaffold, not the finished game:
 
-- `src/server/main.server.ts` logs `server up`, starts `RoundService`, starts `AdminService` with the round service reference, and starts `TrampolineService`; `src/client/main.client.ts` logs `client up` and starts the client-created admin panel; both import `shared/logger`.
+- `src/server/main.server.ts` logs `server up`, starts `RoundService`, starts `AdminService` with the round service reference, starts `TrampolineService`, and starts `EconomyService`; `src/client/main.client.ts` logs `client up` and starts the client-created admin panel; both import `shared/logger`.
 - `src/client/adminPanel.ts` creates the collapsible middle-right admin panel only after the server confirms admin access, and mirrors the replicated pause state.
 - `src/server/roundService.ts` owns the server-side `Lobby` → `Playing` → `PostGame` cycle, its placeholder timers, pause/resume capability, and replicated phase/end-time/paused/remaining attributes.
 - `src/server/adminService.ts` owns the Studio/whitelist gate, admin actions, fly cleanup, and the `ReplicatedStorage.Remotes` surface.
 - `src/server/trampolineService.ts` listens for tagged trampoline parts anywhere under Workspace, detects jumps while touching and air arrivals from the air, and applies a fixed placeholder vertical super-jump via a short-lived Y-only `LinearVelocity` constraint to eligible player characters.
-- `src/shared/roundPhase.ts` defines the phase union and shared client read path; `src/shared/constants.ts` holds attribute names and the trampoline tag; `src/shared/admin.ts` holds the placeholder whitelist, remote names, and speed constants.
+- `src/server/economyService.ts` is the server-only coin wallet adapter: it delegates pure validation/arithmetic to `shared/economyLedger`, publishes the `Coins` Player attribute, and persists balances per UserId in DataStore via `UpdateAsync` and `BindToClose` (`PlayerCoins` production, `PlayerCoins_Studio` Studio).
+- `src/shared/economyLedger.ts` is the pure, import-free coin domain module: reason validators, amount validation, award/spend arithmetic, stored-record validation, and DataStore-name selection. `tests/economyLedger.test.ts` unit-tests it in plain Node Jest (`npm test`).
+- `src/shared/roundPhase.ts` defines the phase union and shared client read path; `src/shared/economy.ts` re-exports coin reasons and holds the Robux shortcut cap placeholder and client coin read helper; `src/shared/constants.ts` holds attribute names and the trampoline tag; `src/shared/admin.ts` holds the placeholder whitelist, remote names, and speed constants.
 - `src/types/` is reserved for ambient `.d.ts` declarations and emits nothing.
 - `default.project.json` maps `out/server` → `ServerScriptService.TS`, `out/shared` → `ReplicatedStorage.TS`, `out/client` → `StarterPlayer.StarterPlayerScripts.TS`, plus `include`, `@rbxts`, and `@flamework` under `ReplicatedStorage.rbxts_include`.
-- Installed tooling is roblox-ts, TypeScript, `@rbxts/types`, `@rbxts/compiler-types`, ESLint/Prettier, Flamework (`@flamework/core`, `@flamework/components`, and the transformer), Fusion 3, and big-ui. Jest and gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are mandated for the game but are **not present in this checkout yet**.
+- Installed tooling is roblox-ts, TypeScript, `@rbxts/types`, `@rbxts/compiler-types`, ESLint/Prettier, Flamework (`@flamework/core`, `@flamework/components`, and the transformer), Fusion 3, and big-ui, plus plain Node Jest + ts-jest for unit tests (`npm test`; test files live in `tests/` outside `src/` and `out/`). `jest-roblox`/Studio-driving tests and gameplay modules (bowl/liquid carrying, obstacle courses, race flow, power-ups, sabotage, NPC chases) are not present in this checkout yet.
 
 Everything below marked **Placeholder.** comes from the game concept as target game architecture and must be verified against the working tree when that code exists.
 
@@ -28,7 +30,7 @@ Everything below marked **Placeholder.** comes from the game concept as target g
 - **Obstacle-course racing and finish progress** — obstacle traversal, checkpoints/finish line, race start/end, and winner determination. Changes must not strand a racer or let client prediction disagree with authoritative race state.
 - **Power-ups and sabotage abilities** — server-authoritative effects that interact consistently for every racer; do not let a second subsystem write state owned by another.
 - **NPC chases** — if NPC opponents/chasers are added, behaviour dispatch and race participation must not strand an NPC rig or corrupt race ownership.
-- **Tag/attribute registry** — every `CollectionService` tag and `SetAttribute`/`GetAttribute` name belongs in `src/shared/constants.ts`. It now exists and holds the replicated round-phase attributes plus the trampoline tag.
+- **Tag/attribute registry** — every `CollectionService` tag and `SetAttribute`/`GetAttribute` name belongs in `src/shared/constants.ts`. It now exists and holds the replicated round-phase attributes, the `Coins` Player attribute, and the trampoline tag.
 
 Other load-bearing domains expected for Don't Spill It!:
 
@@ -38,8 +40,8 @@ Other load-bearing domains expected for Don't Spill It!:
 | Obstacle courses and race lifecycle | `Placeholder.` — path not assigned yet | Owns course progression, race start/end, and winner determination; must not strand a racer. | **Placeholder.** |
 | Power-ups and sabotage | `Placeholder.` — path not assigned yet | Multiplayer competition effects; must be server-authoritative and consistent for every racer. | **Placeholder.** |
 | NPC chases | `Placeholder.` — path not assigned yet | NPC behaviour dispatch and participation in races; must not strand a rig or corrupt ownership. | **Placeholder.** |
-| Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | Implemented with round-phase attributes and trampoline tag |
-| Server boot | `src/server/main.server.ts` | Registers/initializes server services/controllers in order. | Logs `server up`; starts `RoundService`, `AdminService`, then `TrampolineService` |
+| Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | Implemented with round-phase attributes, `Coins` attribute, and trampoline tag |
+| Server boot | `src/server/main.server.ts` | Registers/initializes server services/controllers in order. | Logs `server up`; starts `RoundService`, `AdminService`, `TrampolineService`, then `EconomyService` |
 | Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Logs `client up`; starts the admin panel |
 
 Consult [`HANDOFF.md`](../HANDOFF.md) for the detailed handoff before changing any of these areas. If docs and source disagree, source wins; update the doc.
@@ -66,13 +68,20 @@ Consult [`HANDOFF.md`](../HANDOFF.md) for the detailed handoff before changing a
 
 No gameplay modules exist in this scaffold yet, so no production paths are verified. These are the expected areas to define once implementation begins; verify names and ownership against real source before relying on a path.
 
+The **pay-to-skip, not pay-to-win** economy rule is documented in [`economy.md`](economy.md): coins are earnable and server-owned; powers cost coins; Robux is a payment rail and may at most buy cosmetics or a capped time-skip, never competitive power.
+
 | Area / path | Expected responsibility |
 |---|---|
 | `Placeholder.` — bowl/liquid mechanics | Bowl carrying, liquid state, spill detection, and client/server agreement. |
 | `Placeholder.` — obstacle/race lifecycle | Obstacle courses, checkpoints/finish, race start/end, and winner determination. |
 | `Placeholder.` — power-ups and sabotage | Power-up pickup/use and sabotage abilities, server-authoritative. |
 | `Placeholder.` — NPC chases | NPC/rig behaviour definitions and dispatch if NPC chases are implemented. |
-| `src/shared/constants.ts` | Every tag and attribute name used by the game; currently the replicated round-phase attributes and trampoline tag. |
+| `src/shared/constants.ts` | Every tag and attribute name used by the game; currently the replicated round-phase attributes, `Coins` attribute, and trampoline tag. |
+| `src/server/economyService.ts` | Server-owned coin wallet: validated `award`/`spend`, balance query, `Coins` attribute replication, per-UserId DataStore persistence with retries and `BindToClose` flush. |
+| `src/shared/economy.ts` | `ROBUX_SHORTCUT_CONVERSION_CAP` placeholder, client balance read helper, and reason re-exports. |
+| `src/shared/economyLedger.ts` | Pure coin domain logic and DataStore-name selector; no imports or Roblox service globals. |
+| `tests/economyLedger.test.ts`, `jest.config.js`, `tsconfig.test.json`, `tests/setup.cjs` | Plain Node Jest + ts-jest tests for the pure ledger; outside `src/` so nothing compiles into `out/`. |
+| `docs/instructions/economy.md` | Load-bearing pay-to-skip, not pay-to-win rule; future shop/cosmetics/Robux prompts cite it. |
 | `src/server/trampolineService.ts` | Server-owned trampoline tag listener, jump/air-arrival detection, short launch cooldown, and placeholder vertical super-jump via a short-lived Y-only `LinearVelocity` constraint. |
 | `src/shared/roundPhase.ts` | Shared `RoundPhase` union and the shared read path for replicated round state, including paused state. |
 | `src/server/roundService.ts` | Server-owned phase cycle, timer ownership, pause/resume, queries, and server-only change subscriptions. |

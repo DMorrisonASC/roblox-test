@@ -88,11 +88,9 @@ Web/CSS intuition will produce wrong code unless translated:
 
 ## Jest and Studio-driving tests
 
-- Jest is used where present, via `jest-roblox` with a `jest.config.ts` at repo root (for example `backend: "studio-cli"`), and it **drives Roblox Studio**.
-- **Do not run the Jest harness or any test that opens a Studio session without explicit user authorization.** This is a hard operating rule in every session.
-- If `jest-roblox` is enabled, it injects its own module system that trips roblox-ts's `Invalid module access!` guard. The known fix from SETUP §8: after a build copy `include/RuntimeLib.lua` to `vendor/RuntimeLib.lua`, delete the guard from the vendored copy, add `"**/RuntimeLib.lua"` to Rojo `globIgnorePaths`, mount `RuntimeLib` from `vendor/RuntimeLib.lua` under `rbxts_include`, and commit `vendor/RuntimeLib.lua`. Verify with one spec before migrating the suite; without the patch only the first spec importing modules runs.
-
-**Placeholder.** No Jest config or tests exist in this scaffold yet. When they arrive, read them for stated behaviour; do not execute them without permission.
+- **Plain Node Jest + ts-jest is configured for pure modules.** `npm test` runs Jest in Node with `jest.config.js` and `tsconfig.test.json`, over test files in `tests/` — outside the roblox-ts `include: ["src"]` root — so tests never compile into `out/` or sync to Studio. The pure coin ledger in `src/shared/economyLedger.ts` is the current suite. `tests/setup.cjs` supplies the small `typeIs` runtime shim needed because roblox-ts rejects JavaScript `typeof`; no Studio is involved. Test `.ts` files are explicitly excluded from the Roblox/roblox-ts ESLint config and type-checked by ts-jest instead.
+- **Studio-driving `jest-roblox` is not installed.** When it is added, it will use a `jest.config.ts` at repo root (for example `backend: "studio-cli"`), it **drives Roblox Studio**, and it needs explicit user authorization before any test runs. It also injects its own module system that trips roblox-ts's `Invalid module access!` guard: the known fix from SETUP §8 is to copy `include/RuntimeLib.lua` to `vendor/RuntimeLib.lua`, delete the guard from the vendored copy, add `"**/RuntimeLib.lua"` to Rojo `globIgnorePaths`, mount `RuntimeLib` from `vendor/RuntimeLib.lua` under `rbxts_include`, and commit `vendor/RuntimeLib.lua`. Verify with one spec before migrating the suite.
+- Do not add `jest-roblox` or any Roblox-environment runner as part of a pure-logic testing task; report if engine-dependent tests need it later.
 
 ## Generated files — never edit by hand
 
@@ -117,6 +115,8 @@ Rojo v7's `$ignoreUnknownInstances` defaults to `false` when `$path` is specifie
 | Keep client/server/shared boundaries clean | `shared` cannot import server; server importing client can compile then fail | Build error one direction; runtime failure the other. Use `import type` across boundaries |
 | Do not edit `out/**` or `include/**` | Regenerated every build; changes lost or break runtime | Hand edit overwritten; runtime/library mismatch |
 | Do not hand-edit `flamework.build` | Generated decorator manifest; commit build output and diff it | Graph/manifest mismatch; confusing diff after refactor |
+| Keep Jest tests outside `src/` | roblox-ts compiles `src/**` into `out/` and Rojo syncs it to Studio | A `.test.ts` in `src/` runs as game code or breaks the build |
+| Do not run Studio-driving Jest without authorization | `jest-roblox` launches/drives Studio; plain Node `npm test` does not | Unauthorized Studio takeover; lost work |
 | Never create/edit scripts inside Rojo `$path`-mapped Studio folders (`TS`, `rbxts_include`) | Rojo owns `$path` subtrees and deletes unknown instances on sync; builds overwrite generated Luau | Studio-created script vanishes on next sync/build; unmanaged code drifts from `src/` |
 | Studio content outside `$path` is unmanaged | Without `$path` Rojo ignores unknown instances (default `true`), so Workspace assets/loose scripts survive sync but are not in `src/`, not built, not in Git | Lost on another checkout or place rebuild; unbounded by build/type checks |
 | Fusion: `use()` dependencies are what actually ran; no `.get()` | Fine-grained SolidJS reactivity, conditional subscriptions | Stale/missing/extra reactivity; `get` undefined at runtime |
