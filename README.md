@@ -13,14 +13,13 @@ The repository is currently an **early scaffold with the first round and develop
 | Area | Status | Notes |
 |---|---|---|
 | Project scaffold and build | Implemented | `roblox-ts` compiles `src/` to `out/`; `npm run build` emits Luau and runtime helpers; Rojo maps the output into Studio. |
-| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round and admin services; `src/client/main.client.ts` logs `client up` and starts the phase display and admin panel; both use `src/shared/logger.ts`. |
+| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round, admin, and trampoline services; `src/client/main.client.ts` logs `client up` and starts the admin panel; both use `src/shared/logger.ts`. |
 | Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.8.1 pinned through Rokit/Aftman. |
 | Flamework dependency injection | Installed and wired | Packages, transformer, typings, Rojo mount, and `flamework.build` are configured; no decorated services or controllers yet. |
-| Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; the current phase display and admin panel use plain Roblox `ScreenGui` instances. |
+| Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; the current admin panel uses plain Roblox `ScreenGui` instances. |
 | Bowl carrying and liquid spill mechanics | Planned | Core gameplay mechanic: carry bowls of liquid through obstacles without spilling. Not implemented yet. |
 | Obstacle courses | Planned | Obstacles and course traversal are not implemented yet. |
-| Round phase state machine | Implemented (placeholder timers, pause/resume) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame`, publishes phase/end-time/paused/remaining attributes, and supports admin pause/resume and direct phase selection; no player handling or scoring yet. |
-| Round phase display | Implemented (client-only) | Top-centre `ScreenGui`/`TextLabel` readout in `src/client/roundPhaseDisplay.ts`; reads the replicated phase and clamps placement to `TopbarInset`; no countdown or other screens. |
+| Round phase state machine | Implemented (placeholder timers, pause/resume) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame`, publishes phase/end-time/paused/remaining attributes, and supports admin pause/resume and direct phase selection; no player handling or scoring yet. The top-centre phase display was removed at the user's request; the replicated attributes remain for the admin panel. |
 | Developer admin service and panel | Implemented (placeholder gating/config) | `AdminService` enforces Studio access or `src/shared/admin.ts` whitelist, exposes fly/walk/round actions over `ReplicatedStorage.Remotes`, and backs a collapsible middle-right client panel; whitelist and speed values are placeholders. |
 | Tagged trampoline parts | Implemented (placeholder launch speed) | Server `TrampolineService` finds `BasePart`s tagged `Trampoline` anywhere under Workspace and applies one fixed vertical super-jump via a short-lived Y-only `LinearVelocity` constraint when a player jumps while touching one or arrives from the air; touch-grace and a short launch cooldown prevent jitter misses and double launches while keeping rapid/held jumping responsive. No visual feedback or freeze deferral yet. |
 | Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
@@ -95,7 +94,6 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 .
 ├── src/
 │   ├── client/main.client.ts    # Client entry (StarterPlayerScripts.TS)
-│   ├── client/roundPhaseDisplay.ts # Top-centre round-phase readout
 │   ├── client/adminPanel.ts     # Collapsible middle-right admin panel
 │   ├── server/main.server.ts    # Server entry (ServerScriptService.TS)
 │   ├── server/roundService.ts   # Server-owned phase cycle, timer, and replication

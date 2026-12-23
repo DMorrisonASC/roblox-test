@@ -8,8 +8,7 @@
 
 The repository is currently an early scaffold, not the finished game:
 
-- `src/server/main.server.ts` logs `server up`, starts `RoundService`, then starts `AdminService` with the round service reference; `src/client/main.client.ts` logs `client up` and starts the client-created round-phase display and admin panel; both import `shared/logger`.
-- `src/client/roundPhaseDisplay.ts` creates the top-centre phase `ScreenGui` and reads the replicated round phase.
+- `src/server/main.server.ts` logs `server up`, starts `RoundService`, starts `AdminService` with the round service reference, and starts `TrampolineService`; `src/client/main.client.ts` logs `client up` and starts the client-created admin panel; both import `shared/logger`.
 - `src/client/adminPanel.ts` creates the collapsible middle-right admin panel only after the server confirms admin access, and mirrors the replicated pause state.
 - `src/server/roundService.ts` owns the server-side `Lobby` → `Playing` → `PostGame` cycle, its placeholder timers, pause/resume capability, and replicated phase/end-time/paused/remaining attributes.
 - `src/server/adminService.ts` owns the Studio/whitelist gate, admin actions, fly cleanup, and the `ReplicatedStorage.Remotes` surface.
@@ -41,7 +40,7 @@ Other load-bearing domains expected for Don't Spill It!:
 | NPC chases | `Placeholder.` — path not assigned yet | NPC behaviour dispatch and participation in races; must not strand a rig or corrupt ownership. | **Placeholder.** |
 | Tag/attribute registry | `src/shared/constants.ts` | Single home for every `CollectionService` tag and `SetAttribute`/`GetAttribute` name. | Implemented with round-phase attributes and trampoline tag |
 | Server boot | `src/server/main.server.ts` | Registers/initializes server services/controllers in order. | Logs `server up`; starts `RoundService`, `AdminService`, then `TrampolineService` |
-| Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Logs `client up`; starts round-phase display then admin panel |
+| Client boot | `src/client/main.client.ts` | Registers/initializes client controllers in order. | Logs `client up`; starts the admin panel |
 
 Consult [`HANDOFF.md`](../HANDOFF.md) for the detailed handoff before changing any of these areas. If docs and source disagree, source wins; update the doc.
 
