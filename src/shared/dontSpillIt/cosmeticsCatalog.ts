@@ -284,7 +284,7 @@ function buildAchievements(): ReadonlyMap<string, AchievementSpec> {
 	achievements.set("SoupBrawler", {
 		Name: "Food Fighter",
 		Order: 3,
-		Description: "Hit an opponent with a Punch or Tomato Throw.",
+		Description: "Hit an opponent with a Slap.",
 		RewardText: "Unlocks Mint Kitchen Bowl + Spicy Ember Trail",
 		RewardBowls: ["MintKitchen"],
 		RewardSoups: [],

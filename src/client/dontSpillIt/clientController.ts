@@ -4,8 +4,11 @@
 // LocalScript. This module preserves the source startup order (audio, soup
 // visuals, carry animation, Gang Beasts locomotion, camera, lobby water, then
 // the HUD and Locker UI) and keeps the exact remote names, payloads, attribute
-// reads, InputContext action bindings, UserInputService fallback keys, pickup
-// prompt billboard, splash VFX, portal status text, and lobby ambience.
+// reads, InputContext action bindings, UserInputService fallback keys, splash
+// VFX, portal status text, and lobby ambience. The pickup prompt billboard and
+// the pickup/throw/drop free-hand controls were removed with those systems;
+// the Slap action reuses the existing SlapAction InputAction (F / ButtonX) and
+// the `CombatAction` remote string channel.
 //
 // The saved place owns `ReplicatedStorage.DontSpillIt.Remotes` and
 // `ReplicatedStorage.DontSpillIt.Input.GameplayInput`. This client only waits
@@ -18,8 +21,8 @@
 // here as well: the fallback keeps controls working when the saved place lacks
 // or disables the InputContext, while the InputContext remains the primary
 // path. The overlap can dispatch the same action twice on a single press for
-// actions without a client cooldown (pickup/drop/hand switch); this port keeps
-// the source behaviour rather than redesigning the input contract.
+// actions without a client cooldown (hand switch); this port keeps the source
+// behaviour rather than redesigning the input contract.
 //
 // The source's unused `Debris` and `SoundService` service lookups are omitted
 // because they had no observable effect.
@@ -43,37 +46,25 @@ import type {
 } from "client/dontSpillIt/uiController";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import {
-	ACTIVE_MAP_FOLDER_NAME,
-	CARRIED_ITEM_DISPLAY_NAME_ATTRIBUTE,
-	CARRIED_ITEM_NAME_ATTRIBUTE,
 	COMBAT_ACTION_REMOTE_NAME,
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_INPUT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
 	ELIMINATED_ATTRIBUTE,
-	FROZEN_ATTRIBUTE,
 	GAME_STATE_CHANGED_REMOTE_NAME,
 	GAMEPLAY_INPUT_BALANCE_ACTION_NAME,
 	GAMEPLAY_INPUT_CONTEXT_NAME,
-	GAMEPLAY_INPUT_DROP_ACTION_NAME,
-	GAMEPLAY_INPUT_PICKUP_ACTION_NAME,
-	GAMEPLAY_INPUT_PUNCH_ACTION_NAME,
+	GAMEPLAY_INPUT_SLAP_ACTION_NAME,
 	GAMEPLAY_INPUT_SWITCH_HAND_ACTION_NAME,
-	GAMEPLAY_INPUT_THROW_ACTION_NAME,
 	HUMANOID_ROOT_PART_NAME,
 	IN_KITCHEN_ATTRIBUTE,
 	IN_TOURNAMENT_ATTRIBUTE,
-	IS_PICKABLE_ATTRIBUTE,
-	ITEM_ID_ATTRIBUTE,
 	KITCHEN_LANDMARKS_MODEL_NAME,
 	LOBBY_MODEL_NAME,
 	LOBBY_REDESIGN_MODEL_NAME,
 	MAP_VOTE_UPDATE_REMOTE_NAME,
 	NOTIFICATION_REMOTE_NAME,
 	PARTICIPATION_STATUS_ATTRIBUTE,
-	PICKUP_ACTION_REMOTE_NAME,
-	PICKUP_AVAILABLE_ATTRIBUTE,
-	PICKUPS_FOLDER_NAME,
 	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
 	PORTAL_CURTAIN_NAME,
 	PORTAL_MARQUEE_BOARD_NAME,
@@ -96,12 +87,7 @@ import {
 	TRAMPOLINE_MODEL_NAME,
 	TRAMPOLINE_REST_Y_ATTRIBUTE,
 } from "shared/constants";
-import { RAIL_FONT } from "shared/ui/scale";
-import { applyElevation } from "shared/ui/shadow";
-import { outlineText } from "shared/ui/text";
-import { chunkyDarkTheme } from "shared/ui/theme";
 
-const UI_THEME = chunkyDarkTheme();
 const players = game.GetService("Players");
 const runService = game.GetService("RunService");
 const userInputService = game.GetService("UserInputService");
@@ -110,14 +96,6 @@ const workspace = game.GetService("Workspace");
 const tweenService = game.GetService("TweenService");
 
 type SplashVfxFn = (pos: Vector3, color: Color3, scale: number) => void;
-
-// Luau's truthiness rules treat only nil and false as falsy; zero and empty
-// strings are truthy. The pickup eligibility checks use `not GetAttribute(...)`
-// directly, so translating that to a plain JS truthiness check would disagree
-// for a numeric zero attribute. This helper mirrors the Lua rule exactly.
-function isLuaTruthy(value: AttributeValue | undefined): boolean {
-	return value !== undefined && value !== false;
-}
 
 // Attribute reads in the Studio source use `GetAttribute(name) or fallback`.
 // The server owns these attributes as strings, and typeIs keeps the port strict
@@ -144,7 +122,6 @@ const Notification = getRemoteEvent(NOTIFICATION_REMOTE_NAME);
 const ResultsUpdate = getRemoteEvent(RESULTS_UPDATE_REMOTE_NAME);
 const PlayerProfileUpdate = getRemoteEvent(PLAYER_PROFILE_UPDATE_REMOTE_NAME);
 const SetSoupHand = getRemoteEvent(SET_SOUP_HAND_REMOTE_NAME);
-const PickupAction = getRemoteEvent(PICKUP_ACTION_REMOTE_NAME);
 
 let started = false;
 
@@ -169,15 +146,9 @@ export function startDontSpillItClient(): void {
 	LobbyWaterController.Start();
 
 	const localPlayer = players.LocalPlayer;
-	let localPunchReady = 0;
-	let localThrowReady = 0;
+	let localSlapReady = 0;
 	let steadyHeld = false;
 	let ui: UIControllerApi | undefined = undefined;
-	// Kept from the Studio source even though no current call site reads it:
-	// the heartbeat still records the nearest pickup model beside its id.
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	let nearestPickupModel: Model | undefined = undefined;
-	let nearestPickupId: string | undefined = undefined;
 	let spawnSplashVFX: SplashVfxFn | undefined = undefined;
 
 	const doSelectHand = (handSide: string): void => {
@@ -190,47 +161,29 @@ export function startDontSpillItClient(): void {
 		doSelectHand(cur === "Right" ? "Left" : "Right");
 	};
 
-	const doPickup = (): void => {
-		if (nearestPickupId !== undefined) {
-			PickupAction.FireServer("Pickup", nearestPickupId);
-		}
-	};
-
-	const doDrop = (): void => {
-		const carried = readStringAttribute(localPlayer, CARRIED_ITEM_NAME_ATTRIBUTE, "");
-		if (carried !== "") {
-			PickupAction.FireServer("Drop");
-		}
-	};
-
-	const doPunch = (): void => {
+	// Pure-server Slap intent. The client only throttles rapid presses and
+	// emits a placeholder feedback cue: a local whoosh + small white flash at
+	// the attacker's forward point, then the server's SlapHit event confirms
+	// actual contacts for everyone. No target is searched and no stun is
+	// predicted here; the later hybrid predictor will replace only the local
+	// cue/rollback seam, never the server's contact query.
+	const doSlap = (): void => {
 		const now = os.clock();
-		if (now < localPunchReady) return;
-		localPunchReady = now + DontSpillItConfig.PUNCH_COOLDOWN;
-		CombatAction.FireServer("Punch");
-		if (ui !== undefined) ui.StartCooldown("Punch", DontSpillItConfig.PUNCH_COOLDOWN);
-	};
-
-	const doThrow = (): void => {
+		if (now < localSlapReady) return;
+		localSlapReady = now + DontSpillItConfig.SLAP_COOLDOWN;
+		CombatAction.FireServer("Slap");
+		AudioController.play("SlapSwing", 1.25);
 		const char = localPlayer.Character;
 		const hrpInstance = char?.FindFirstChild(HUMANOID_ROOT_PART_NAME);
 		const hrp = hrpInstance !== undefined && hrpInstance.IsA("BasePart") ? hrpInstance : undefined;
-		const aim =
-			hrp !== undefined ? hrp.CFrame.LookVector.add(new Vector3(0, 0.14, 0)).Unit : new Vector3(-1, 0.14, 0).Unit;
-
-		// If carrying a physical object in the free hand, throw that object!
-		const carried = readStringAttribute(localPlayer, CARRIED_ITEM_NAME_ATTRIBUTE, "");
-		if (carried !== "") {
-			PickupAction.FireServer("Throw", aim);
-			if (ui !== undefined) ui.StartCooldown("Throw", 0.5);
-			return;
+		if (hrp !== undefined && spawnSplashVFX !== undefined) {
+			spawnSplashVFX(
+				hrp.Position.add(hrp.CFrame.LookVector.mul(DontSpillItConfig.SLAP_FORWARD_OFFSET * 0.6)),
+				Color3.fromRGB(255, 255, 255),
+				3.0,
+			);
 		}
-
-		const now = os.clock();
-		if (now < localThrowReady) return;
-		localThrowReady = now + DontSpillItConfig.THROW_COOLDOWN;
-		CombatAction.FireServer("Throw", aim);
-		if (ui !== undefined) ui.StartCooldown("Throw", DontSpillItConfig.THROW_COOLDOWN);
+		if (ui !== undefined) ui.StartCooldown("Slap", DontSpillItConfig.SLAP_COOLDOWN);
 	};
 
 	const setSteady = (active: boolean): void => {
@@ -247,12 +200,9 @@ export function startDontSpillItClient(): void {
 	// directly so every source `if ui then` guard stays unnecessary only where
 	// the HUD is guaranteed to exist.
 	const uiApi = UIController.Build({
-		OnPunch: doPunch,
-		OnThrow: doThrow,
+		OnSlap: doSlap,
 		OnSteady: setSteady,
 		OnSelectHand: doSelectHand,
-		OnPickup: doPickup,
-		OnDrop: doDrop,
 		OnOpenCosmetics: () => {
 			if (locker !== undefined) locker.Open();
 		},
@@ -292,34 +242,15 @@ export function startDontSpillItClient(): void {
 		uiApi.RefreshParticipation(false);
 	});
 
-	let lastCarriedForFeedback = "";
 	const syncHandUI = (): void => {
 		const hand = readStringAttribute(localPlayer, SOUP_HAND_ATTRIBUTE, "Right");
-		const carried = readStringAttribute(localPlayer, CARRIED_ITEM_NAME_ATTRIBUTE, "");
-		uiApi.SetHandState(hand, carried);
-
-		// Crisp audio & visual pop feedback on Pickup / Drop!
-		if (carried !== lastCarriedForFeedback) {
-			const char = localPlayer.Character;
-			const hrpInstance = char?.FindFirstChild(HUMANOID_ROOT_PART_NAME);
-			const hrp = hrpInstance !== undefined && hrpInstance.IsA("BasePart") ? hrpInstance : undefined;
-			if (carried !== "" && lastCarriedForFeedback === "") {
-				AudioController.play("Pickup");
-				if (hrp !== undefined && spawnSplashVFX !== undefined) {
-					spawnSplashVFX(hrp.Position.add(hrp.CFrame.LookVector.mul(1.8)), Color3.fromRGB(98, 242, 108), 3.4);
-				}
-			} else if (carried === "" && lastCarriedForFeedback !== "") {
-				AudioController.play("Drop");
-			}
-			lastCarriedForFeedback = carried;
-		}
+		uiApi.SetHandState(hand);
 	};
 	syncHandUI();
 	localPlayer.GetAttributeChangedSignal(SOUP_HAND_ATTRIBUTE).Connect(() => {
 		AudioController.play("VoteClick", 1.15);
 		syncHandUI();
 	});
-	localPlayer.GetAttributeChangedSignal(CARRIED_ITEM_NAME_ATTRIBUTE).Connect(syncHandUI);
 
 	uiApi.SetInputHints(userInputService.PreferredInput);
 	userInputService.GetPropertyChangedSignal("PreferredInput").Connect(() => {
@@ -329,17 +260,11 @@ export function startDontSpillItClient(): void {
 	const inputFolder = dsiFolder.FindFirstChild(DONT_SPILL_IT_INPUT_FOLDER_NAME);
 	const gameplayCtx = inputFolder?.FindFirstChild(GAMEPLAY_INPUT_CONTEXT_NAME);
 	if (gameplayCtx !== undefined) {
-		const punchAct = gameplayCtx.FindFirstChild(GAMEPLAY_INPUT_PUNCH_ACTION_NAME);
-		const throwAct = gameplayCtx.FindFirstChild(GAMEPLAY_INPUT_THROW_ACTION_NAME);
+		const slapAct = gameplayCtx.FindFirstChild(GAMEPLAY_INPUT_SLAP_ACTION_NAME);
 		const balanceAct = gameplayCtx.FindFirstChild(GAMEPLAY_INPUT_BALANCE_ACTION_NAME);
 		const switchAct = gameplayCtx.FindFirstChild(GAMEPLAY_INPUT_SWITCH_HAND_ACTION_NAME);
-		const pickupAct = gameplayCtx.FindFirstChild(GAMEPLAY_INPUT_PICKUP_ACTION_NAME);
-		const dropAct = gameplayCtx.FindFirstChild(GAMEPLAY_INPUT_DROP_ACTION_NAME);
-		if (punchAct !== undefined && punchAct.IsA("InputAction")) punchAct.Pressed.Connect(doPunch);
-		if (throwAct !== undefined && throwAct.IsA("InputAction")) throwAct.Pressed.Connect(doThrow);
+		if (slapAct !== undefined && slapAct.IsA("InputAction")) slapAct.Pressed.Connect(doSlap);
 		if (switchAct !== undefined && switchAct.IsA("InputAction")) switchAct.Pressed.Connect(doToggleHand);
-		if (pickupAct !== undefined && pickupAct.IsA("InputAction")) pickupAct.Pressed.Connect(doPickup);
-		if (dropAct !== undefined && dropAct.IsA("InputAction")) dropAct.Pressed.Connect(doDrop);
 		if (balanceAct !== undefined && balanceAct.IsA("InputAction")) {
 			balanceAct.StateChanged.Connect((state) => {
 				setSteady(state === true);
@@ -350,15 +275,9 @@ export function startDontSpillItClient(): void {
 	userInputService.InputBegan.Connect((input, gp) => {
 		if (gp) return;
 		if (input.KeyCode === Enum.KeyCode.F || input.KeyCode === Enum.KeyCode.ButtonX) {
-			doPunch();
-		} else if (input.KeyCode === Enum.KeyCode.E || input.KeyCode === Enum.KeyCode.ButtonY) {
-			doThrow();
+			doSlap();
 		} else if (input.KeyCode === Enum.KeyCode.H) {
 			doToggleHand();
-		} else if (input.KeyCode === Enum.KeyCode.Q) {
-			doPickup();
-		} else if (input.KeyCode === Enum.KeyCode.G) {
-			doDrop();
 		} else if (input.KeyCode === Enum.KeyCode.LeftShift || input.KeyCode === Enum.KeyCode.ButtonL2) {
 			setSteady(true);
 		}
@@ -369,167 +288,36 @@ export function startDontSpillItClient(): void {
 		}
 	});
 
-	// World-space floating Pickup Prompt for the nearest eligible kitchen object (clean & zero clutter!)
-	const promptBillboard = new Instance("BillboardGui");
-	promptBillboard.Name = "PickupPromptBillboard";
-	promptBillboard.Size = new UDim2(0, 178, 0, 44);
-	promptBillboard.StudsOffset = new Vector3(0, 1.85, 0);
-	promptBillboard.AlwaysOnTop = true;
-	promptBillboard.Enabled = false;
-
-	const promptFrame = new Instance("Frame");
-	promptFrame.Name = "PromptSurface";
-	promptFrame.Size = new UDim2(1, 0, 1, 0);
-	promptFrame.BackgroundColor3 = UI_THEME.paint.panel.color;
-	promptFrame.BorderSizePixel = 0;
-	promptFrame.Parent = promptBillboard;
-	const pfCorner = new Instance("UICorner");
-	pfCorner.CornerRadius = new UDim(0, 10);
-	pfCorner.Parent = promptFrame;
-	const pfStroke = new Instance("UIStroke");
-	pfStroke.Thickness = 4;
-	pfStroke.Color = UI_THEME.colors.outline;
-	pfStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
-	pfStroke.Parent = promptFrame;
-	const pfSheen = new Instance("UIGradient");
-	pfSheen.Color = new ColorSequence(Color3.fromRGB(255, 255, 255), Color3.fromRGB(214, 218, 232));
-	pfSheen.Rotation = 90;
-	pfSheen.Parent = promptFrame;
-	applyElevation(promptFrame, "control");
-
-	const promptLabel = new Instance("TextLabel");
-	promptLabel.Name = "PromptText";
-	promptLabel.Size = new UDim2(1, -12, 1, 0);
-	promptLabel.Position = new UDim2(0, 6, 0, 0);
-	promptLabel.BackgroundTransparency = 1;
-	promptLabel.Text = "[Q] PICK UP";
-	promptLabel.Font = RAIL_FONT;
-	promptLabel.TextSize = 14;
-	promptLabel.TextColor3 = UI_THEME.colors.textPrimary;
-	promptLabel.TextXAlignment = Enum.TextXAlignment.Center;
-	promptLabel.TextYAlignment = Enum.TextYAlignment.Center;
-	promptLabel.Parent = promptFrame;
-	outlineText(promptLabel);
-
-	promptBillboard.Parent = localPlayer.WaitForChild("PlayerGui");
-
-	let scanAccum = 0;
 	let lbAccum = 0;
 	runService.Heartbeat.Connect((dt) => {
 		lbAccum += dt;
-		if (lbAccum >= 0.25) {
-			lbAccum = 0;
-			const list: Array<LeaderboardEntry> = [];
-			for (const plr of players.GetPlayers()) {
-				const soupAttr = plr.GetAttribute(SOUP_ATTRIBUTE);
-				const soup = typeIs(soupAttr, "number") ? soupAttr : 100;
-				list.push({
-					UserId: plr.UserId,
-					Name: plr.DisplayName,
-					Soup: math.floor(soup + 0.5),
-					Qualified: plr.GetAttribute(QUALIFIED_ATTRIBUTE) === true,
-					Eliminated: plr.GetAttribute(ELIMINATED_ATTRIBUTE) === true,
-					IsLocal: plr === localPlayer,
-				});
-			}
-			// roblox-ts maps Array.sort to Lua's table.sort comparator, which
-			// takes a "comes before" boolean rather than the web comparator's
-			// negative/positive number, so the Studio comparator carries over
-			// verbatim instead of being rewritten into subtraction math.
-			list.sort((a, b) => {
-				if (a.Qualified !== b.Qualified) return a.Qualified;
-				if (a.Eliminated !== b.Eliminated) return !a.Eliminated;
-				if (a.Soup !== b.Soup) return a.Soup > b.Soup;
-				return a.Name < b.Name;
+		if (lbAccum < 0.25) return;
+		lbAccum = 0;
+		const list: Array<LeaderboardEntry> = [];
+		for (const plr of players.GetPlayers()) {
+			const soupAttr = plr.GetAttribute(SOUP_ATTRIBUTE);
+			const soup = typeIs(soupAttr, "number") ? soupAttr : 100;
+			list.push({
+				UserId: plr.UserId,
+				Name: plr.DisplayName,
+				Soup: math.floor(soup + 0.5),
+				Qualified: plr.GetAttribute(QUALIFIED_ATTRIBUTE) === true,
+				Eliminated: plr.GetAttribute(ELIMINATED_ATTRIBUTE) === true,
+				IsLocal: plr === localPlayer,
 			});
-			uiApi.UpdateLeaderboard(list);
 		}
-
-		scanAccum += dt;
-		if (scanAccum < 0.08) return;
-		scanAccum = 0;
-
-		const char = localPlayer.Character;
-		const hrpInstance = char?.FindFirstChild(HUMANOID_ROOT_PART_NAME);
-		const hrp = hrpInstance !== undefined && hrpInstance.IsA("BasePart") ? hrpInstance : undefined;
-		const hum = char?.FindFirstChildOfClass("Humanoid");
-		const carried = readStringAttribute(localPlayer, CARRIED_ITEM_NAME_ATTRIBUTE, "");
-		const canPick =
-			char !== undefined &&
-			hrp !== undefined &&
-			hum !== undefined &&
-			hum.Health > 0 &&
-			localPlayer.GetAttribute(IN_KITCHEN_ATTRIBUTE) === true &&
-			!isLuaTruthy(localPlayer.GetAttribute(FROZEN_ATTRIBUTE)) &&
-			!isLuaTruthy(localPlayer.GetAttribute(ELIMINATED_ATTRIBUTE)) &&
-			!isLuaTruthy(localPlayer.GetAttribute(QUALIFIED_ATTRIBUTE)) &&
-			carried === "";
-
-		let bestModel: Model | undefined = undefined;
-		let bestId: string | undefined = undefined;
-		let bestName: string | undefined = undefined;
-		let bestDist = 11.5;
-		if (canPick && char !== undefined && hrp !== undefined) {
-			const activeMap = workspace.FindFirstChild(ACTIVE_MAP_FOLDER_NAME);
-			const activeMapChildren = activeMap !== undefined ? activeMap.GetChildren() : [];
-			// Luau's `[1]` on GetChildren() is roblox-ts's 0-based `[0]`.
-			const mapModel: Instance | undefined = activeMapChildren[0];
-			const pickupsFolder = mapModel?.FindFirstChild(PICKUPS_FOLDER_NAME);
-			if (pickupsFolder !== undefined) {
-				const params = new RaycastParams();
-				params.FilterType = Enum.RaycastFilterType.Exclude;
-				params.RespectCanCollide = true;
-				params.FilterDescendantsInstances = [char, pickupsFolder];
-
-				for (const item of pickupsFolder.GetChildren()) {
-					if (
-						item.IsA("Model") &&
-						isLuaTruthy(item.GetAttribute(IS_PICKABLE_ATTRIBUTE)) &&
-						item.GetAttribute(PICKUP_AVAILABLE_ATTRIBUTE) === true
-					) {
-						const root = item.PrimaryPart;
-						if (root !== undefined) {
-							const dist = root.Position.sub(hrp.Position).Magnitude;
-							if (dist < bestDist) {
-								const origin = hrp.Position.add(new Vector3(0, 1.2, 0));
-								const delta = root.Position.add(new Vector3(0, 0.35, 0)).sub(origin);
-								const res = workspace.Raycast(origin, delta, params);
-								// Mirrors the source's `res and res.Instance and
-								// res.Instance.CanCollide` guard; the installed
-								// typings make Instance non-optional, but keeping
-								// the explicit undefined check guards terrain or
-								// future shape changes at runtime.
-								const hitInstance: BasePart | undefined = res !== undefined ? res.Instance : undefined;
-								if (hitInstance === undefined || !hitInstance.CanCollide) {
-									bestDist = dist;
-									bestModel = item;
-									const itemIdAttr = item.GetAttribute(ITEM_ID_ATTRIBUTE);
-									bestId = typeIs(itemIdAttr, "string") ? itemIdAttr : undefined;
-									const displayNameAttr = item.GetAttribute(CARRIED_ITEM_DISPLAY_NAME_ATTRIBUTE);
-									bestName = typeIs(displayNameAttr, "string") ? displayNameAttr : "Object";
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-
-		nearestPickupModel = bestModel;
-		nearestPickupId = bestId;
-		const bestPrimary = bestModel !== undefined ? bestModel.PrimaryPart : undefined;
-		if (bestModel !== undefined && bestPrimary !== undefined) {
-			promptBillboard.Adornee = bestPrimary;
-			promptBillboard.Enabled = true;
-			promptLabel.Text = "[Q] " + (bestName ?? "PICK UP");
-			uiApi.SetNearbyPickup(bestName);
-		} else {
-			promptBillboard.Enabled = false;
-			promptBillboard.Adornee = undefined;
-			uiApi.SetNearbyPickup(undefined);
-		}
+		// roblox-ts maps Array.sort to Lua's table.sort comparator, which
+		// takes a "comes before" boolean rather than the web comparator's
+		// negative/positive number, so the Studio comparator carries over
+		// verbatim instead of being rewritten into subtraction math.
+		list.sort((a, b) => {
+			if (a.Qualified !== b.Qualified) return a.Qualified;
+			if (a.Eliminated !== b.Eliminated) return !a.Eliminated;
+			if (a.Soup !== b.Soup) return a.Soup > b.Soup;
+			return a.Name < b.Name;
+		});
+		uiApi.UpdateLeaderboard(list);
 	});
-
 	let activeSplashCount = 0;
 	const splashVfx: SplashVfxFn = (pos, color, scale) => {
 		if (activeSplashCount >= 6) return; // Prevent excessive overlapping VFX during group brawls
@@ -570,10 +358,9 @@ export function startDontSpillItClient(): void {
 			if (ring.Parent !== undefined) ring.Destroy();
 		});
 	};
-	// Assigned only after the heartbeat hookup in the Studio script. Keeping the
-	// late assignment preserves the initial `syncHandUI()` behaviour where a
-	// pre-existing carried item cannot spawn a splash before this function
-	// exists; later handlers use the non-optional local alias.
+	// doSlap and the server-confirmed SlapHit handler read this closure once
+	// the bounded splash pool exists; assigning it here keeps their optional
+	// guard in place during startup while later handlers use the alias.
 	spawnSplashVFX = splashVfx;
 
 	let lastCountdownNum: number | undefined = -1;
@@ -666,27 +453,23 @@ export function startDontSpillItClient(): void {
 		}
 	});
 
-	CombatAction.OnClientEvent.Connect((vfxType: unknown, arg1?: unknown, arg2?: unknown, arg3?: unknown) => {
-		if (vfxType === "PunchHit" && typeIs(arg1, "Vector3")) {
-			splashVfx(arg1, Color3.fromRGB(255, 220, 48), 6.5);
-			AudioController.play("PunchHit");
+	CombatAction.OnClientEvent.Connect((vfxType: unknown, arg1?: unknown, arg2?: unknown) => {
+		if (vfxType === "SlapHit" && typeIs(arg1, "Vector3")) {
+			// Server-confirmed stun contact cue for everyone; this is
+			// feedback after the authoritative hit, never a local hit decision.
+			splashVfx(arg1, Color3.fromRGB(255, 236, 170), 5.5);
+			AudioController.play("SlapHit");
+		} else if (vfxType === "SlapSwing" && typeIs(arg2, "Vector3")) {
+			// The attacker already played the immediate local cue in doSlap,
+			// so the server-broadcast swing is only for other clients.
+			if (arg1 !== localPlayer) {
+				splashVfx(arg2, Color3.fromRGB(255, 255, 255), 3.0);
+				AudioController.play("SlapSwing", 1.25);
+			}
 		} else if (vfxType === "BumpImpact" && typeIs(arg1, "Vector3")) {
 			const sev = typeIs(arg2, "number") ? arg2 : 0.6;
 			splashVfx(arg1, Color3.fromRGB(255, 244, 186), math.clamp(3.6 + sev * 3.0, 3.6, 7.2));
 			AudioController.play("Bump");
-		} else if (vfxType === "ThrowLaunch" && typeIs(arg2, "Vector3")) {
-			AudioController.play("ThrowWhoosh");
-		} else if (vfxType === "TomatoSplash" && typeIs(arg1, "Vector3")) {
-			splashVfx(arg1, Color3.fromRGB(242, 68, 28), 8.5);
-			AudioController.play("TomatoSplash");
-		} else if (vfxType === "ItemSplash" && typeIs(arg1, "Vector3")) {
-			const col = typeIs(arg2, "Color3") ? arg2 : Color3.fromRGB(248, 198, 48);
-			const rad = typeIs(arg3, "number") ? arg3 : 8.5;
-			splashVfx(arg1, col, rad);
-			AudioController.play("TomatoSplash");
-		} else if (vfxType === "PunchSwing" && typeIs(arg2, "Vector3")) {
-			splashVfx(arg2, Color3.fromRGB(255, 255, 255), 3.0);
-			AudioController.play("ThrowWhoosh", 1.25);
 		} else if (vfxType === "TrampolineLaunch" && typeIs(arg1, "number")) {
 			// Client-owned instant upward trampoline bounce (100% independent of Gang Beasts physics!)
 			const launchVelocity = arg1;

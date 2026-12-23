@@ -130,12 +130,9 @@ export interface ResultsPayload {
 }
 
 export interface UIControllerCallbacks {
-	readonly OnPunch?: () => void;
-	readonly OnThrow?: () => void;
+	readonly OnSlap?: () => void;
 	readonly OnSteady?: (active: boolean) => void;
 	readonly OnSelectHand?: (hand: string) => void;
-	readonly OnPickup?: () => void;
-	readonly OnDrop?: () => void;
 	readonly OnOpenCosmetics?: () => void;
 	readonly OnToggleMute?: (muted: boolean) => void;
 	readonly OnPlayPressed?: () => void;
@@ -143,8 +140,7 @@ export interface UIControllerCallbacks {
 }
 
 export interface UIControllerApi {
-	SetHandState(soupHand: string | undefined, carriedName?: string): void;
-	SetNearbyPickup(itemName: string | undefined): void;
+	SetHandState(soupHand: string | undefined): void;
 	SetInputHints(mode?: Enum.PreferredInput): void;
 	SetRagdollState(ragState: string | undefined): void;
 	StartCooldown(kind: string, duration: number): void;
@@ -734,13 +730,18 @@ export const UIController = {
 		}
 
 		// =========================================================================
-		// 4. RIGHT SIDE: Q PICK UP, G DROP, E THROW (+ Sleek F Punch / Shift Steady)
+		// 4. RIGHT SIDE: SLAP & STEADY ACTION CONTROLS
 		// =========================================================================
+		// Pickup/Drop/Throw and the old basic strike were removed from the HUD
+		// with their server systems. Slap replaces the basic action and shares
+		// this two-button dock with Steady; both stay full-width 46 px controls
+		// so their key/gamepad/touch hints remain reachable and legible without
+		// leaving an orphaned gap where the three removed buttons used to sit.
 		const actionDock = new Instance("Frame");
 		actionDock.Name = "ActionDock";
 		actionDock.AnchorPoint = new Vector2(1, 0.5);
 		actionDock.Position = new UDim2(1, -16, 0.38, 0);
-		actionDock.Size = new UDim2(0, 176, 0, 206);
+		actionDock.Size = new UDim2(0, 176, 0, 100);
 		actionDock.BackgroundTransparency = 1;
 		actionDock.Visible = false;
 		actionDock.ZIndex = 10;
@@ -755,19 +756,14 @@ export const UIController = {
 			cd: Frame;
 		}
 
-		const makeRightControlBtn = (
-			name: string,
-			keyStr: string,
-			labelText: string,
-			iconKind: string,
-			yPos: number,
-		): ControlHandle => {
+		const makeActionBtn = (name: string, keyStr: string, labelText: string, yPos: number): ControlHandle => {
 			const btn = new Instance("TextButton");
 			btn.Name = name;
 			btn.Position = new UDim2(0, 0, 0, yPos);
 			btn.Size = new UDim2(1, 0, 0, 46);
 			btn.BackgroundColor3 = Theme.CARD;
 			btn.Text = "";
+			btn.AutoButtonColor = false;
 			btn.ClipsDescendants = true;
 			btn.ZIndex = 10;
 			btn.Parent = actionDock;
@@ -789,7 +785,7 @@ export const UIController = {
 			cd.Parent = btn;
 			Theme.AddCorner(cd, 12);
 
-			// Chunky White Keyboard Keycap
+			// Chunky white keyboard/controller keycap.
 			const keycap = new Instance("Frame");
 			keycap.Position = new UDim2(0, 7, 0.5, -17);
 			keycap.Size = new UDim2(0, 34, 0, 34);
@@ -813,16 +809,15 @@ export const UIController = {
 				13,
 			);
 
-			Theme.BuildIcon(btn, iconKind, 24, new UDim2(0, 48, 0.5, -12), 12);
 			const textLbl = Theme.MakeText(
 				btn,
 				labelText,
-				new UDim2(1, -80, 1, 0),
-				new UDim2(0, 76, 0, 0),
+				new UDim2(1, -56, 1, 0),
+				new UDim2(0, 48, 0, 0),
 				Enum.Font.FredokaOne,
-				19,
+				21,
 				Color3.fromRGB(255, 255, 255),
-				Enum.TextXAlignment.Left,
+				Enum.TextXAlignment.Center,
 				2,
 				Theme.DARK_OUTLINE,
 				12,
@@ -831,81 +826,11 @@ export const UIController = {
 			return { button: btn, stroke, grad, keyLbl, label: textLbl, cd };
 		};
 
-		const btnPickup = makeRightControlBtn("PickupBtn", "Q", "Pick Up", "Pickup", 0);
-		const btnDrop = makeRightControlBtn("DropBtn", "G", "Drop", "Drop", 54);
-		const btnThrow = makeRightControlBtn("ThrowBtn", "E", "Throw", "Throw", 108);
+		const btnSlap = makeActionBtn("SlapBtn", "F", "Slap", 0);
+		const btnSteady = makeActionBtn("SteadyBtn", "SHF", "Steady", 54);
 
-		// Compact secondary row for existing Punch [F] and Steady [SHIFT] so zero gameplay mechanics are lost
-		const makeMiniCtrl = (name: string, keyStr: string, labelText: string, xPos: number): ControlHandle => {
-			const b = new Instance("TextButton");
-			b.Name = name;
-			b.Position = new UDim2(0, xPos, 0, 162);
-			b.Size = new UDim2(0, 84, 0, 36);
-			b.BackgroundColor3 = Theme.CARD;
-			b.Text = "";
-			b.ClipsDescendants = true;
-			b.ZIndex = 10;
-			b.Parent = actionDock;
-			Theme.AddCorner(b, 11);
-			const st = Theme.AddStroke(b, 2.5, Theme.BORDER);
-			Theme.AddGradient(b, Theme.DARK_WARM_TOP, Theme.DARK_WARM_BOT, 90);
-			Theme.AddGloss(b, 0.34, 0.76, 11);
-
-			const cd = new Instance("Frame");
-			cd.AnchorPoint = new Vector2(0, 1);
-			cd.Position = new UDim2(0, 0, 1, 0);
-			cd.Size = new UDim2(1, 0, 0, 0);
-			cd.BackgroundColor3 = Theme.TROUGH;
-			cd.BackgroundTransparency = 0.45;
-			cd.ZIndex = 14;
-			cd.Parent = b;
-
-			const keyLbl = Theme.MakeText(
-				b,
-				keyStr,
-				new UDim2(0, 26, 0, 22),
-				new UDim2(0, 5, 0.5, -11),
-				Enum.Font.FredokaOne,
-				12,
-				Theme.TROUGH,
-				Enum.TextXAlignment.Center,
-				0,
-				undefined,
-				12,
-			);
-			keyLbl.BackgroundTransparency = 0;
-			keyLbl.BackgroundColor3 = Theme.TEXT_SECONDARY;
-			Theme.AddCorner(keyLbl, 6);
-			const lbl = Theme.MakeText(
-				b,
-				labelText,
-				new UDim2(1, -34, 1, 0),
-				new UDim2(0, 33, 0, 0),
-				Enum.Font.FredokaOne,
-				13,
-				Color3.fromRGB(255, 255, 255),
-				Enum.TextXAlignment.Left,
-				1.5,
-				Theme.DARK_OUTLINE,
-				12,
-			);
-			return { button: b, stroke: st, keyLbl, label: lbl, cd };
-		};
-
-		const btnPunch = makeMiniCtrl("PunchBtn", "F", "Punch", 0);
-		const btnSteady = makeMiniCtrl("SteadyBtn", "SHF", "Steady", 92);
-
-		btnPickup.button.Activated.Connect(() => {
-			if (callbacks.OnPickup !== undefined) callbacks.OnPickup();
-		});
-		btnDrop.button.Activated.Connect(() => {
-			if (callbacks.OnDrop !== undefined) callbacks.OnDrop();
-		});
-		btnThrow.button.Activated.Connect(() => {
-			if (callbacks.OnThrow !== undefined) callbacks.OnThrow();
-		});
-		btnPunch.button.Activated.Connect(() => {
-			if (callbacks.OnPunch !== undefined) callbacks.OnPunch();
+		btnSlap.button.Activated.Connect(() => {
+			if (callbacks.OnSlap !== undefined) callbacks.OnSlap();
 		});
 		btnSteady.button.MouseButton1Down.Connect(() => {
 			if (callbacks.OnSteady !== undefined) callbacks.OnSteady(true);
@@ -1137,11 +1062,17 @@ export const UIController = {
 		// =========================================================================
 		// 6. BOTTOM-RIGHT: HOLD SOUP HAND SELECTOR (Exact 1:1 Match!)
 		// =========================================================================
+		// This panel is the soup-hand selector, not a free-hand pickup HUD:
+		// SetSoupHand / SOUP_HAND_ATTRIBUTE switching is independent of the
+		// retired pickup system, so the LEFT/RIGHT soup controls stay. Only
+		// the old pickup-only FreeHandBar underneath was removed; shrinking
+		// the panel to the two 46 px hand buttons leaves no empty slot where
+		// it sat.
 		const handsOuter = new Instance("Frame");
 		handsOuter.Name = "HandsPanel";
 		handsOuter.AnchorPoint = new Vector2(1, 1);
 		handsOuter.Position = new UDim2(1, -16, 1, -14);
-		handsOuter.Size = new UDim2(0, 278, 0, 118);
+		handsOuter.Size = new UDim2(0, 278, 0, 84);
 		handsOuter.BackgroundColor3 = Theme.PANEL;
 		handsOuter.ZIndex = 10;
 		handsOuter.Parent = gui;
@@ -1234,32 +1165,6 @@ export const UIController = {
 		rightHandBtn.btn.Activated.Connect(() => {
 			if (callbacks.OnSelectHand !== undefined) callbacks.OnSelectHand("Right");
 		});
-
-		// Free Hand Status Bar underneath
-		const freeBar = new Instance("Frame");
-		freeBar.Name = "FreeHandBar";
-		freeBar.Position = new UDim2(0, 10, 1, -30);
-		freeBar.Size = new UDim2(1, -20, 0, 24);
-		freeBar.BackgroundColor3 = Theme.TROUGH;
-		freeBar.ZIndex = 12;
-		freeBar.Parent = handsInner;
-		Theme.AddCorner(freeBar, 9);
-		Theme.AddStroke(freeBar, 2, Theme.BORDER);
-
-		const freeRichLbl = Theme.MakeText(
-			freeBar,
-			'Free Hand: <font color="#52F05E">LEFT</font>',
-			new UDim2(1, -10, 1, 0),
-			new UDim2(0, 5, 0, 0),
-			Enum.Font.FredokaOne,
-			15,
-			Color3.fromRGB(255, 255, 255),
-			Enum.TextXAlignment.Center,
-			1.5,
-			Theme.TROUGH,
-			13,
-		);
-		freeRichLbl.RichText = true;
 
 		// =========================================================================
 		// 7. CENTER COUNTDOWN BANNER (With Crisp Spring-Pop Scale Animation!)
@@ -2108,7 +2013,7 @@ export const UIController = {
 				Theme.AddStroke(ctrlRow, 2, Theme.BORDER);
 				const ctrlTxt = Theme.MakeText(
 					ctrlRow,
-					"Controls:  [Q] Pick Up   •   [G] Drop   •   [E] Throw   •   [H] Switch Soup Hand\n[F] Punch   •   [SHIFT] Hold Steady Balance",
+					"Controls:  [H] Switch Soup Hand\n[F] Slap   •   [SHIFT] Hold Steady Balance",
 					new UDim2(1, -20, 1, -12),
 					new UDim2(0, 10, 0, 6),
 					Enum.Font.GothamBold,
@@ -2546,31 +2451,11 @@ export const UIController = {
 		// =========================================================================
 		// PUBLIC API (100% Backwards-Compatible + New 1:1 Screen Hooks)
 		// =========================================================================
-		let currentCarriedName = "";
-		let currentNearbyName: string | undefined;
 		let currentSoupHand: "Left" | "Right" = "Right";
 		let lastPhaseSeen: string | undefined = "";
 
-		const refreshControlHighlights = (): void => {
-			if (currentNearbyName !== undefined && currentNearbyName !== "") {
-				btnPickup.stroke.Color = Theme.GREEN;
-				btnPickup.label.Text = "Pick Up";
-			} else {
-				btnPickup.stroke.Color = Theme.BORDER;
-				btnPickup.label.Text = "Pick Up";
-			}
-			if (currentCarriedName !== "") {
-				btnDrop.stroke.Color = Theme.GOLD;
-				btnThrow.stroke.Color = Theme.GOLD;
-			} else {
-				btnDrop.stroke.Color = Theme.BORDER;
-				btnThrow.stroke.Color = Theme.TEXT_SECONDARY;
-			}
-		};
-
-		const setHandState = (soupHand: string | undefined, carriedName?: string): void => {
+		const setHandState = (soupHand: string | undefined): void => {
 			currentSoupHand = soupHand === "Left" ? "Left" : "Right";
-			currentCarriedName = carriedName ?? "";
 			const isLeft = currentSoupHand === "Left";
 
 			const styleHand = (h: HandButtonHandle, selected: boolean): void => {
@@ -2588,38 +2473,15 @@ export const UIController = {
 
 			styleHand(leftHandBtn, isLeft);
 			styleHand(rightHandBtn, !isLeft);
-
-			const freeSideStr = isLeft ? "RIGHT" : "LEFT";
-			if (currentCarriedName !== "") {
-				freeRichLbl.Text = string.format(
-					'Free Hand: <font color="#52F05E">%s (%s)</font>',
-					freeSideStr,
-					currentCarriedName,
-				);
-			} else {
-				freeRichLbl.Text = string.format('Free Hand: <font color="#52F05E">%s</font>', freeSideStr);
-			}
-			refreshControlHighlights();
-		};
-
-		const setNearbyPickup = (itemName: string | undefined): void => {
-			currentNearbyName = itemName;
-			refreshControlHighlights();
 		};
 
 		let currentInputMode: Enum.PreferredInput = Enum.PreferredInput.KeyboardAndMouse;
 		applyTouchLayout = (): void => {
 			if (currentInputMode === Enum.PreferredInput.Touch) {
-				btnPickup.keyLbl.Text = "TAP";
-				btnDrop.keyLbl.Text = "TAP";
-				btnThrow.keyLbl.Text = "TAP";
-				btnPunch.keyLbl.Text = "TAP";
+				btnSlap.keyLbl.Text = "TAP";
 				btnSteady.keyLbl.Text = "HLD";
-				btnPickup.keyLbl.TextSize = 13;
-				btnDrop.keyLbl.TextSize = 13;
-				btnThrow.keyLbl.TextSize = 13;
-				btnPunch.keyLbl.TextSize = 10;
-				btnSteady.keyLbl.TextSize = 10;
+				btnSlap.keyLbl.TextSize = 13;
+				btnSteady.keyLbl.TextSize = 13;
 				actionDock.Position = new UDim2(1, -14, 0.34, 0);
 				soupPanel.Position = new UDim2(0.4, 0, 1, -14);
 
@@ -2637,29 +2499,17 @@ export const UIController = {
 				}
 				handsOuter.Position = new UDim2(1, -rightClear, 1, -14);
 			} else if (currentInputMode === Enum.PreferredInput.Gamepad) {
-				btnPickup.keyLbl.Text = "B";
-				btnDrop.keyLbl.Text = "LB";
-				btnThrow.keyLbl.Text = "Y";
-				btnPunch.keyLbl.Text = "X";
+				btnSlap.keyLbl.Text = "X";
 				btnSteady.keyLbl.Text = "LT";
-				btnPickup.keyLbl.TextSize = 22;
-				btnDrop.keyLbl.TextSize = 18;
-				btnThrow.keyLbl.TextSize = 22;
-				btnPunch.keyLbl.TextSize = 12;
-				btnSteady.keyLbl.TextSize = 12;
+				btnSlap.keyLbl.TextSize = 22;
+				btnSteady.keyLbl.TextSize = 18;
 				actionDock.Position = new UDim2(1, -16, 0.38, 0);
 				soupPanel.Position = new UDim2(0.43, 0, 1, -16);
 				handsOuter.Position = new UDim2(1, -16, 1, -14);
 			} else {
-				btnPickup.keyLbl.Text = "Q";
-				btnDrop.keyLbl.Text = "G";
-				btnThrow.keyLbl.Text = "E";
-				btnPunch.keyLbl.Text = "F";
+				btnSlap.keyLbl.Text = "F";
 				btnSteady.keyLbl.Text = "SHF";
-				btnPickup.keyLbl.TextSize = 22;
-				btnDrop.keyLbl.TextSize = 22;
-				btnThrow.keyLbl.TextSize = 22;
-				btnPunch.keyLbl.TextSize = 12;
+				btnSlap.keyLbl.TextSize = 22;
 				btnSteady.keyLbl.TextSize = 12;
 				actionDock.Position = new UDim2(1, -16, 0.38, 0);
 				soupPanel.Position = new UDim2(0.43, 0, 1, -16);
@@ -2719,10 +2569,10 @@ export const UIController = {
 		};
 
 		const startCooldown = (kind: string, duration: number): void => {
-			const target = kind === "Punch" ? btnPunch : btnThrow;
-			target.cd.Size = new UDim2(1, 0, 1, 0);
+			if (kind !== "Slap") return;
+			btnSlap.cd.Size = new UDim2(1, 0, 1, 0);
 			tweenService
-				.Create(target.cd, new TweenInfo(duration, Enum.EasingStyle.Linear), { Size: new UDim2(1, 0, 0, 0) })
+				.Create(btnSlap.cd, new TweenInfo(duration, Enum.EasingStyle.Linear), { Size: new UDim2(1, 0, 0, 0) })
 				.Play();
 		};
 
@@ -3253,11 +3103,8 @@ export const UIController = {
 		// values. Method shorthands keep each API member a genuine method while
 		// forwarding the exact arguments to the closure built above.
 		const api: UIControllerApi = {
-			SetHandState(soupHand: string | undefined, carriedName?: string): void {
-				setHandState(soupHand, carriedName);
-			},
-			SetNearbyPickup(itemName: string | undefined): void {
-				setNearbyPickup(itemName);
+			SetHandState(soupHand: string | undefined): void {
+				setHandState(soupHand);
 			},
 			SetInputHints(mode?: Enum.PreferredInput): void {
 				setInputHints(mode);

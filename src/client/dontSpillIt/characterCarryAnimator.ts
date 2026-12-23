@@ -4,14 +4,13 @@
 // guidance (respecting Animator.EvaluationThrottled). Layers physics-driven body
 // lean, waddle, head bob, stumble flail, landing dip, and disjoint Bowl/Free arm
 // poses cleanly onto AnimationConstraint.Transform so limbs physically react via
-// spring torques without fighting. All spring constants, action curves, and
-// per-frame math are carried over unchanged; only Luau table/attribute access
-// and multi-return helpers are translated to typed roblox-ts forms.
+// spring torques without fighting. The pickup/throw/drop/knockback free-hand
+// action curves were removed with those systems and with the old basic strike;
+// Slap deliberately has no animation asset or procedural arm curve here, so
+// this animator keeps only the bowl hold, free-arm balance reactions and body
+// springs that remain part of the soup-carrying locomotion.
 
 import {
-	CARRIED_ITEM_NAME_ATTRIBUTE,
-	FREE_HAND_ACTION_SEQ_ATTRIBUTE,
-	FREE_HAND_ACTION_TYPE_ATTRIBUTE,
 	GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE,
 	HEAD_NAME,
 	HUMANOID_ROOT_PART_NAME,
@@ -29,10 +28,6 @@ const players = game.GetService("Players");
 const runService = game.GetService("RunService");
 
 interface CarryAnimState {
-	lastActionSeq: number;
-	actionType: string;
-	actionStart: number;
-	actionDur: number;
 	phase: number;
 	gaitSeed: number;
 	blendBowl: number;
@@ -58,13 +53,6 @@ interface CarryAnimState {
 	wasPhysActive: boolean;
 }
 
-const ACTION_DURATIONS: { readonly [action: string]: number | undefined } = {
-	Pickup: 0.28,
-	Throw: 0.36,
-	Drop: 0.24,
-	Punch: 0.26,
-};
-
 let started = false;
 const animData = new Map<Player, CarryAnimState>(); // [Player] = per-character spring & animation tracking
 
@@ -80,10 +68,6 @@ function getOrInit(player: Player): CarryAnimState {
 	}
 
 	const d: CarryAnimState = {
-		lastActionSeq: getNumberAttribute(player, FREE_HAND_ACTION_SEQ_ATTRIBUTE, 0),
-		actionType: "",
-		actionStart: -10,
-		actionDur: 0.25,
 		phase: math.random() * 6.28,
 		gaitSeed: math.random() * 50,
 		blendBowl: 0,
@@ -123,43 +107,6 @@ function stepSpring(val: number, vel: number, target: number, k: number, damp: n
 
 function isAnimJoint(inst: Instance | undefined): inst is Motor6D | AnimationConstraint {
 	return inst !== undefined && (inst.IsA("Motor6D") || inst.IsA("AnimationConstraint"));
-}
-
-function computeActionOffsets(actionType: string, alpha: number): [number, number, number] {
-	if (actionType === "Pickup") {
-		if (alpha < 0.45) {
-			const t = math.sin((alpha / 0.45) * math.pi * 0.5);
-			return [math.rad(15 + 35 * t), math.rad(8 * t), math.rad(25 * t)];
-		} else {
-			const t = (alpha - 0.45) / 0.55;
-			const s = math.sin(t * math.pi * 0.5);
-			return [math.rad(50 - 6 * s), math.rad(8 * (1 - s)), math.rad(25 + 15 * s)];
-		}
-	} else if (actionType === "Throw") {
-		if (alpha < 0.32) {
-			const t = math.sin((alpha / 0.32) * math.pi * 0.5);
-			return [math.rad(42 + 98 * t), math.rad(14 * t), math.rad(55 * t)];
-		} else if (alpha < 0.72) {
-			const t = (alpha - 0.32) / 0.4;
-			const whip = 1 - (1 - t) * (1 - t);
-			return [math.rad(140 - 92 * whip), math.rad(14 * (1 - whip)), math.rad(55 * (1 - whip))];
-		} else {
-			const t = (alpha - 0.72) / 0.28;
-			return [math.rad(48 * (1 - t)), 0, 0];
-		}
-	} else if (actionType === "Drop") {
-		const wave = math.sin(alpha * math.pi);
-		return [math.rad(36 * wave), math.rad(6 * wave), math.rad(18 * wave)];
-	} else if (actionType === "Punch") {
-		if (alpha < 0.42) {
-			const t = math.sin((alpha / 0.42) * math.pi * 0.5);
-			return [math.rad(96 * t), math.rad(-10 * t), math.rad(12 * (1 - t))];
-		} else {
-			const t = (alpha - 0.42) / 0.58;
-			return [math.rad(96 * (1 - t)), math.rad(-10 * (1 - t)), 0];
-		}
-	}
-	return [0, 0, 0];
 }
 
 function poseR6Arm(
@@ -344,7 +291,6 @@ function Start(): void {
 
 	runService.PreSimulation.Connect((dt) => {
 		const safeDt = math.clamp(dt, 1 / 240, 0.05);
-		const now = os.clock();
 
 		for (const player of players.GetPlayers()) {
 			const char = player.Character;
@@ -515,28 +461,6 @@ function Start(): void {
 				continue;
 			}
 
-			// Detect replicated free-hand action triggers (Pickup / Throw / Drop / Punch)
-			const seq = getNumberAttribute(player, FREE_HAND_ACTION_SEQ_ATTRIBUTE, 0);
-			if (seq !== d.lastActionSeq) {
-				d.lastActionSeq = seq;
-				const aTypeAttr = player.GetAttribute(FREE_HAND_ACTION_TYPE_ATTRIBUTE);
-				const aType = typeIs(aTypeAttr, "string") ? aTypeAttr : "";
-				const actionDuration = ACTION_DURATIONS[aType];
-				if (actionDuration !== undefined) {
-					d.actionType = aType;
-					d.actionStart = now;
-					d.actionDur = actionDuration;
-				}
-			}
-
-			const carriedNameAttr = player.GetAttribute(CARRIED_ITEM_NAME_ATTRIBUTE);
-			const carriedName = typeIs(carriedNameAttr, "string") ? carriedNameAttr : "";
-			const isCarryingItem = carriedName !== "";
-
-			const actionElapsed = now - d.actionStart;
-			const actionActive = d.actionType !== "" && actionElapsed >= 0 && actionElapsed < d.actionDur;
-			if (!actionActive) d.actionType = "";
-
 			const steady = player.GetAttribute(STEADY_MODE_ATTRIBUTE) === true;
 			const soupHand = player.GetAttribute(SOUP_HAND_ATTRIBUTE);
 			const bowlIsLeft = soupHand === "Left";
@@ -544,12 +468,10 @@ function Start(): void {
 
 			// Free arm reacts independently to lean, turns, jumps, and directional stumbles!
 			const wantFlail =
-				!isCarryingItem &&
-				!actionActive &&
-				(isStumbling || airborne || math.abs(d.leanRoll) > math.rad(8) || math.abs(d.armLagP) > math.rad(10));
+				isStumbling || airborne || math.abs(d.leanRoll) > math.rad(8) || math.abs(d.armLagP) > math.rad(10);
 
 			const targetBowlBlend = hasBowl ? (isRecovering ? 0.65 : 1) : 0;
-			const targetFreeBlend = isCarryingItem || actionActive || wantFlail ? 1 : 0;
+			const targetFreeBlend = wantFlail ? 1 : 0;
 			const blendRate = 1 - math.exp(-14 * safeDt);
 			d.blendBowl += (targetBowlBlend - d.blendBowl) * blendRate;
 			d.blendFree += (targetFreeBlend - d.blendFree) * blendRate;
@@ -589,29 +511,11 @@ function Start(): void {
 				bowlPitchOffset = math.sin(d.phase * 2.1) * math.rad(1.4);
 			}
 
-			// Free arm: action > carrying item > Gang Beasts balance flail!
+			// Free arm: Gang Beasts balance flail when needed; otherwise rest pose.
 			let freePitch = 0;
 			let freeSplay = math.rad(6);
 			let freeElbow = math.rad(18);
-			if (actionActive) {
-				const alpha = math.clamp(actionElapsed / d.actionDur, 0, 1);
-				const [ap, ay, ae] = computeActionOffsets(d.actionType, alpha);
-				freePitch = ap;
-				freeSplay = math.rad(6) + ay;
-				freeElbow = ae;
-			} else if (isCarryingItem) {
-				const stride =
-					horizSpeed > 1.2
-						? math.sin(d.phase * 7.4 - 0.35) * math.rad(10)
-						: math.sin(d.phase * 1.9) * math.rad(2.0);
-				freePitch =
-					math.rad(46) +
-					stride +
-					d.armLagP * 0.45 +
-					(isStumbling ? math.sin(d.phase * 12) * math.rad(16) : 0);
-				freeSplay = math.rad(12) + d.armLagS * 0.45;
-				freeElbow = math.rad(34);
-			} else if (wantFlail) {
+			if (wantFlail) {
 				// Delayed independent balance arm reaction (reaches opposite lean / flails directionally on stumble!)
 				const flailWave = math.sin(d.phase * 11.5 - 0.4);
 				if (isStumbling) {

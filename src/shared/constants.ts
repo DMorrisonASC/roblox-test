@@ -115,12 +115,9 @@ export const DONT_SPILL_IT_FOLDER_NAME = "DontSpillIt";
 export const DONT_SPILL_IT_REMOTES_FOLDER_NAME = "Remotes";
 export const DONT_SPILL_IT_INPUT_FOLDER_NAME = "Input";
 export const GAMEPLAY_INPUT_CONTEXT_NAME = "GameplayInput";
-export const GAMEPLAY_INPUT_PUNCH_ACTION_NAME = "PunchAction";
-export const GAMEPLAY_INPUT_THROW_ACTION_NAME = "ThrowAction";
+export const GAMEPLAY_INPUT_SLAP_ACTION_NAME = "SlapAction";
 export const GAMEPLAY_INPUT_BALANCE_ACTION_NAME = "BalanceAction";
 export const GAMEPLAY_INPUT_SWITCH_HAND_ACTION_NAME = "SwitchHandAction";
-export const GAMEPLAY_INPUT_PICKUP_ACTION_NAME = "PickupItemAction";
-export const GAMEPLAY_INPUT_DROP_ACTION_NAME = "DropItemAction";
 
 export const GAME_STATE_CHANGED_REMOTE_NAME = "GameStateChanged";
 export const MAP_VOTE_UPDATE_REMOTE_NAME = "MapVoteUpdate";
@@ -133,7 +130,6 @@ export const RETURN_TO_LOBBY_REMOTE_NAME = "ReturnToLobby";
 export const PLAYER_PROFILE_UPDATE_REMOTE_NAME = "PlayerProfileUpdate";
 export const EQUIP_COSMETIC_REMOTE_NAME = "EquipCosmetic";
 export const SET_SOUP_HAND_REMOTE_NAME = "SetSoupHand";
-export const PICKUP_ACTION_REMOTE_NAME = "PickupAction";
 export const PHYSICS_IMPULSE_REMOTE_NAME = "PhysicsImpulse";
 export const SET_TOURNAMENT_OPT_IN_REMOTE_NAME = "SetTournamentOptIn";
 
@@ -162,17 +158,6 @@ export const BALANCE_ATTRIBUTE = "Balance";
 export const STUMBLE_DIR_X_ATTRIBUTE = "StumbleDirX";
 export const STUMBLE_DIR_Z_ATTRIBUTE = "StumbleDirZ";
 export const ACTIVE_RAGDOLL_RIG_ATTRIBUTE = "ActiveRagdollRig";
-export const FREE_HAND_ACTION_SEQ_ATTRIBUTE = "FreeHandActionSeq";
-export const FREE_HAND_ACTION_TYPE_ATTRIBUTE = "FreeHandActionType";
-export const CARRIED_ITEM_ID_ATTRIBUTE = "CarriedItemId";
-export const CARRIED_ITEM_NAME_ATTRIBUTE = "CarriedItemName";
-export const CARRIED_ITEM_TYPE_ATTRIBUTE = "CarriedItemType";
-export const CARRIED_ITEM_DISPLAY_NAME_ATTRIBUTE = "DisplayName";
-export const ITEM_ID_ATTRIBUTE = "ItemId";
-export const ITEM_TYPE_ATTRIBUTE = "ItemType";
-export const IS_PICKABLE_ATTRIBUTE = "IsPickable";
-export const PICKUP_AVAILABLE_ATTRIBUTE = "PickupAvailable";
-export const HELD_BY_USER_ID_ATTRIBUTE = "HeldByUserId";
 export const IN_LOBBY_WATER_ATTRIBUTE = "InLobbyWater";
 export const SWIM_DIVE_REQUEST_ATTRIBUTE = "SwimDiveRequest";
 export const BASE_ANGLE_ATTRIBUTE = "BaseAngle";
@@ -193,7 +178,6 @@ export const OBSTACLE_HIT_REASON_ATTRIBUTE = "HitReason";
 // producing a compile error.
 export const OBS_LASER_GATE_PREFIX = "OBS_LaserGate";
 export const FALL_ZONES_FOLDER_NAME = "FallZones";
-export const PICKUPS_FOLDER_NAME = "Pickups";
 
 // Character rig and Bowl hierarchy names shared by the soup authority, liquid
 // visual controller, and carry animator. These are engine/Studio hierarchy

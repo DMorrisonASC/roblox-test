@@ -1,50 +1,40 @@
-// Server combat authority ported from the Studio-only
-// `ServerScriptService.DontSpillIt.CombatManager` ModuleScript. It owns the
-// punch/throw validation, thrown-tomato projectile simulation, the
-// `CombatEnabled` round gate, and the `OnCombatHit` achievement callback seam.
-// The exported `CombatManager` object keeps the Studio PascalCase member names
-// (`CombatEnabled`, `OnCombatHit`, `ClearProjectiles`) so TournamentManager,
-// PickupManager, and GameBootstrap can wire directly.
+// Server combat authority. The ported Studio `CombatManager` owned Punch,
+// Throw (including the thrown-tomato simulation), Steady, the `CombatEnabled`
+// round gate and the `OnCombatHit` achievement seam. Slap has replaced Punch
+// and the pickup/throw/drop systems are gone: Slap is a pure-server stun
+// action that never calls `SoupManager.SpillSoup`, while Steady keeps its
+// original path untouched.
 //
-// Every remote payload name/shape and every server-side cooldown/distance
-// check is kept exactly as the Studio source wrote it. In particular the
-// projectile splash loop applies impacts to nearby characters after
-// `SpillSoup` has already rejected eliminated/qualified players, matching the
-// live behavior rather than adding an extra eligibility gate here.
+// A slap is resolved at `SLAP_CONTACT_TIME` rather than on the remote event
+// itself. That delay is the future animation hit marker (no animation asset
+// exists in the place, so the mechanic must not depend on one), and it also
+// means the hit query uses the attacker's authoritative position at contact
+// time rather than a client-supplied position. The client only sends the
+// intent string `"Slap"` over the existing `CombatAction` RemoteEvent and
+// shows a local placeholder cue; the server alone decides hits and stuns.
 
 import {
 	COMBAT_ACTION_REMOTE_NAME,
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
-	FREE_HAND_ACTION_SEQ_ATTRIBUTE,
-	FREE_HAND_ACTION_TYPE_ATTRIBUTE,
 	FROZEN_ATTRIBUTE,
+	IN_KITCHEN_ATTRIBUTE,
+	RAGDOLL_STATE_ATTRIBUTE,
 	STEADY_MODE_ATTRIBUTE,
 } from "shared/constants";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { PhysicsCharacterManager } from "server/dontSpillIt/physicsCharacterManager";
 import { SoupManager } from "server/dontSpillIt/soupManager";
 
-export type CombatHitKind = "Punch" | "Throw";
+export type CombatHitKind = "Slap";
 
 export interface CombatManagerApi {
 	CombatEnabled: boolean;
 	// optional callback(attacker, victim, kind) for Achievements!
 	OnCombatHit: ((attacker: Player, victim: Player, kind: CombatHitKind) => void) | undefined;
-	ClearProjectiles: () => void;
-}
-
-interface ActiveProjectile {
-	readonly part: Part;
-	readonly stem: Part;
-	readonly shooter: Player;
-	pos: Vector3;
-	vel: Vector3;
-	age: number;
 }
 
 const players = game.GetService("Players");
-const runService = game.GetService("RunService");
 const workspace = game.GetService("Workspace");
 const replicatedStorage = game.GetService("ReplicatedStorage");
 
@@ -59,180 +49,119 @@ function getRemoteEvent(name: string): RemoteEvent {
 
 const CombatAction = getRemoteEvent(COMBAT_ACTION_REMOTE_NAME);
 
-const lastPunch = new Map<Player, number>();
-const lastThrow = new Map<Player, number>();
+const lastSlap = new Map<Player, number>();
 const lastSteady = new Map<Player, number>();
-const activeProjectiles: Array<ActiveProjectile> = [];
+
+// Placeholder. A small extra guard beyond the visible stun duration absorbs
+// the frame between Stumble ending and the client/server state settling; the
+// SoupManager monitor clears its detection baseline while guarded so no
+// delayed landing or turn spill can leak out after the guard expires.
+const SLAP_SPILL_GUARD_MARGIN = 0.35;
 
 function isTruthyAttribute(value: AttributeValue | undefined): boolean {
 	return value !== undefined && value !== false;
 }
 
-function isFiniteNumber(n: unknown): boolean {
-	return typeIs(n, "number") && n === n && math.abs(n) < 1e6;
+// PhysicsCharacterManager owns these replicated states; Stumble, Ragdoll and
+// Recovering all mean the player is not in control enough to wind up a slap.
+// The check is read from the replicated attribute instead of duplicating
+// physics state in CombatManager.
+function isStunned(player: Player): boolean {
+	const state = player.GetAttribute(RAGDOLL_STATE_ATTRIBUTE);
+	return state === "Stumble" || state === "Ragdoll" || state === "Recovering";
 }
 
-function isValidVector3(v: unknown): v is Vector3 {
-	return (
-		typeIs(v, "Vector3") && isFiniteNumber(v.X) && isFiniteNumber(v.Y) && isFiniteNumber(v.Z) && v.Magnitude > 0.01
-	);
+function isAliveParticipant(player: Player, char: Model | undefined): boolean {
+	if (player.Parent === undefined || char === undefined) return false;
+	if (player.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true) return false;
+	if (isTruthyAttribute(player.GetAttribute(FROZEN_ATTRIBUTE))) return false;
+	const hum = char.FindFirstChildOfClass("Humanoid");
+	if (hum === undefined || hum.Health <= 0) return false;
+	const st = SoupManager.GetState(player);
+	return st !== undefined && !st.eliminated && !st.qualified;
 }
 
-// Carried over from the Studio source even though no current call site uses
-// it; keeping it avoids silently dropping a helper that the live combat code
-// may expect while the port is being verified against the place.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function applyKnockback(
-	targetChar: Model | undefined,
-	direction: Vector3,
-	power: number,
-	upBoost: number | undefined,
-): void {
-	const hrpInstance = targetChar !== undefined ? targetChar.FindFirstChild("HumanoidRootPart") : undefined;
-	const hrp = hrpInstance !== undefined && hrpInstance.IsA("BasePart") ? hrpInstance : undefined;
+function getRootPart(char: Model | undefined): BasePart | undefined {
+	const hrpInstance = char?.FindFirstChild("HumanoidRootPart");
+	return hrpInstance !== undefined && hrpInstance.IsA("BasePart") ? hrpInstance : undefined;
+}
+
+function resolveSlapContact(attacker: Player, attackerChar: Model): void {
+	if (!CombatManager.CombatEnabled) return;
+	if (attacker.Character !== attackerChar || attacker.Parent === undefined) return;
+	if (isStunned(attacker)) return;
+	if (!isAliveParticipant(attacker, attackerChar)) return;
+	const hrp = getRootPart(attackerChar);
 	if (hrp === undefined) return;
-	let horiz = new Vector3(direction.X, 0, direction.Z);
-	if (horiz.Magnitude < 0.01) horiz = new Vector3(0, 0, 1);
-	horiz = horiz.Unit;
-	hrp.AssemblyLinearVelocity = horiz.mul(power).add(new Vector3(0, upBoost ?? 18, 0));
-}
 
-function ClearProjectiles(): void {
-	for (let i = activeProjectiles.size() - 1; i >= 0; i--) {
-		const p = activeProjectiles[i];
-		if (p.part.Parent !== undefined) p.part.Destroy();
-		activeProjectiles.remove(i);
+	// Collect every other eligible course participant as the inclusive query
+	// set. The attacker's own character is explicitly excluded even though it
+	// is not in the include list: this keeps the filter safe if the include
+	// list is ever widened.
+	const eligibleCharacters: Array<Instance> = [];
+	for (const other of players.GetPlayers()) {
+		if (other === attacker) continue;
+		const otherChar = other.Character;
+		if (!isAliveParticipant(other, otherChar)) continue;
+		if (otherChar === undefined) continue;
+		eligibleCharacters.push(otherChar);
 	}
-}
+	if (eligibleCharacters.size() === 0) return;
 
-function spawnProjectile(shooter: Player, origin: Vector3, dir: Vector3): void {
-	const proj = new Instance("Part");
-	proj.Name = "ThrownTomato";
-	proj.Shape = Enum.PartType.Ball;
-	proj.Size = new Vector3(1.5, 1.5, 1.5);
-	proj.Color = Color3.fromRGB(228, 36, 26);
-	proj.Material = Enum.Material.SmoothPlastic;
-	proj.Anchored = true;
-	proj.CanCollide = false;
-	proj.CanTouch = false;
-	proj.CanQuery = false;
-	proj.Position = origin;
-	proj.Parent = workspace;
+	const overlapParams = new OverlapParams();
+	overlapParams.IncludeInstances = eligibleCharacters;
+	overlapParams.ExcludeInstances = [attackerChar];
+	overlapParams.MaxParts = 0;
+	overlapParams.RespectCanCollide = false;
 
-	const stem = new Instance("Part");
-	stem.Name = "Stem";
-	stem.Size = new Vector3(0.45, 0.25, 0.45);
-	stem.Color = Color3.fromRGB(48, 168, 44);
-	stem.Material = Enum.Material.SmoothPlastic;
-	stem.Anchored = true;
-	stem.CanCollide = false;
-	stem.CanQuery = false;
-	stem.Position = origin.add(new Vector3(0, 0.75, 0));
-	stem.Parent = proj;
-
-	const vel = dir.Unit.mul(DontSpillItConfig.THROW_SPEED).add(new Vector3(0, 14, 0));
-	activeProjectiles.push({
-		part: proj,
-		stem,
-		shooter,
-		pos: origin,
-		vel,
-		age: 0,
-	});
-}
-
-runService.Heartbeat.Connect((dt) => {
-	if (activeProjectiles.size() === 0) return;
-	for (let i = activeProjectiles.size() - 1; i >= 0; i--) {
-		const p = activeProjectiles[i];
-		p.age += dt;
-		if (p.age > 3.5 || p.part.Parent === undefined) {
-			if (p.part.Parent !== undefined) p.part.Destroy();
-			activeProjectiles.remove(i);
-		} else {
-			p.vel = p.vel.add(new Vector3(0, -58 * dt, 0));
-			const nextPos = p.pos.add(p.vel.mul(dt));
-			let hitPoint: Vector3 | undefined;
-
-			for (const other of players.GetPlayers()) {
-				const otherChar = other.Character;
-				if (other !== p.shooter && otherChar !== undefined) {
-					const st = SoupManager.GetState(other);
-					if (st !== undefined && !st.eliminated && !st.qualified) {
-						const ohrpInstance = otherChar.FindFirstChild("HumanoidRootPart");
-						if (
-							ohrpInstance !== undefined &&
-							ohrpInstance.IsA("BasePart") &&
-							ohrpInstance.Position.sub(nextPos).Magnitude <= 3.6
-						) {
-							hitPoint = ohrpInstance.Position;
-							break;
-						}
-					}
+	// The box is placed in the root's local frame: negative Z is forward, so
+	// rotating it with the attacker makes it a frontal slap volume without a
+	// separate cone math check. Its forward edge ends around 7 studs from the
+	// root, matching the old Punch's approximate reach without its spill.
+	const boxCFrame = hrp.CFrame.mul(new CFrame(0, 0, -DontSpillItConfig.SLAP_FORWARD_OFFSET));
+	const hitParts = workspace.GetPartBoundsInBox(boxCFrame, DontSpillItConfig.SLAP_BOX_SIZE, overlapParams);
+	const hitPlayers = new Set<Player>();
+	for (const part of hitParts) {
+		let node: Instance | undefined = part;
+		let target: Player | undefined;
+		while (node !== undefined) {
+			if (node.IsA("Model")) {
+				const found = players.GetPlayerFromCharacter(node);
+				if (found !== undefined) {
+					target = found;
+					break;
 				}
 			}
+			node = node.Parent;
+		}
+		if (target === undefined || target === attacker || hitPlayers.has(target)) continue;
+		if (!isAliveParticipant(target, target.Character)) continue;
+		hitPlayers.add(target);
 
-			if (hitPoint === undefined) {
-				const params = new RaycastParams();
-				params.FilterType = Enum.RaycastFilterType.Exclude;
-				const excl: Array<Instance> = [p.part];
-				if (p.shooter.Character !== undefined) excl.push(p.shooter.Character);
-				params.FilterDescendantsInstances = excl;
-				const res = workspace.Raycast(p.pos, nextPos.sub(p.pos), params);
-				if (res !== undefined) hitPoint = res.Position;
-			}
-
-			if (hitPoint !== undefined) {
-				if (CombatManager.CombatEnabled) {
-					for (const other of players.GetPlayers()) {
-						const otherChar = other.Character;
-						if (other !== p.shooter && otherChar !== undefined) {
-							const ohrpInstance = otherChar.FindFirstChild("HumanoidRootPart");
-							if (ohrpInstance === undefined || !ohrpInstance.IsA("BasePart")) continue;
-							const ohrp = ohrpInstance;
-							if (ohrp.Position.sub(hitPoint).Magnitude <= DontSpillItConfig.THROW_RADIUS) {
-								SoupManager.SpillSoup(
-									other,
-									DontSpillItConfig.THROW_SPILL,
-									`Splat by ${p.shooter.DisplayName}`,
-								);
-								const dir = ohrp.Position.sub(hitPoint).add(p.vel.mul(0.1));
-								let horiz = new Vector3(dir.X, 0, dir.Z);
-								if (horiz.Magnitude < 0.01) horiz = new Vector3(0, 0, 1);
-								const unit = horiz.Unit;
-								PhysicsCharacterManager.ApplyImpact(
-									other,
-									unit.mul(DontSpillItConfig.THROW_KNOCKBACK).add(new Vector3(0, 18, 0)),
-									new Vector3(-unit.Z, 0.5, unit.X).mul(6.0),
-									0.95,
-									`Splat by ${p.shooter.DisplayName}`,
-								);
-								if (CombatManager.OnCombatHit !== undefined) {
-									CombatManager.OnCombatHit(p.shooter, other, "Throw");
-								}
-							}
-						}
-					}
-				}
-				CombatAction.FireAllClients("TomatoSplash", hitPoint);
-				p.part.Destroy();
-				activeProjectiles.remove(i);
-			} else {
-				p.pos = nextPos;
-				p.part.CFrame = new CFrame(nextPos);
-				p.stem.CFrame = new CFrame(nextPos.add(new Vector3(0, 0.72, 0)));
-			}
+		// Stun with Stumble without an impulse: no PlatformStand, no ragdoll
+		// and no forced launch, so the target stays on their feet. The spill
+		// monitor is guarded for the stun + margin because a stumbling player
+		// who was already moving near an edge could otherwise trip the
+		// landing/fall monitor after the contact — that indirect spill would
+		// defeat the slap's "stun, never spill" contract.
+		SoupManager.SuppressSpillFor(target, DontSpillItConfig.SLAP_STUN_DURATION + SLAP_SPILL_GUARD_MARGIN);
+		PhysicsCharacterManager.SetState(target, "Stumble", DontSpillItConfig.SLAP_STUN_DURATION);
+		const targetRoot = getRootPart(target.Character);
+		if (targetRoot !== undefined) {
+			CombatAction.FireAllClients("SlapHit", targetRoot.Position);
+		}
+		if (CombatManager.OnCombatHit !== undefined) {
+			CombatManager.OnCombatHit(attacker, target, "Slap");
 		}
 	}
-});
+}
 
 CombatAction.OnServerEvent.Connect((player, ...args) => {
 	const actionName = args[0];
 	const payload = args[1];
 	if (!typeIs(actionName, "string")) return;
 	const char = player.Character;
-	const hrpInstance = char?.FindFirstChild("HumanoidRootPart");
-	const hrp = hrpInstance !== undefined && hrpInstance.IsA("BasePart") ? hrpInstance : undefined;
+	const hrp = getRootPart(char);
 	const hum = char?.FindFirstChildOfClass("Humanoid");
 	if (hrp === undefined || hum === undefined || hum.Health <= 0) return;
 
@@ -253,81 +182,36 @@ CombatAction.OnServerEvent.Connect((player, ...args) => {
 	const st = SoupManager.GetState(player);
 	if (st === undefined || st.eliminated || st.qualified) return;
 
-	if (actionName === "Punch") {
-		const lastPunchTime = lastPunch.get(player);
-		if (lastPunchTime !== undefined && now - lastPunchTime < DontSpillItConfig.PUNCH_COOLDOWN) return;
-		lastPunch.set(player, now);
-		player.SetAttribute(FREE_HAND_ACTION_TYPE_ATTRIBUTE, "Punch");
-		const seqAttr = player.GetAttribute(FREE_HAND_ACTION_SEQ_ATTRIBUTE);
-		const seq = typeIs(seqAttr, "number") ? seqAttr : 0;
-		player.SetAttribute(FREE_HAND_ACTION_SEQ_ATTRIBUTE, seq + 1);
-		CombatAction.FireAllClients("PunchSwing", player, hrp.Position.add(hrp.CFrame.LookVector.mul(3)));
-
-		const forward = hrp.CFrame.LookVector;
-		for (const other of players.GetPlayers()) {
-			const otherChar = other.Character;
-			if (other !== player && otherChar !== undefined) {
-				const ost = SoupManager.GetState(other);
-				if (ost !== undefined && !ost.eliminated && !ost.qualified) {
-					const ohrpInstance = otherChar.FindFirstChild("HumanoidRootPart");
-					if (ohrpInstance !== undefined && ohrpInstance.IsA("BasePart")) {
-						const ohrp = ohrpInstance;
-						const diff = ohrp.Position.sub(hrp.Position);
-						const dist = diff.Magnitude;
-						if (dist <= DontSpillItConfig.PUNCH_RANGE && dist > 0.01) {
-							if (forward.Dot(diff.Unit) >= 0.15) {
-								SoupManager.SpillSoup(
-									other,
-									DontSpillItConfig.PUNCH_SPILL,
-									`Punched by ${player.DisplayName}`,
-								);
-								let pushDir = new Vector3(diff.X, 0, diff.Z);
-								if (pushDir.Magnitude < 0.01) pushDir = forward;
-								const pushUnit = pushDir.Unit;
-								PhysicsCharacterManager.ApplyImpact(
-									other,
-									pushUnit.mul(DontSpillItConfig.PUNCH_KNOCKBACK).add(new Vector3(0, 20, 0)),
-									new Vector3(-pushUnit.Z, 0.7, pushUnit.X).mul(7.5),
-									1.05,
-									`Punched by ${player.DisplayName}`,
-								);
-								CombatAction.FireAllClients("PunchHit", ohrp.Position);
-								if (CombatManager.OnCombatHit !== undefined) {
-									CombatManager.OnCombatHit(player, other, "Punch");
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	} else if (actionName === "Throw") {
-		const lastThrowTime = lastThrow.get(player);
-		if (lastThrowTime !== undefined && now - lastThrowTime < DontSpillItConfig.THROW_COOLDOWN) return;
-		lastThrow.set(player, now);
-		player.SetAttribute(FREE_HAND_ACTION_TYPE_ATTRIBUTE, "Throw");
-		const seqAttr = player.GetAttribute(FREE_HAND_ACTION_SEQ_ATTRIBUTE);
-		const seq = typeIs(seqAttr, "number") ? seqAttr : 0;
-		player.SetAttribute(FREE_HAND_ACTION_SEQ_ATTRIBUTE, seq + 1);
-		let aimDir = hrp.CFrame.LookVector;
-		if (isValidVector3(payload)) {
-			const unit = payload.Unit;
-			aimDir = new Vector3(unit.X, math.clamp(unit.Y, -0.35, 0.55), unit.Z).Unit;
-		}
-		const origin = hrp.Position.add(new Vector3(0, 1.4, 0)).add(aimDir.mul(2.5));
-		spawnProjectile(player, origin, aimDir);
-		CombatAction.FireAllClients("ThrowLaunch", player, origin);
+	if (actionName === "Slap") {
+		if (!isAliveParticipant(player, char)) return;
+		if (isStunned(player)) return;
+		const lastSlapTime = lastSlap.get(player);
+		if (lastSlapTime !== undefined && now - lastSlapTime < DontSpillItConfig.SLAP_COOLDOWN) return;
+		lastSlap.set(player, now);
+		const attackerChar = char;
+		if (attackerChar === undefined) return;
+		// Broadcast the accepted swing for other clients' feedback; the
+		// attacker's client already played its immediate local cue. The hit
+		// query deliberately waits for the contact marker and uses no
+		// client-reported target or position, which is the seam where a later
+		// hybrid predictor can hook in without trusting the client.
+		CombatAction.FireAllClients(
+			"SlapSwing",
+			player,
+			hrp.Position.add(hrp.CFrame.LookVector.mul(DontSpillItConfig.SLAP_FORWARD_OFFSET * 0.6)),
+		);
+		task.delay(DontSpillItConfig.SLAP_CONTACT_TIME, () => {
+			resolveSlapContact(player, attackerChar);
+		});
 	}
 });
 
 players.PlayerRemoving.Connect((player) => {
-	lastPunch.delete(player);
-	lastThrow.delete(player);
+	lastSlap.delete(player);
 	lastSteady.delete(player);
 });
 
 export const CombatManager: CombatManagerApi = {
 	CombatEnabled: false,
 	OnCombatHit: undefined,
-	ClearProjectiles,
 };

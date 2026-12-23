@@ -32,7 +32,11 @@ function buildSoundConfig(): ReadonlyMap<string, SoundSpec> {
 		Pitch: 1.05,
 		Cooldown: 0.4,
 	});
-	sounds.set("PunchHit", {
+	// Slap reuses the existing melee/whoosh assets already listed here rather
+	// than introducing an animation or a new asset id. SlapSwing is the
+	// attacker's immediate local input cue; SlapHit is the server-confirmed
+	// contact cue played for everyone when a target is actually stunned.
+	sounds.set("SlapHit", {
 		Asset: "rbxassetid://74500363762909",
 		Volume: 0.58,
 		Pitch: 1.0,
@@ -44,29 +48,11 @@ function buildSoundConfig(): ReadonlyMap<string, SoundSpec> {
 		Pitch: 0.92,
 		Cooldown: 0.42,
 	});
-	sounds.set("Pickup", {
-		Asset: "rbxassetid://100809160609628",
-		Volume: 0.52,
-		Pitch: 1.24,
-		Cooldown: 0.16,
-	});
-	sounds.set("Drop", {
-		Asset: "rbxassetid://100809160609628",
-		Volume: 0.44,
-		Pitch: 0.78,
-		Cooldown: 0.16,
-	});
-	sounds.set("ThrowWhoosh", {
+	sounds.set("SlapSwing", {
 		Asset: "rbxassetid://125346857027000",
 		Volume: 0.5,
-		Pitch: 1.04,
-		Cooldown: 0.2,
-	});
-	sounds.set("TomatoSplash", {
-		Asset: "rbxassetid://9125703162",
-		Volume: 0.56,
-		Pitch: 0.92,
-		Cooldown: 0.24,
+		Pitch: 1.2,
+		Cooldown: 0.18,
 	});
 	sounds.set("Checkpoint", {
 		Asset: "rbxassetid://88861280914340",

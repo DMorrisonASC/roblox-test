@@ -6,9 +6,9 @@
 // the server-validated vote and return-to-lobby remotes. Every gameplay side
 // effect crosses an owning module boundary instead of writing another
 // subsystem's state directly: soup state through SoupManager, physics through
-// PhysicsCharacterManager, pickups through PickupManager, combat state through
-// CombatManager, obstacles through ObstacleController, map lifecycle through
-// MapManager, and profile counters through PlayerDataManager.
+// PhysicsCharacterManager, combat state through CombatManager, obstacles
+// through ObstacleController, map lifecycle through MapManager, and profile
+// counters through PlayerDataManager.
 //
 // The port keeps the exact remote names and payload shapes (`GameStateChanged`,
 // `MapVoteUpdate`, `CastVote`, `Notification`, `ResultsUpdate`,
@@ -58,7 +58,6 @@ import { CombatManager } from "server/dontSpillIt/combatManager";
 import { MapManager } from "server/dontSpillIt/mapManager";
 import { ObstacleController } from "server/dontSpillIt/obstacleController";
 import { PhysicsCharacterManager } from "server/dontSpillIt/physicsCharacterManager";
-import { PickupManager } from "server/dontSpillIt/pickupManager";
 import { PlayerDataManager } from "server/dontSpillIt/playerDataManager";
 import { SoupManager } from "server/dontSpillIt/soupManager";
 
@@ -348,7 +347,6 @@ function enforceLobbyState(player: Player, teleportToLobbySpawn: boolean): void 
 	if (player.Parent === undefined) return;
 	player.SetAttribute(IN_KITCHEN_ATTRIBUTE, false);
 	PhysicsCharacterManager.SetGameplayPhysicsActive(player, false);
-	PickupManager.ClearPlayer(player, true);
 	SoupManager.ClearPlayer(player);
 	setPlayerFrozen(player, false);
 	if (teleportToLobbySpawn) {
@@ -490,7 +488,6 @@ ReturnToLobby.OnServerEvent.Connect((player) => {
 SoupManager.OnPlayerEliminated = (player: Player) => {
 	const elimSession = roundSessionId;
 	roundParticipantSet.delete(player);
-	PickupManager.ClearPlayer(player, true);
 	player.SetAttribute(PARTICIPATION_STATUS_ATTRIBUTE, "ELIMINATED");
 	eliminatedOrder.push(player);
 	broadcastState();
@@ -589,8 +586,6 @@ function startLoop(): void {
 			SoupManager.RoundActive = false;
 			CombatManager.CombatEnabled = false;
 			ObstacleController.Stop();
-			CombatManager.ClearProjectiles();
-			PickupManager.ClearAll();
 			clearRoundParticipants();
 
 			for (const plr of players.GetPlayers()) {
@@ -761,7 +756,6 @@ function startLoop(): void {
 			SoupManager.FallZones = fallZones !== undefined && fallZones.IsA("Folder") ? fallZones : undefined;
 			SoupManager.FallReason = mapOption.FallReason;
 			replicatedStorage.SetAttribute(ACTIVE_MAP_THEME_ATTRIBUTE, mapOption.Theme ?? "");
-			PickupManager.SpawnMapPickups(mapModel);
 
 			const startSpawns = MapManager.getStartSpawns();
 			clearRoundParticipants();
@@ -850,7 +844,6 @@ function startLoop(): void {
 					roundParticipantSet.delete(plr);
 					plr.SetAttribute(PARTICIPATION_STATUS_ATTRIBUTE, "QUALIFIED");
 					PhysicsCharacterManager.SetGameplayPhysicsActive(plr, false);
-					PickupManager.ClearPlayer(plr, true);
 					const st = SoupManager.GetState(plr);
 					const soupLeft = st !== undefined ? math.floor(st.soup + 0.5) : 0;
 					const place = qualifiedOrder.size() + 1;
@@ -881,8 +874,6 @@ function startLoop(): void {
 			SoupManager.RoundActive = false;
 			CombatManager.CombatEnabled = false;
 			ObstacleController.Stop();
-			CombatManager.ClearProjectiles();
-			PickupManager.ClearAll();
 			for (const plr of players.GetPlayers()) {
 				PhysicsCharacterManager.SetGameplayPhysicsActive(plr, false);
 			}

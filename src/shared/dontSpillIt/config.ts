@@ -60,15 +60,14 @@ export interface DontSpillItConfigShape {
 	readonly HARD_LANDING_SPILL: number;
 	readonly FALL_OFF_PENALTY: number;
 	readonly STEADY_SPILL_FACTOR: number;
-	readonly PUNCH_COOLDOWN: number;
-	readonly PUNCH_RANGE: number;
-	readonly PUNCH_SPILL: number;
-	readonly PUNCH_KNOCKBACK: number;
-	readonly THROW_COOLDOWN: number;
-	readonly THROW_SPEED: number;
-	readonly THROW_SPILL: number;
-	readonly THROW_KNOCKBACK: number;
-	readonly THROW_RADIUS: number;
+	// Placeholder. Slap is the basic server-authoritative combat action: it
+	// replaces Punch (which spilled and knocked back) and is deliberately
+	// spill-free. These values are first tuning numbers, not playtested facts.
+	readonly SLAP_COOLDOWN: number;
+	readonly SLAP_CONTACT_TIME: number;
+	readonly SLAP_FORWARD_OFFSET: number;
+	readonly SLAP_BOX_SIZE: Vector3;
+	readonly SLAP_STUN_DURATION: number;
 	readonly HAZARD_SPILL: HazardSpillConfig;
 }
 
@@ -150,17 +149,24 @@ export const DontSpillItConfig: DontSpillItConfigShape = {
 
 	// Core Soup Physics Settings (Server-Authoritative)
 	MAX_SOUP: 100,
-	// Normal walking / starting / stopping stays below this = 0 spill!
+	// Legacy port fields retained for schema parity; the live monitor does not
+	// read these two. Sharp-turn and acceleration tuning lives in the named
+	// SHARP_TURN_* constants in soupManager.ts so walking cannot trip them.
 	SAFE_ACCEL_THRESHOLD: 115,
-	// Spill on sharp direction reversals / sudden velocity spikes.
 	ACCEL_SPILL_RATE: 0.045,
-	// Downward impact speed that triggers splash. Must stay above JUMP_POWER: a
-	// jump on level ground lands at that speed, and the kitchen course needs too
-	// many jumps to charge soup for each one.
-	HARD_LANDING_SPEED: 60,
-	// Placeholder. Landing speed that wobbles the player; between JUMP_POWER and
-	// HARD_LANDING_SPEED.
-	STUMBLE_LANDING_SPEED: 56,
+	// Placeholder. Downward impact speed that triggers a hard-landing spill.
+	// A level jump with JUMP_POWER under the place's 196.2 gravity lands at
+	// about JUMP_POWER itself; 85 leaves a 33 studs/s margin for landing-frame
+	// overshoot, slopes, and stepping off low geometry. The kitchen course
+	// needs too many jumps to charge soup for every level landing; only a real
+	// drop (roughly 18 studs of free fall at this gravity) should spill.
+	HARD_LANDING_SPEED: 85,
+	// Placeholder. Landing speed that triggers the client wobble/stumble
+	// report; must stay above a level jump's landing speed and below
+	// HARD_LANDING_SPEED so a small drop can wobble without charging soup
+	// while a long drop escalates to the hard-landing spill. A level-ground
+	// jump must never reach this threshold.
+	STUMBLE_LANDING_SPEED: 72,
 	// Spill on hard landing.
 	HARD_LANDING_SPILL: 7,
 	// Spill penalty when falling off island to checkpoint.
@@ -169,16 +175,17 @@ export const DontSpillItConfig: DontSpillItConfigShape = {
 	STEADY_SPILL_FACTOR: 0.35,
 
 	// Combat Settings (Server-Validated)
-	PUNCH_COOLDOWN: 1.5,
-	PUNCH_RANGE: 8.5,
-	PUNCH_SPILL: 14,
-	PUNCH_KNOCKBACK: 46,
-
-	THROW_COOLDOWN: 2.8,
-	THROW_SPEED: 92,
-	THROW_SPILL: 18,
-	THROW_KNOCKBACK: 40,
-	THROW_RADIUS: 5.5,
+	// Placeholder. Longer than the old Punch cooldown because a hit lands a
+	// full stun without any soup loss; the contact delay gives the future
+	// slap animation time to reach its hit marker without making the mechanic
+	// depend on an animation asset today. The box is centered forward of the
+	// attacker's root and spans roughly from 1.5 to 7 studs ahead; it is
+	// oriented with the root so it is already frontal without a separate cone.
+	SLAP_COOLDOWN: 1.25,
+	SLAP_CONTACT_TIME: 0.2,
+	SLAP_FORWARD_OFFSET: 4.25,
+	SLAP_BOX_SIZE: new Vector3(6.5, 7.0, 5.5),
+	SLAP_STUN_DURATION: 1.0,
 
 	// Obstacle Hazard Spill Values
 	HAZARD_SPILL: {
