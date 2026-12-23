@@ -13,6 +13,7 @@ The canonical always-on rules live in [`AGENTS.md`](../AGENTS.md) with detail in
 - **Preserve the essayistic comment style** (§2) and update comments when a decision changes.
 - **Never run Jest or any Studio-driving harness/test without explicit user authorization.**
 - **Never hand-edit generated files** (§4.3).
+- **When a user reports errors or unsynced code, run the ordered checks in [`instructions/troubleshooting.md`](instructions/troubleshooting.md) first:** confirm `npm run watch`, `rojo serve`, the Studio Rojo plugin connection/version, and VS Code's workspace TypeScript before debugging game code.
 - **Do not run documentation bootstrap/audit or prompt-writing workflows automatically.** They live in [`instructions/workflows.md`](instructions/workflows.md) and run only when explicitly requested.
 
 ## §1 What the game is

@@ -27,6 +27,7 @@ Read the relevant supporting documents before planning or editing:
 3. [`docs/instructions/roblox-ts-guide.md`](docs/instructions/roblox-ts-guide.md) — roblox-ts, Flamework, Fusion 3, big-ui, Roblox UI, Jest, and generated-file rules.
 4. [`docs/instructions/roblox-ui-guide.md`](docs/instructions/roblox-ui-guide.md) — Roblox UI layout and structure preferences: flex-like flow, `AutomaticSize`, `UIFlexItem`, grids, scrolling, uniform composition scaling, fixed-pixel exceptions, and cross-platform UI rules. Read before building or restructuring any UI.
 5. [`docs/HANDOFF.md`](docs/HANDOFF.md) — detailed technical handoff. Consult it when beginning unfamiliar work, especially before changing architecture or a load-bearing mechanic. Verify its claims against the source; where documentation and source disagree, the source wins.
+6. [`docs/instructions/troubleshooting.md`](docs/instructions/troubleshooting.md) — ordered runtime, Rojo/roblox-ts sync, and IDE error checklist. Follow it whenever a user reports that code does not work, edits are not syncing, Studio Output is missing, or the IDE shows errors the build does not.
 
 Toolchain commands live in [`README.md`](README.md) and [`docs/SETUP.md`](docs/SETUP.md). The documentation bootstrap/audit workflow and prompt-writing workflow are **on-demand only**; see [`docs/instructions/workflows.md`](docs/instructions/workflows.md). Do not run either automatically in a normal coding session.
 
@@ -105,6 +106,7 @@ Full stack details, failure modes, and generated-file mechanics are in [`docs/in
 
 ## Testing and Studio safety
 
+- **Before debugging a user-reported error, verify the development loop.** Check that `npm run watch` is running, `rojo serve` is running and reachable, and the Rojo plugin in Studio is connected with a version matching `rojo --version`. Follow [`docs/instructions/troubleshooting.md`](docs/instructions/troubleshooting.md); do not diagnose game code while compilation or sync is unconfirmed.
 - `npm run build` is a safe compile-time check and is required before reporting.
 - **Never run the Jest harness or any test that opens/drives Roblox Studio without explicit authorization.** `jest-roblox` drives Studio (`backend: "studio-cli"` where configured) and can disturb an open Studio session. Reading tests for stated behaviour is allowed; executing them requires the user's explicit go-ahead.
 - Do not start `rojo serve`/Studio automation or mutate an open place unless the task and user request require it. Report runtime verification that remains outstanding without Studio.

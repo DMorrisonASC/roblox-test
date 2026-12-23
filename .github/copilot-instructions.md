@@ -12,6 +12,7 @@ Before planning or editing code, read and follow:
 4. [`docs/instructions/roblox-ts-guide.md`](../docs/instructions/roblox-ts-guide.md) — roblox-ts, Flamework, Fusion 3, big-ui, Roblox UI, Jest, generated files.
 5. [`docs/instructions/roblox-ui-guide.md`](../docs/instructions/roblox-ui-guide.md) — Roblox UI layout/structure preferences: flex-like flow, `AutomaticSize`, grids, scrolling, uniform fit scaling, fixed-pixel exceptions, cross-platform rules.
 6. [`docs/HANDOFF.md`](../docs/HANDOFF.md) — detailed technical handoff; consult when beginning unfamiliar work or changing architecture/load-bearing mechanics.
+7. [`docs/instructions/troubleshooting.md`](../docs/instructions/troubleshooting.md) — ordered runtime, Rojo/roblox-ts sync, and IDE troubleshooting checklist; follow before debugging user-reported errors or unsynced code.
 
 [`docs/instructions/workflows.md`](../docs/instructions/workflows.md) contains on-demand documentation-audit and prompt-writing workflows. Do not run them automatically; only when the user explicitly requests them.
 
@@ -27,6 +28,7 @@ Before planning or editing code, read and follow:
 
 - **Verify APIs against installed typings** in `node_modules/@rbxts` and `node_modules/@flamework`, never from memory or the wiki.
 - **`npm run build` must pass before reporting completion.** Report command, exit code, and any errors verbatim. Never run `npm run watch` and `npm run build` concurrently against the same `out/`.
+- **Before debugging user-reported runtime errors, verify the live development loop:** `npm run watch` running, `rojo serve` running and returning HTTP `200`, Studio Rojo plugin connected and version matched to `rojo --version`, and VS Code using the workspace TypeScript version if editor errors disagree with the build. See [`docs/instructions/troubleshooting.md`](../docs/instructions/troubleshooting.md).
 - **Never run Jest or any Studio-driving harness/test without explicit user authorization.** Studio is the developer's runtime; logs they provide are ground truth.
 - **Never manually edit generated files:** `out/**` (generated Luau), `include/**` (`RuntimeLib.lua`, `Promise.lua`), `flamework.build` (generated Flamework manifest — commit build changes, never hand-edit), `node_modules/**`, lockfiles by hand, or `.tsbuildinfo`. Never commit `out/`, `include/`, `node_modules/`.
 - **Never create or edit scripts inside the Rojo `$path`-mapped Studio folders:** `ServerScriptService.TS`, `ReplicatedStorage.TS`, `StarterPlayer.StarterPlayerScripts.TS`, and `ReplicatedStorage.rbxts_include` are owned output mapped from `out/`, `include/`, and `node_modules/`; Rojo deletes unknown instances inside `$path` nodes on sync and builds overwrite generated Luau. Author code in `src/`. Studio-created `Workspace` assets or scripts placed directly in services survive sync (nodes without `$path` default to ignoring unknown instances) but are unmanaged: not in `src/`, not built/typechecked, not in Git, and absent from other checkouts — save/export the place to preserve them.

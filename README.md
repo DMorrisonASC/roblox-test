@@ -147,6 +147,7 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 | [docs/instructions/coding-standards.md](./docs/instructions/coding-standards.md) | Coding standards, comment style, ownership principles, and reporting. |
 | [docs/instructions/roblox-ts-guide.md](./docs/instructions/roblox-ts-guide.md) | roblox-ts, Flamework, Fusion 3, big-ui, Roblox UI, Jest, and generated-file rules. |
 | [docs/instructions/roblox-ui-guide.md](./docs/instructions/roblox-ui-guide.md) | Roblox UI layout and structure preferences: flex-like flow, sizing authorities, grids, scrolling, uniform composition scaling, fixed-pixel exceptions, and cross-platform UI rules. |
+| [docs/instructions/troubleshooting.md](./docs/instructions/troubleshooting.md) | Ordered troubleshooting checklist for AI agents and developers: roblox-ts watch, Rojo CLI/serve/plugin version and connection, Studio sync, and IDE TypeScript version errors. |
 | [docs/instructions/workflows.md](./docs/instructions/workflows.md) | On-demand documentation audit/bootstrap and prompt-writing workflows; not run automatically. |
 
 AI coding agents should start with [AGENTS.md](./AGENTS.md) and the relevant technical references above; this README is not a mandatory agent instruction file.

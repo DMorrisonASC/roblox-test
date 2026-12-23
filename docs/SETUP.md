@@ -439,6 +439,8 @@ Do not report setup complete until every applicable line passes:
 
 ## Troubleshooting
 
+For an ordered agent-facing checklist covering the whole development loop — `npm run watch`, Rojo CLI version and server, Studio Rojo plugin version/connection, and VS Code's workspace TypeScript version — see [`instructions/troubleshooting.md`](instructions/troubleshooting.md). The sections below cover the specific underlying tool failures.
+
 ### 4.1 `rojo` resolves to Aftman or prints an Aftman error
 
 **What happened on this project:** Rokit was installed and `rokit --version` worked, but `rojo --version` failed with:
@@ -532,7 +534,7 @@ If it still fails, re-run `rokit install` from the repository root and confirm `
 
 - The repo pins **7.8.1** in both `rokit.toml` and `aftman.toml`. Do not change the pin to silence a warning.
 - Check which binary ran: Windows `(Get-Command rojo -All).Source`; macOS/Linux `type -a rojo` or `which -a rojo`. A `7.7.1` result usually means the Aftman shim won PATH precedence and found a parent/sibling project's `aftman.toml` (for example another cloned repo pinned to 7.7.1), or a standalone cached Rojo is earlier on PATH. This can happen on all platforms if another project or a previous manual install put a different binary earlier on PATH. Fix PATH order per §4.1; do not remove other projects' manifests.
-- `rojo --version` (CLI) is the project-pinned tool. The Studio plugin shows its own version and can differ. A plugin update prompt (for example 7.7.1/7.8.1) is not proof that the CLI version is wrong and is not the cause of a connection failure; verify the CLI with `rojo --version`.
+- `rojo --version` (CLI) is the project-pinned tool. The Studio plugin shows its own version and can differ. A plugin update prompt is not proof that the CLI version is wrong; verify the CLI with `rojo --version` first. If the Studio plugin version and the CLI version differ, make them match: run `rojo plugin install` from the repository root with the pinned CLI active, fully close and reopen Studio, and reconnect the plugin. Do not change the repository pins to match a stale plugin.
 
 ### 4.4 `rojo serve` does not start, port 34872 is in use, or Studio cannot connect
 
