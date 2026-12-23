@@ -13,7 +13,7 @@ The repository is currently an **early scaffold with the first round and develop
 | Area | Status | Notes |
 |---|---|---|
 | Project scaffold and build | Implemented | `roblox-ts` compiles `src/` to `out/`; `npm run build` emits Luau and runtime helpers; Rojo maps the output into Studio. |
-| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round, admin, trampoline, economy, and lobby attraction services plus the map lifecycle bridge; `src/client/main.client.ts` logs `client up` and starts the admin panel; both use `src/shared/logger.ts`. |
+| Server and client entry points | Implemented | `src/server/main.server.ts` logs `server up` and starts the round, admin, trampoline, economy, and lobby attraction services plus the map lifecycle bridge; `src/client/main.client.ts` logs `client up`, starts the admin panel, and starts the Chunky Arcade Store & Inventory UI; both use `src/shared/logger.ts`. |
 | Tooling and formatting | Implemented | TypeScript, npm lockfile, ESLint flat config, Prettier, VS Code settings, and Rojo 7.8.1 pinned through Rokit/Aftman. |
 | Flamework dependency injection | Installed and wired | Packages, transformer, typings, Rojo mount, and `flamework.build` are configured; no decorated services or controllers yet. |
 | Fusion 3 and big-ui | Installed | Required UI libraries are available through the `@rbxts` Rojo mount; the current admin panel uses plain Roblox `ScreenGui` instances. |
@@ -22,7 +22,8 @@ The repository is currently an **early scaffold with the first round and develop
 | Round phase state machine | Implemented (placeholder timers, pause/resume) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame`, publishes phase/end-time/paused/remaining attributes, and supports admin pause/resume and direct phase selection; no player handling or scoring yet. The top-centre phase display was removed at the user's request; the replicated attributes remain for the admin panel. |
 | Developer admin service and panel | Implemented (placeholder gating/config) | `AdminService` enforces Studio access or `src/shared/admin.ts` whitelist, exposes fly/walk/round actions over `ReplicatedStorage.Remotes`, and backs a collapsible middle-right client panel; whitelist and speed values are placeholders. |
 | Tagged trampoline parts | Implemented (placeholder launch speed) | Server `TrampolineService` finds `BasePart`s tagged `Trampoline` anywhere under Workspace and applies one fixed vertical super-jump via a short-lived Y-only `LinearVelocity` constraint when a player jumps while touching one or arrives from the air; touch-grace and a short launch cooldown prevent jitter misses and double launches while keeping rapid/held jumping responsive. No visual feedback or freeze deferral yet. |
-| Coin wallet and economy rules | Implemented (placeholder reasons/cap; DataStore round-trip unverified) | `EconomyService` owns every player's coin balance with `award`/`spend`/`getBalance` backed by the pure `economyLedger` module, replicates `Coins` as a Player attribute, and persists per UserId via `UpdateAsync`/`BindToClose` (`PlayerCoins` in production, `PlayerCoins_Studio` in Studio); `docs/instructions/economy.md` records pay-to-skip, not pay-to-win. No earn hook, shop, Robux products, or admin coin action yet. |
+| Coin wallet and economy rules | Implemented (placeholder reasons/cap; DataStore round-trip unverified) | `EconomyService` owns every player's coin balance with `award`/`spend`/`getBalance` backed by the pure `economyLedger` module, replicates `Coins` as a Player attribute, and persists per UserId via `UpdateAsync`/`BindToClose` (`PlayerCoins` in production, `PlayerCoins_Studio` in Studio); `docs/instructions/economy.md` records pay-to-skip, not pay-to-win. No earn hook, Robux products, or admin coin action yet. |
+| Store and Inventory UI | Implemented as visual shell (placeholder data/actions) | Plain-Roblox Chunky Arcade UI on `SheetGui` (DisplayOrder 37, CoreUISafeInsets): left STORE/INVENTORY rail, 880 px Store sheet with chest odds, marquee prize shelves, expanded catalog view, and 880×494 Inventory sheet with Powers/Fusion tabs. Static placeholder balance, catalog, prices, invented power/buff names, and ownership in `src/shared/shopConfig.ts`; purchase/fusion clicks only set status text. No EconomyService, robux, backend, or Studio runtime verification yet. |
 | Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
 | Power-ups | Planned | Competitive power-up abilities are not implemented yet. |
 | Sabotage abilities | Planned | Competitive sabotage abilities are not implemented yet. |
@@ -96,6 +97,7 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 ├── src/
 │   ├── client/main.client.ts    # Client entry (StarterPlayerScripts.TS)
 │   ├── client/adminPanel.ts     # Collapsible middle-right admin panel
+│   ├── client/shop/             # Chunky Arcade Store & Inventory panels and rail controller
 │   ├── server/main.server.ts    # Server entry (ServerScriptService.TS)
 │   ├── server/roundService.ts   # Server-owned phase cycle, timer, and replication
 │   ├── server/adminService.ts   # Server-side admin gate, actions, and remotes
@@ -106,7 +108,9 @@ Do not run `npm run watch` and `npm run build` against the same `out/` at the sa
 │   ├── shared/economy.ts        # Conversion-cap placeholder and client coin read path
 │   ├── shared/economyLedger.ts  # Pure coin validation, arithmetic, record checks, store selector
 │   ├── shared/logger.ts         # Shared logger
-│   └── shared/roundPhase.ts     # Shared phase type and client read path
+│   ├── shared/roundPhase.ts     # Shared phase type and client read path
+│   ├── shared/shopConfig.ts     # Placeholder shop/inventory catalog, odds, prices, ownership
+│   └── shared/ui/               # Chunky Arcade primitives, theme, scaling, tabs, and swatches
 ├── tests/                       # Plain Node Jest tests; outside roblox-ts rootDir/include
 ├── jest.config.js               # Node Jest configuration
 ├── tsconfig.test.json           # Test-only TypeScript configuration (Node/Jest)
