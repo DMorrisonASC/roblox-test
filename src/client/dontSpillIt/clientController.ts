@@ -96,7 +96,12 @@ import {
 	TRAMPOLINE_MODEL_NAME,
 	TRAMPOLINE_REST_Y_ATTRIBUTE,
 } from "shared/constants";
+import { RAIL_FONT } from "shared/ui/scale";
+import { applyElevation } from "shared/ui/shadow";
+import { outlineText } from "shared/ui/text";
+import { chunkyDarkTheme } from "shared/ui/theme";
 
+const UI_THEME = chunkyDarkTheme();
 const players = game.GetService("Players");
 const runService = game.GetService("RunService");
 const userInputService = game.GetService("UserInputService");
@@ -373,26 +378,38 @@ export function startDontSpillItClient(): void {
 	promptBillboard.Enabled = false;
 
 	const promptFrame = new Instance("Frame");
+	promptFrame.Name = "PromptSurface";
 	promptFrame.Size = new UDim2(1, 0, 1, 0);
-	promptFrame.BackgroundColor3 = Color3.fromRGB(255, 246, 224);
+	promptFrame.BackgroundColor3 = UI_THEME.paint.panel.color;
+	promptFrame.BorderSizePixel = 0;
 	promptFrame.Parent = promptBillboard;
 	const pfCorner = new Instance("UICorner");
-	pfCorner.CornerRadius = new UDim(0, 11);
+	pfCorner.CornerRadius = new UDim(0, 10);
 	pfCorner.Parent = promptFrame;
 	const pfStroke = new Instance("UIStroke");
-	pfStroke.Thickness = 3;
-	pfStroke.Color = Color3.fromRGB(64, 32, 12);
+	pfStroke.Thickness = 4;
+	pfStroke.Color = UI_THEME.colors.outline;
+	pfStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 	pfStroke.Parent = promptFrame;
+	const pfSheen = new Instance("UIGradient");
+	pfSheen.Color = new ColorSequence(Color3.fromRGB(255, 255, 255), Color3.fromRGB(214, 218, 232));
+	pfSheen.Rotation = 90;
+	pfSheen.Parent = promptFrame;
+	applyElevation(promptFrame, "control");
 
 	const promptLabel = new Instance("TextLabel");
-	promptLabel.Size = new UDim2(1, -10, 1, 0);
-	promptLabel.Position = new UDim2(0, 5, 0, 0);
+	promptLabel.Name = "PromptText";
+	promptLabel.Size = new UDim2(1, -12, 1, 0);
+	promptLabel.Position = new UDim2(0, 6, 0, 0);
 	promptLabel.BackgroundTransparency = 1;
 	promptLabel.Text = "[Q] PICK UP";
-	promptLabel.Font = Enum.Font.FredokaOne;
-	promptLabel.TextSize = 15;
-	promptLabel.TextColor3 = Color3.fromRGB(36, 144, 52);
+	promptLabel.Font = RAIL_FONT;
+	promptLabel.TextSize = 14;
+	promptLabel.TextColor3 = UI_THEME.colors.textPrimary;
+	promptLabel.TextXAlignment = Enum.TextXAlignment.Center;
+	promptLabel.TextYAlignment = Enum.TextYAlignment.Center;
 	promptLabel.Parent = promptFrame;
+	outlineText(promptLabel);
 
 	promptBillboard.Parent = localPlayer.WaitForChild("PlayerGui");
 

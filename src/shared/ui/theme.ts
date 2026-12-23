@@ -20,9 +20,21 @@ export interface ChunkyColors {
 	readonly warning: Color3;
 	readonly error: Color3;
 	readonly border: Color3;
+	readonly outline: Color3;
 	readonly shadow: Color3;
 	readonly coin: Color3;
 	readonly premium: Color3;
+	// Named accent families keep every controller painting the same chunky
+	// vocabulary. Surfaces live in `paint`; these saturated colours are only
+	// for pressable/identity elements and small semantic highlights, so two
+	// screens cannot drift into slightly different reds or greens.
+	readonly red: Color3;
+	readonly blue: Color3;
+	readonly green: Color3;
+	readonly gold: Color3;
+	readonly orange: Color3;
+	readonly violet: Color3;
+	readonly cyan: Color3;
 	readonly rarity: Record<Rarity, Color3>;
 }
 
@@ -41,29 +53,39 @@ export function chunkyDarkTheme(): Theme {
 
 	return {
 		paint: {
-			surface: opaque(Color3.fromRGB(42, 42, 49)), // #2A2A31 interior of scrolling wells
-			panel: opaque(Color3.fromRGB(52, 52, 58)), // #34343A sheet face
-			card: opaque(Color3.fromRGB(62, 62, 71)), // #3E3E47 cards and rows
-			trough: opaque(Color3.fromRGB(35, 35, 41)), // #232329 recessed controls
+			// Slightly cool charcoal tiers separate nested surfaces without
+			// introducing a second hue: wells recede, sheets sit mid, cards lift.
+			surface: opaque(Color3.fromRGB(30, 32, 39)), // #1E2027 interior of scrolling wells
+			panel: opaque(Color3.fromRGB(44, 46, 55)), // #2C2E37 sheet face
+			card: opaque(Color3.fromRGB(58, 61, 73)), // #3A3D49 cards and rows
+			trough: opaque(Color3.fromRGB(23, 25, 31)), // #17191F recessed controls
 		},
 		colors: {
 			textPrimary: Color3.fromRGB(255, 255, 255),
-			textSecondary: Color3.fromRGB(198, 198, 208),
-			textDisabled: Color3.fromRGB(124, 124, 136),
-			accent: Color3.fromRGB(63, 130, 201),
+			textSecondary: Color3.fromRGB(202, 206, 220),
+			textDisabled: Color3.fromRGB(126, 130, 148),
+			accent: Color3.fromRGB(72, 149, 232),
 			onAccent: Color3.fromRGB(255, 255, 255),
-			success: Color3.fromRGB(47, 163, 107),
-			warning: Color3.fromRGB(224, 169, 59),
-			error: Color3.fromRGB(210, 74, 74),
-			border: Color3.fromRGB(78, 78, 90),
+			success: Color3.fromRGB(56, 184, 122),
+			warning: Color3.fromRGB(238, 180, 64),
+			error: Color3.fromRGB(226, 82, 82),
+			border: Color3.fromRGB(92, 96, 114),
+			outline: Color3.fromRGB(8, 9, 13),
 			shadow: Color3.fromRGB(0, 0, 0),
-			coin: Color3.fromRGB(233, 185, 73),
-			premium: Color3.fromRGB(47, 163, 107),
+			coin: Color3.fromRGB(245, 190, 74),
+			premium: Color3.fromRGB(64, 190, 128),
+			red: Color3.fromRGB(232, 78, 78),
+			blue: Color3.fromRGB(72, 149, 232),
+			green: Color3.fromRGB(56, 184, 122),
+			gold: Color3.fromRGB(245, 190, 74),
+			orange: Color3.fromRGB(255, 145, 54),
+			violet: Color3.fromRGB(174, 124, 255),
+			cyan: Color3.fromRGB(86, 200, 240),
 			rarity: {
-				common: Color3.fromRGB(154, 160, 166),
-				rare: Color3.fromRGB(76, 147, 214),
-				epic: Color3.fromRGB(155, 114, 245),
-				legendary: Color3.fromRGB(224, 169, 59),
+				common: Color3.fromRGB(164, 170, 184),
+				rare: Color3.fromRGB(95, 168, 245),
+				epic: Color3.fromRGB(176, 133, 255),
+				legendary: Color3.fromRGB(255, 200, 87),
 			},
 		},
 	};

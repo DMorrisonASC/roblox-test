@@ -10,22 +10,51 @@
 // the Studio UI without an art-asset dependency.
 
 import { createHollowBowlModel, createLiquidVisualModel, updateLiquidVisual } from "shared/dontSpillIt/soupBuilder";
+import { FONT, RAIL_FONT } from "shared/ui/scale";
+import { chunkyDarkTheme } from "shared/ui/theme";
 
-const DARK_OUTLINE = Color3.fromRGB(72, 24, 12);
-const DEEP_MAROON = Color3.fromRGB(82, 22, 14);
-const CREAM_RIM = Color3.fromRGB(255, 234, 186);
-const DARK_SLATE_TOP = Color3.fromRGB(42, 48, 68);
-const DARK_SLATE_BOT = Color3.fromRGB(24, 29, 44);
-const DARK_WARM_TOP = Color3.fromRGB(54, 42, 44);
-const DARK_WARM_BOT = Color3.fromRGB(32, 24, 28);
-const RED_TOP = Color3.fromRGB(255, 68, 56);
-const RED_BOT = Color3.fromRGB(204, 24, 24);
-const YELLOW_TOP = Color3.fromRGB(255, 232, 74);
-const YELLOW_BOT = Color3.fromRGB(255, 178, 22);
-const GREEN_TOP = Color3.fromRGB(98, 242, 76);
-const GREEN_BOT = Color3.fromRGB(32, 184, 52);
-const PURPLE_TOP = Color3.fromRGB(168, 98, 255);
-const PURPLE_BOT = Color3.fromRGB(108, 46, 226);
+// The HUD originally carried its own warm cartoon palette. It now draws from
+// the shared Chunky UI theme so the HUD, locker, store, inventory and admin
+// drawer share one cool-charcoal surface ladder, one black outline and one set
+// of saturated arcade accents. Keeping the adapter here preserves the layout
+// and call-site contracts of the ported UI while changing the visual language
+// in one place instead of drifting per panel.
+const CHUNKY = chunkyDarkTheme();
+const DARK_OUTLINE = CHUNKY.colors.outline;
+const DEEP_MAROON = CHUNKY.paint.panel.color;
+const CREAM_RIM = Color3.fromRGB(232, 234, 244);
+const DARK_SLATE_TOP = CHUNKY.paint.panel.color;
+const DARK_SLATE_BOT = CHUNKY.paint.trough.color;
+const DARK_WARM_TOP = CHUNKY.paint.card.color;
+const DARK_WARM_BOT = CHUNKY.paint.panel.color;
+// Top/bottom pairs stay close in value: the old cartoon controls used
+// high-contrast glossy ramps, while chunky faces are nearly flat with only a
+// faint bevel so the thick outline and hard shadow carry the depth.
+const RED_TOP = Color3.fromRGB(240, 84, 84);
+const RED_BOT = CHUNKY.colors.red;
+const YELLOW_TOP = Color3.fromRGB(252, 204, 90);
+const YELLOW_BOT = CHUNKY.colors.gold;
+const GREEN_TOP = Color3.fromRGB(66, 198, 136);
+const GREEN_BOT = CHUNKY.colors.green;
+const PURPLE_TOP = Color3.fromRGB(186, 140, 255);
+const PURPLE_BOT = CHUNKY.colors.violet;
+const BLUE_TOP = Color3.fromRGB(84, 162, 240);
+const BLUE_BOT = CHUNKY.colors.blue;
+const SURFACE = CHUNKY.paint.surface.color;
+const PANEL = CHUNKY.paint.panel.color;
+const CARD = CHUNKY.paint.card.color;
+const TROUGH = CHUNKY.paint.trough.color;
+const BORDER = CHUNKY.colors.border;
+const TEXT_SECONDARY = CHUNKY.colors.textSecondary;
+const TEXT_DISABLED = CHUNKY.colors.textDisabled;
+const RED = CHUNKY.colors.red;
+const ERROR = CHUNKY.colors.error;
+const BLUE = CHUNKY.colors.blue;
+const GREEN = CHUNKY.colors.green;
+const GOLD = CHUNKY.colors.gold;
+const ORANGE = CHUNKY.colors.orange;
+const VIOLET = CHUNKY.colors.violet;
+const CYAN = CHUNKY.colors.cyan;
 
 // The Studio helper accepted any Instance as parent because Luau does not
 // type the parameter; several HUD calls parent directly to the ScreenGui. A
@@ -39,7 +68,7 @@ function parentZIndex(parent: Instance, offset: number): number {
 
 function AddCorner(inst: Instance, px?: number): UICorner {
 	const c = new Instance("UICorner");
-	c.CornerRadius = new UDim(0, px ?? 12);
+	c.CornerRadius = new UDim(0, px ?? 10);
 	c.Parent = inst;
 	return c;
 }
@@ -67,16 +96,25 @@ function AddGradient(inst: Instance, topColor: Color3, bottomColor: Color3, rota
 }
 
 function AddGloss(parent: Instance, heightScale?: number, transparency?: number, cornerPx?: number): Frame {
+	// The glossy top strip is the player's visual shorthand for "this is a
+	// button": in the map-voting panel, flat status chips, headings and timer
+	// pills were painted with the same bright fills and highlights as the
+	// vote cards, so every label looked pressable while the actual card did
+	// not. Gloss therefore belongs only on real controls, and when it is used
+	// it must be strong enough to read at a glance. Non-interactive headings,
+	// badges and progress fills must stay matte (no AddGloss); keeping the
+	// original translucent strip rather than the earlier global flattening
+	// restores the pressable cue without repainting every surface as a button.
 	const gloss = new Instance("Frame");
 	gloss.Name = "Gloss";
 	gloss.BackgroundColor3 = Color3.fromRGB(255, 255, 255);
-	gloss.BackgroundTransparency = transparency ?? 0.72;
+	gloss.BackgroundTransparency = math.clamp(transparency ?? 0.72, 0.62, 0.86);
 	gloss.BorderSizePixel = 0;
-	gloss.Position = new UDim2(0.03, 0, 0.05, 0);
-	gloss.Size = new UDim2(0.94, 0, heightScale ?? 0.36, 0);
+	gloss.Position = new UDim2(0.07, 0, 0.065, 0);
+	gloss.Size = new UDim2(0.86, 0, math.clamp(heightScale ?? 0.36, 0.18, 0.42), 0);
 	gloss.ZIndex = parentZIndex(parent, 1);
 	gloss.Parent = parent;
-	AddCorner(gloss, cornerPx ?? 12);
+	AddCorner(gloss, math.max(2, (cornerPx ?? 10) - 4));
 	return gloss;
 }
 
@@ -98,8 +136,13 @@ function MakeText(
 	l.Size = size;
 	l.Position = pos;
 	l.Text = text;
-	l.Font = font ?? Enum.Font.FredokaOne;
-	l.TextSize = textSize ?? 20;
+	const resolvedTextSize = textSize ?? 20;
+	// Every ported HUD call passed the old rounded display face. Route those
+	// through the shared Chunky typography table (heavy Gotham for headings,
+	// medium Gotham below the heading threshold) while preserving any caller
+	// that explicitly requests another Roblox face.
+	l.Font = font === undefined || font === Enum.Font.FredokaOne ? (resolvedTextSize >= 16 ? RAIL_FONT : FONT) : font;
+	l.TextSize = resolvedTextSize;
 	l.TextColor3 = color ?? Color3.fromRGB(255, 255, 255);
 	l.TextXAlignment = xAlign ?? Enum.TextXAlignment.Center;
 	l.TextYAlignment = Enum.TextYAlignment.Center;
@@ -915,6 +958,23 @@ export const Theme = {
 	GREEN_BOT,
 	PURPLE_TOP,
 	PURPLE_BOT,
+	BLUE_TOP,
+	BLUE_BOT,
+	SURFACE,
+	PANEL,
+	CARD,
+	TROUGH,
+	BORDER,
+	TEXT_SECONDARY,
+	TEXT_DISABLED,
+	RED,
+	ERROR,
+	BLUE,
+	GREEN,
+	GOLD,
+	ORANGE,
+	VIOLET,
+	CYAN,
 	AddCorner,
 	AddStroke,
 	AddGradient,

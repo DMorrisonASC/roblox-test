@@ -27,6 +27,9 @@ import {
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import type { MapOption } from "shared/dontSpillIt/config";
 import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
+import { shadowOf } from "shared/ui/chunky-chrome";
+import { attachPressFeedback } from "shared/ui/press";
+import { applyElevation } from "shared/ui/shadow";
 
 const players = game.GetService("Players");
 const runService = game.GetService("RunService");
@@ -149,7 +152,6 @@ export interface UIControllerApi {
 	SetProfile(profile: UIProfileData | undefined): void;
 	UpdateLeaderboard(entries?: ReadonlyArray<LeaderboardEntry>): void;
 	RefreshParticipation(pulse?: boolean): void;
-	SetMainMenuVisible(visible: boolean): void;
 	OpenSubModal(name: string): void;
 	UpdateState(data: GameStateData): void;
 	ShowMilestoneBanner(text: string, color?: Color3): void;
@@ -197,18 +199,25 @@ function buildMapThumbnail(parent: GuiObject, opt: MapOption): void {
 	const thumb = new Instance("Frame");
 	thumb.Size = new UDim2(1, -16, 0, 96);
 	thumb.Position = new UDim2(0, 8, 0, 42);
-	thumb.BackgroundColor3 = opt.ThumbBg ?? Color3.fromRGB(255, 224, 174);
+	// Chunky vote cards use the shared charcoal surface ladder. The map's own
+	// identity colour is kept as a thin accent strip along the bottom edge;
+	// full pastel thumbnail backgrounds belonged to the old glossy cartoon
+	// cards and made the voting panel look like a different UI.
+	thumb.BackgroundColor3 = Theme.CARD;
 	thumb.ClipsDescendants = true;
 	thumb.ZIndex = parent.ZIndex + 1;
 	thumb.Parent = parent;
-	Theme.AddCorner(thumb, 12);
-	Theme.AddStroke(thumb, 2, Theme.DARK_OUTLINE);
+	Theme.AddCorner(thumb, 10);
+	Theme.AddStroke(thumb, 2.5, Theme.DARK_OUTLINE);
+	Theme.AddGradient(thumb, Theme.CARD, Theme.TROUGH, 90);
 
 	if (opt.Available) {
 		const floorStrip = new Instance("Frame");
-		floorStrip.Size = new UDim2(1, 0, 0, 34);
-		floorStrip.Position = new UDim2(0, 0, 1, -34);
-		floorStrip.BackgroundColor3 = opt.ThumbFloor ?? Color3.fromRGB(246, 134, 86);
+		floorStrip.Name = "MapAccentStrip";
+		floorStrip.AnchorPoint = new Vector2(0, 1);
+		floorStrip.Position = new UDim2(0, 0, 1, 0);
+		floorStrip.Size = new UDim2(1, 0, 0, 8);
+		floorStrip.BackgroundColor3 = opt.Accent ?? Theme.GOLD;
 		floorStrip.BorderSizePixel = 0;
 		floorStrip.ZIndex = thumb.ZIndex + 1;
 		floorStrip.Parent = thumb;
@@ -222,22 +231,22 @@ function buildMapThumbnail(parent: GuiObject, opt: MapOption): void {
 			thumb.ZIndex + 2,
 		);
 
-		const tag = Theme.MakeText(
+		// Availability is information, not an action: a plain outlined text
+		// stamp reads as a status without borrowing the filled rounded chip
+		// silhouette players associate with pressable buttons.
+		Theme.MakeText(
 			thumb,
 			"READY",
-			new UDim2(0, 62, 0, 20),
-			new UDim2(1, -68, 0, 6),
+			new UDim2(0, 58, 0, 20),
+			new UDim2(1, -64, 0, 6),
 			Enum.Font.FredokaOne,
 			12,
-			Color3.fromRGB(255, 255, 255),
+			Theme.GREEN,
 			Enum.TextXAlignment.Center,
 			1.5,
-			Color3.fromRGB(20, 76, 24),
+			Theme.DARK_OUTLINE,
 			thumb.ZIndex + 3,
 		);
-		tag.BackgroundTransparency = 0;
-		tag.BackgroundColor3 = Color3.fromRGB(48, 204, 72);
-		Theme.AddCorner(tag, 6);
 	} else {
 		Theme.MakeText(
 			thumb,
@@ -246,7 +255,7 @@ function buildMapThumbnail(parent: GuiObject, opt: MapOption): void {
 			new UDim2(0, 0, 0.5, -16),
 			Enum.Font.FredokaOne,
 			18,
-			Color3.fromRGB(240, 244, 250),
+			Theme.TEXT_SECONDARY,
 			Enum.TextXAlignment.Center,
 			2,
 			Theme.DARK_OUTLINE,
@@ -290,35 +299,13 @@ export const UIController = {
 		}
 
 		// =========================================================================
-		// 1. TOP-LEFT: DON'T SPILL IT! LOGO + LOBBY MENU BUTTON
+		// 1. TOP-LEFT: DON'T SPILL IT! LOGO
 		// =========================================================================
+		// The old HUD carried a MAIN MENU button beneath this logo that reopened
+		// the full-screen start screen after PLAY. That entry point is retired
+		// together with the initial menu gate: the player must land directly in
+		// the live game instead of being asked to dismiss a cover screen first.
 		Theme.BuildGameLogo(gui, 0.96, false, new UDim2(0, 12, 0, 6), new Vector2(0, 0), 8);
-
-		const lobbyMenuBtn = new Instance("TextButton");
-		lobbyMenuBtn.Name = "LobbyMenuBtn";
-		lobbyMenuBtn.Position = new UDim2(0, 16, 0, 102);
-		lobbyMenuBtn.Size = new UDim2(0, 128, 0, 36);
-		lobbyMenuBtn.BackgroundColor3 = Color3.fromRGB(255, 206, 48);
-		lobbyMenuBtn.Text = "";
-		lobbyMenuBtn.Visible = false;
-		lobbyMenuBtn.ZIndex = 12;
-		lobbyMenuBtn.Parent = gui;
-		Theme.AddCorner(lobbyMenuBtn, 12);
-		Theme.AddStroke(lobbyMenuBtn, 3, Theme.DARK_OUTLINE);
-		Theme.AddGradient(lobbyMenuBtn, Theme.YELLOW_TOP, Theme.YELLOW_BOT, 90);
-		Theme.MakeText(
-			lobbyMenuBtn,
-			"MAIN MENU",
-			new UDim2(1, 0, 1, 0),
-			new UDim2(0, 0, 0, 0),
-			Enum.Font.FredokaOne,
-			16,
-			Theme.DARK_OUTLINE,
-			Enum.TextXAlignment.Center,
-			0,
-			undefined,
-			13,
-		);
 
 		// =========================================================================
 		// 2. TOP-CENTER: 3-CAPSULE CLUSTER (MAP TITLE | ROUND + DOTS | TIMER)
@@ -337,24 +324,27 @@ export const UIController = {
 		titleOuter.Name = "MapTitlePanel";
 		titleOuter.Position = new UDim2(0, 16, 0, 6);
 		titleOuter.Size = new UDim2(0, 322, 0, 68);
-		titleOuter.BackgroundColor3 = Color3.fromRGB(255, 214, 62);
+		titleOuter.BackgroundColor3 = Theme.PANEL;
 		titleOuter.ZIndex = 9;
 		titleOuter.Parent = topCluster;
-		Theme.AddCorner(titleOuter, 22);
+		Theme.AddCorner(titleOuter, 16);
 		Theme.AddStroke(titleOuter, 4, Theme.DARK_OUTLINE);
-		Theme.AddGradient(titleOuter, Color3.fromRGB(255, 232, 92), Color3.fromRGB(255, 194, 34), 90);
+		Theme.AddGradient(titleOuter, Theme.PANEL, Theme.TROUGH, 90);
 
+		// The map title is a heading, not a control. A solid red glossy cap
+		// looked like a clickable pill (players tried to press it), so the
+		// heading now sits on a matte charcoal face inside the outlined HUD
+		// panel; colour belongs to the map icon and the objective copy instead.
 		const redTitleBanner = new Instance("Frame");
 		redTitleBanner.Name = "RedTitleBanner";
 		redTitleBanner.Position = new UDim2(0, 0, 0, -4);
 		redTitleBanner.Size = new UDim2(1, 0, 0, 40);
-		redTitleBanner.BackgroundColor3 = Color3.fromRGB(242, 46, 40);
+		redTitleBanner.BackgroundColor3 = Theme.CARD;
 		redTitleBanner.ZIndex = 11;
 		redTitleBanner.Parent = titleOuter;
 		Theme.AddCorner(redTitleBanner, 18);
 		Theme.AddStroke(redTitleBanner, 3.5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(redTitleBanner, Theme.RED_TOP, Theme.RED_BOT, 90);
-		Theme.AddGloss(redTitleBanner, 0.36, 0.74, 14);
+		Theme.AddGradient(redTitleBanner, Theme.CARD, Theme.PANEL, 90);
 
 		Theme.BuildChefHatIcon(titleOuter, 54, new UDim2(0, -20, 0, -14), 15);
 
@@ -379,7 +369,7 @@ export const UIController = {
 			new UDim2(0, 12, 1, -27),
 			Enum.Font.GothamBlack,
 			14,
-			Color3.fromRGB(64, 24, 10),
+			Theme.TEXT_SECONDARY,
 			Enum.TextXAlignment.Center,
 			0,
 			undefined,
@@ -391,12 +381,12 @@ export const UIController = {
 		roundCapsule.Name = "RoundStatusPanel";
 		roundCapsule.Position = new UDim2(0, 348, 0, 4);
 		roundCapsule.Size = new UDim2(0, 202, 0, 62);
-		roundCapsule.BackgroundColor3 = Color3.fromRGB(32, 38, 56);
+		roundCapsule.BackgroundColor3 = Theme.PANEL;
 		roundCapsule.ZIndex = 9;
 		roundCapsule.Parent = topCluster;
-		Theme.AddCorner(roundCapsule, 20);
-		Theme.AddStroke(roundCapsule, 3.5, Color3.fromRGB(82, 98, 132));
-		Theme.AddGradient(roundCapsule, Theme.DARK_SLATE_TOP, Theme.DARK_SLATE_BOT, 90);
+		Theme.AddCorner(roundCapsule, 14);
+		Theme.AddStroke(roundCapsule, 3.5, Theme.BORDER);
+		Theme.AddGradient(roundCapsule, Theme.PANEL, Theme.TROUGH, 90);
 
 		const roundBadge = Theme.MakeText(
 			roundCapsule,
@@ -408,7 +398,7 @@ export const UIController = {
 			Color3.fromRGB(255, 255, 255),
 			Enum.TextXAlignment.Center,
 			2.5,
-			Color3.fromRGB(16, 18, 28),
+			Theme.TROUGH,
 			11,
 		);
 		const aliveLabel = Theme.MakeText(
@@ -418,10 +408,10 @@ export const UIController = {
 			new UDim2(0, 6, 0, 34),
 			Enum.Font.GothamBold,
 			14,
-			Color3.fromRGB(232, 238, 252),
+			Theme.TEXT_SECONDARY,
 			Enum.TextXAlignment.Center,
 			1.5,
-			Color3.fromRGB(16, 18, 28),
+			Theme.TROUGH,
 			11,
 		);
 
@@ -438,7 +428,7 @@ export const UIController = {
 		progLine.AnchorPoint = new Vector2(0.5, 0.5);
 		progLine.Position = new UDim2(0.5, 0, 0.5, 0);
 		progLine.Size = new UDim2(0.84, 0, 0, 6);
-		progLine.BackgroundColor3 = Color3.fromRGB(238, 242, 252);
+		progLine.BackgroundColor3 = Theme.BORDER;
 		progLine.ZIndex = 10;
 		progLine.Parent = progTrack;
 		Theme.AddCorner(progLine, 4);
@@ -454,7 +444,7 @@ export const UIController = {
 			dot.AnchorPoint = new Vector2(0.5, 0.5);
 			dot.Position = new UDim2((i - 1) / 3, 0, 0.5, 0);
 			dot.Size = new UDim2(0, 22, 0, 22);
-			dot.BackgroundColor3 = i === 1 ? Color3.fromRGB(255, 206, 36) : Color3.fromRGB(108, 122, 152);
+			dot.BackgroundColor3 = i === 1 ? Theme.GOLD : Theme.TEXT_DISABLED;
 			dot.ZIndex = 12;
 			dot.Parent = progTrack;
 			Theme.AddCorner(dot, 999);
@@ -467,24 +457,27 @@ export const UIController = {
 		timerOuter.Name = "TimerOuter";
 		timerOuter.Position = new UDim2(0, 560, 0, 4);
 		timerOuter.Size = new UDim2(0, 170, 0, 66);
-		timerOuter.BackgroundColor3 = Color3.fromRGB(255, 206, 42);
+		timerOuter.BackgroundColor3 = Theme.PANEL;
 		timerOuter.ZIndex = 9;
 		timerOuter.Parent = topCluster;
-		Theme.AddCorner(timerOuter, 24);
+		Theme.AddCorner(timerOuter, 14);
 		Theme.AddStroke(timerOuter, 4, Theme.DARK_OUTLINE);
-		Theme.AddGradient(timerOuter, Theme.YELLOW_TOP, Theme.YELLOW_BOT, 90);
+		Theme.AddGradient(timerOuter, Theme.PANEL, Theme.TROUGH, 90);
 
 		const timerInner = new Instance("Frame");
 		timerInner.AnchorPoint = new Vector2(0.5, 0.5);
 		timerInner.Position = new UDim2(0.5, 0, 0.5, 0);
 		timerInner.Size = new UDim2(1, -10, 1, -10);
-		timerInner.BackgroundColor3 = Color3.fromRGB(236, 42, 36);
+		// The countdown is read-only HUD information. A red glossy capsule
+		// matched the silhouette and highlight of the action buttons; a matte
+		// charcoal face lets the stopwatch icon carry the urgency and leaves
+		// gloss reserved for controls the player can actually press.
+		timerInner.BackgroundColor3 = Theme.CARD;
 		timerInner.ZIndex = 10;
 		timerInner.Parent = timerOuter;
 		Theme.AddCorner(timerInner, 20);
-		Theme.AddStroke(timerInner, 2.5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(timerInner, Theme.RED_TOP, Theme.RED_BOT, 90);
-		Theme.AddGloss(timerInner, 0.34, 0.76, 14);
+		Theme.AddStroke(timerInner, 2.5, Theme.BORDER);
+		Theme.AddGradient(timerInner, Theme.CARD, Theme.PANEL, 90);
 
 		Theme.BuildClockIcon(timerInner, 44, new UDim2(0, 6, 0.5, -23), 12);
 		const timerText = Theme.MakeText(
@@ -509,7 +502,7 @@ export const UIController = {
 		optInBar.AnchorPoint = new Vector2(0.5, 0);
 		optInBar.Position = new UDim2(0.5, 0, 0, 10);
 		optInBar.Size = new UDim2(0, 524, 0, 58);
-		optInBar.BackgroundColor3 = Theme.CREAM_RIM;
+		optInBar.BackgroundColor3 = Theme.PANEL;
 		optInBar.Visible = false;
 		optInBar.ZIndex = 16;
 		optInBar.Parent = gui;
@@ -522,29 +515,24 @@ export const UIController = {
 		optInInner.AnchorPoint = new Vector2(0.5, 0.5);
 		optInInner.Position = new UDim2(0.5, 0, 0.5, 0);
 		optInInner.Size = new UDim2(1, -8, 1, -8);
-		optInInner.BackgroundColor3 = Color3.fromRGB(34, 40, 58);
+		optInInner.BackgroundColor3 = Theme.TROUGH;
 		optInInner.ZIndex = 17;
 		optInInner.Parent = optInBar;
-		Theme.AddCorner(optInInner, 16);
+		Theme.AddCorner(optInInner, 12);
 		Theme.AddStroke(optInInner, 2.5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(optInInner, Theme.DARK_SLATE_TOP, Theme.DARK_SLATE_BOT, 90);
+		Theme.AddGradient(optInInner, Theme.PANEL, Theme.TROUGH, 90);
 
 		// Left Status Pill (AFK / QUEUED / IN TOURNAMENT)
 		const optInStatusPill = new Instance("Frame");
 		optInStatusPill.Name = "StatusPill";
 		optInStatusPill.Position = new UDim2(0, 7, 0.5, -18);
 		optInStatusPill.Size = new UDim2(0, 128, 0, 36);
-		optInStatusPill.BackgroundColor3 = Color3.fromRGB(68, 78, 106);
+		optInStatusPill.BackgroundColor3 = Theme.CARD;
 		optInStatusPill.ZIndex = 18;
 		optInStatusPill.Parent = optInInner;
-		Theme.AddCorner(optInStatusPill, 12);
-		const optInStatusStroke = Theme.AddStroke(optInStatusPill, 2.5, Color3.fromRGB(168, 180, 208));
-		const optInStatusGrad = Theme.AddGradient(
-			optInStatusPill,
-			Color3.fromRGB(82, 94, 126),
-			Color3.fromRGB(54, 62, 86),
-			90,
-		);
+		Theme.AddCorner(optInStatusPill, 10);
+		const optInStatusStroke = Theme.AddStroke(optInStatusPill, 2.5, Theme.BORDER);
+		const optInStatusGrad = Theme.AddGradient(optInStatusPill, Theme.CARD, Theme.PANEL, 90);
 		const optInStatusLbl = Theme.MakeText(
 			optInStatusPill,
 			"AFK • LOBBY",
@@ -567,7 +555,7 @@ export const UIController = {
 			new UDim2(0, 142, 0, 5),
 			Enum.Font.FredokaOne,
 			15,
-			Color3.fromRGB(255, 226, 72),
+			Theme.GOLD,
 			Enum.TextXAlignment.Center,
 			2,
 			Theme.DARK_OUTLINE,
@@ -581,10 +569,10 @@ export const UIController = {
 			new UDim2(0, 142, 0, 26),
 			Enum.Font.GothamBold,
 			12,
-			Color3.fromRGB(224, 234, 252),
+			Theme.TEXT_SECONDARY,
 			Enum.TextXAlignment.Center,
 			1,
-			Color3.fromRGB(16, 18, 28),
+			Theme.TROUGH,
 			19,
 		);
 
@@ -611,7 +599,7 @@ export const UIController = {
 			Color3.fromRGB(255, 255, 255),
 			Enum.TextXAlignment.Center,
 			2,
-			Color3.fromRGB(20, 72, 24),
+			Theme.DARK_OUTLINE,
 			20,
 		);
 
@@ -651,12 +639,12 @@ export const UIController = {
 			row.Name = `LeaderboardRow_${i}`;
 			row.Position = new UDim2(0, 0, 0, (i - 1) * 40);
 			row.Size = new UDim2(1, 0, 0, 34);
-			row.BackgroundColor3 = Color3.fromRGB(36, 42, 58);
+			row.BackgroundColor3 = Theme.CARD;
 			row.Visible = false;
 			row.ZIndex = 10;
 			row.Parent = leaderboardFrame;
 			Theme.AddCorner(row, 11);
-			const rowStroke = Theme.AddStroke(row, 2.5, Color3.fromRGB(246, 248, 255));
+			const rowStroke = Theme.AddStroke(row, 2.5, Theme.TEXT_SECONDARY);
 			const rowGrad = Theme.AddGradient(row, Theme.DARK_SLATE_TOP, Theme.DARK_SLATE_BOT, 90);
 
 			let crown: Frame | undefined;
@@ -667,7 +655,7 @@ export const UIController = {
 			const rankBadge = new Instance("Frame");
 			rankBadge.Position = new UDim2(0, 8, 0.5, -11);
 			rankBadge.Size = new UDim2(0, 22, 0, 22);
-			rankBadge.BackgroundColor3 = i === 1 ? Color3.fromRGB(255, 206, 36) : Color3.fromRGB(246, 248, 255);
+			rankBadge.BackgroundColor3 = i === 1 ? Theme.GOLD : Theme.TEXT_SECONDARY;
 			rankBadge.ZIndex = 12;
 			rankBadge.Parent = row;
 			Theme.AddCorner(rankBadge, 999);
@@ -689,7 +677,7 @@ export const UIController = {
 			const avWrap = new Instance("Frame");
 			avWrap.Position = new UDim2(0, 36, 0.5, -13);
 			avWrap.Size = new UDim2(0, 26, 0, 26);
-			avWrap.BackgroundColor3 = Color3.fromRGB(255, 232, 186);
+			avWrap.BackgroundColor3 = Theme.CARD;
 			avWrap.ClipsDescendants = true;
 			avWrap.ZIndex = 12;
 			avWrap.Parent = row;
@@ -712,7 +700,7 @@ export const UIController = {
 				Color3.fromRGB(255, 255, 255),
 				Enum.TextXAlignment.Left,
 				1.5,
-				Color3.fromRGB(22, 18, 26),
+				Theme.DARK_OUTLINE,
 				12,
 			);
 			nameLbl.TextTruncate = Enum.TextTruncate.AtEnd;
@@ -727,7 +715,7 @@ export const UIController = {
 				Color3.fromRGB(255, 255, 255),
 				Enum.TextXAlignment.Right,
 				2,
-				Color3.fromRGB(22, 18, 26),
+				Theme.DARK_OUTLINE,
 				12,
 			);
 
@@ -778,21 +766,24 @@ export const UIController = {
 			btn.Name = name;
 			btn.Position = new UDim2(0, 0, 0, yPos);
 			btn.Size = new UDim2(1, 0, 0, 46);
-			btn.BackgroundColor3 = Color3.fromRGB(46, 36, 40);
+			btn.BackgroundColor3 = Theme.CARD;
 			btn.Text = "";
 			btn.ClipsDescendants = true;
 			btn.ZIndex = 10;
 			btn.Parent = actionDock;
 			Theme.AddCorner(btn, 14);
-			const stroke = Theme.AddStroke(btn, 3, Color3.fromRGB(246, 246, 252));
+			const stroke = Theme.AddStroke(btn, 3, Theme.TEXT_SECONDARY);
 			const grad = Theme.AddGradient(btn, Theme.DARK_WARM_TOP, Theme.DARK_WARM_BOT, 90);
+			// The glossy top strip is the HUD's button signal; every clickable
+			// action carries it, while static readouts stay matte.
+			Theme.AddGloss(btn, 0.34, 0.76, 12);
 
 			const cd = new Instance("Frame");
 			cd.Name = "CooldownOverlay";
 			cd.AnchorPoint = new Vector2(0, 1);
 			cd.Position = new UDim2(0, 0, 1, 0);
 			cd.Size = new UDim2(1, 0, 0, 0);
-			cd.BackgroundColor3 = Color3.fromRGB(16, 12, 18);
+			cd.BackgroundColor3 = Theme.TROUGH;
 			cd.BackgroundTransparency = 0.42;
 			cd.ZIndex = 14;
 			cd.Parent = btn;
@@ -807,7 +798,7 @@ export const UIController = {
 			keycap.Parent = btn;
 			Theme.AddCorner(keycap, 9);
 			Theme.AddStroke(keycap, 2.5, Theme.DARK_OUTLINE);
-			Theme.AddGradient(keycap, Color3.fromRGB(255, 255, 255), Color3.fromRGB(224, 228, 238), 90);
+			Theme.AddGradient(keycap, Color3.fromRGB(255, 255, 255), Theme.BORDER, 90);
 			const keyLbl = Theme.MakeText(
 				keycap,
 				keyStr,
@@ -815,7 +806,7 @@ export const UIController = {
 				new UDim2(0, 0, 0, 0),
 				Enum.Font.FredokaOne,
 				22,
-				Color3.fromRGB(36, 28, 38),
+				Theme.TROUGH,
 				Enum.TextXAlignment.Center,
 				0,
 				undefined,
@@ -833,7 +824,7 @@ export const UIController = {
 				Color3.fromRGB(255, 255, 255),
 				Enum.TextXAlignment.Left,
 				2,
-				Color3.fromRGB(22, 16, 22),
+				Theme.DARK_OUTLINE,
 				12,
 			);
 
@@ -850,20 +841,21 @@ export const UIController = {
 			b.Name = name;
 			b.Position = new UDim2(0, xPos, 0, 162);
 			b.Size = new UDim2(0, 84, 0, 36);
-			b.BackgroundColor3 = Color3.fromRGB(44, 34, 40);
+			b.BackgroundColor3 = Theme.CARD;
 			b.Text = "";
 			b.ClipsDescendants = true;
 			b.ZIndex = 10;
 			b.Parent = actionDock;
 			Theme.AddCorner(b, 11);
-			const st = Theme.AddStroke(b, 2.5, Color3.fromRGB(218, 220, 232));
+			const st = Theme.AddStroke(b, 2.5, Theme.BORDER);
 			Theme.AddGradient(b, Theme.DARK_WARM_TOP, Theme.DARK_WARM_BOT, 90);
+			Theme.AddGloss(b, 0.34, 0.76, 11);
 
 			const cd = new Instance("Frame");
 			cd.AnchorPoint = new Vector2(0, 1);
 			cd.Position = new UDim2(0, 0, 1, 0);
 			cd.Size = new UDim2(1, 0, 0, 0);
-			cd.BackgroundColor3 = Color3.fromRGB(16, 12, 18);
+			cd.BackgroundColor3 = Theme.TROUGH;
 			cd.BackgroundTransparency = 0.45;
 			cd.ZIndex = 14;
 			cd.Parent = b;
@@ -875,14 +867,14 @@ export const UIController = {
 				new UDim2(0, 5, 0.5, -11),
 				Enum.Font.FredokaOne,
 				12,
-				Color3.fromRGB(36, 28, 38),
+				Theme.TROUGH,
 				Enum.TextXAlignment.Center,
 				0,
 				undefined,
 				12,
 			);
 			keyLbl.BackgroundTransparency = 0;
-			keyLbl.BackgroundColor3 = Color3.fromRGB(252, 252, 255);
+			keyLbl.BackgroundColor3 = Theme.TEXT_SECONDARY;
 			Theme.AddCorner(keyLbl, 6);
 			const lbl = Theme.MakeText(
 				b,
@@ -894,7 +886,7 @@ export const UIController = {
 				Color3.fromRGB(255, 255, 255),
 				Enum.TextXAlignment.Left,
 				1.5,
-				Color3.fromRGB(20, 14, 20),
+				Theme.DARK_OUTLINE,
 				12,
 			);
 			return { button: b, stroke: st, keyLbl, label: lbl, cd };
@@ -951,18 +943,18 @@ export const UIController = {
 		meterShell.Name = "MeterShell";
 		meterShell.Position = new UDim2(0, 38, 0, 14);
 		meterShell.Size = new UDim2(1, -38, 0, 54);
-		meterShell.BackgroundColor3 = Color3.fromRGB(255, 178, 36);
+		meterShell.BackgroundColor3 = Theme.PANEL;
 		meterShell.ZIndex = 10;
 		meterShell.Parent = soupPanel;
-		Theme.AddCorner(meterShell, 24);
+		Theme.AddCorner(meterShell, 16);
 		Theme.AddStroke(meterShell, 4, Theme.DARK_OUTLINE);
-		Theme.AddGradient(meterShell, Color3.fromRGB(255, 212, 68), Color3.fromRGB(224, 114, 18), 90);
+		Theme.AddGradient(meterShell, Theme.PANEL, Theme.TROUGH, 90);
 
 		const meterInner = new Instance("Frame");
 		meterInner.AnchorPoint = new Vector2(0.5, 0.5);
 		meterInner.Position = new UDim2(0.5, 0, 0.5, 0);
 		meterInner.Size = new UDim2(1, -10, 1, -10);
-		meterInner.BackgroundColor3 = Color3.fromRGB(96, 40, 22);
+		meterInner.BackgroundColor3 = Theme.TROUGH;
 		meterInner.ZIndex = 11;
 		meterInner.Parent = meterShell;
 		Theme.AddCorner(meterInner, 20);
@@ -978,7 +970,7 @@ export const UIController = {
 			d.Position = new UDim2(sp.x, 0, sp.y, 0);
 			d.Size = new UDim2(0, sp.w, 0, sp.h);
 			d.Rotation = sp.r;
-			d.BackgroundColor3 = Color3.fromRGB(255, 186, 26);
+			d.BackgroundColor3 = Theme.GOLD;
 			d.ZIndex = 14;
 			d.Parent = meterShell;
 			Theme.AddCorner(d, 999);
@@ -990,23 +982,25 @@ export const UIController = {
 		barBg.Name = "BarTrack";
 		barBg.Position = new UDim2(0, 44, 0.5, -13);
 		barBg.Size = new UDim2(1, -158, 0, 26);
-		barBg.BackgroundColor3 = Color3.fromRGB(58, 24, 14);
+		barBg.BackgroundColor3 = Theme.TROUGH;
 		barBg.ClipsDescendants = true;
 		barBg.ZIndex = 12;
 		barBg.Parent = meterInner;
 		Theme.AddCorner(barBg, 13);
-		Theme.AddStroke(barBg, 3, Color3.fromRGB(36, 14, 8));
+		Theme.AddStroke(barBg, 3, Theme.BORDER);
 
 		const barFill = new Instance("Frame");
 		barFill.Name = "BarFill";
 		barFill.Size = new UDim2(1, 0, 1, 0);
-		barFill.BackgroundColor3 = Color3.fromRGB(112, 232, 48);
+		barFill.BackgroundColor3 = Theme.GREEN;
 		barFill.BorderSizePixel = 0;
 		barFill.ZIndex = 13;
 		barFill.Parent = barBg;
 		Theme.AddCorner(barFill, 11);
-		const barGrad = Theme.AddGradient(barFill, Color3.fromRGB(76, 226, 48), Color3.fromRGB(246, 224, 48), 0);
-		Theme.AddGloss(barFill, 0.36, 0.65, 10);
+		// A percentage bar is a readout, not a button: the liquid-level
+		// gradient alone communicates the value without adding the white
+		// glossy strip that now means "pressable" everywhere else in the HUD.
+		const barGrad = Theme.AddGradient(barFill, Theme.GREEN, Theme.GOLD, 0);
 
 		// Giant White Percentage on right shoulder of Soup Meter
 		const soupPctLabel = Theme.MakeText(
@@ -1031,7 +1025,7 @@ export const UIController = {
 			new UDim2(1, -116, 0, -24),
 			Enum.Font.FredokaOne,
 			26,
-			Color3.fromRGB(255, 92, 54),
+			Theme.ERROR,
 			Enum.TextXAlignment.Center,
 			3.5,
 			Theme.DARK_OUTLINE,
@@ -1047,7 +1041,7 @@ export const UIController = {
 			new UDim2(0.5, -280, 0.24, 0),
 			Enum.Font.FredokaOne,
 			42,
-			Color3.fromRGB(255, 224, 56),
+			Theme.GOLD,
 			Enum.TextXAlignment.Center,
 			4.5,
 			Theme.DARK_OUTLINE,
@@ -1077,12 +1071,12 @@ export const UIController = {
 		bowlMedallion.Name = "BowlMedallion";
 		bowlMedallion.Position = new UDim2(0, 0, 0.5, -36);
 		bowlMedallion.Size = new UDim2(0, 78, 0, 78);
-		bowlMedallion.BackgroundColor3 = Color3.fromRGB(255, 244, 212);
+		bowlMedallion.BackgroundColor3 = Theme.TROUGH;
 		bowlMedallion.ZIndex = 15;
 		bowlMedallion.Parent = soupPanel;
 		Theme.AddCorner(bowlMedallion, 999);
 		Theme.AddStroke(bowlMedallion, 4.5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(bowlMedallion, Color3.fromRGB(255, 250, 228), Color3.fromRGB(255, 218, 128), 90);
+		Theme.AddGradient(bowlMedallion, Theme.CARD, Theme.PANEL, 90);
 		const medalViewportHolder = new Instance("Frame");
 		medalViewportHolder.Size = new UDim2(1, 0, 1, 0);
 		medalViewportHolder.BackgroundTransparency = 1;
@@ -1097,6 +1091,10 @@ export const UIController = {
 			16,
 		);
 
+		// Balance readouts are informational feedback, not actions, so they
+		// use a matte dark capsule with semantic text/border colour instead
+		// of solid bright fills that looked like buttons sitting on the soup
+		// meter.
 		const steadyBadge = Theme.MakeText(
 			soupPanel,
 			"STEADY BALANCE",
@@ -1104,17 +1102,17 @@ export const UIController = {
 			new UDim2(0.5, -82, 0, -14),
 			Enum.Font.FredokaOne,
 			14,
-			Color3.fromRGB(255, 255, 255),
+			Theme.GREEN,
 			Enum.TextXAlignment.Center,
 			2,
-			Color3.fromRGB(20, 64, 112),
+			Theme.DARK_OUTLINE,
 			18,
 		);
 		steadyBadge.BackgroundTransparency = 0;
-		steadyBadge.BackgroundColor3 = Color3.fromRGB(52, 168, 246);
+		steadyBadge.BackgroundColor3 = Theme.TROUGH;
 		steadyBadge.Visible = false;
 		Theme.AddCorner(steadyBadge, 8);
-		Theme.AddStroke(steadyBadge, 2.5, Theme.DARK_OUTLINE);
+		Theme.AddStroke(steadyBadge, 2.5, Theme.GREEN);
 
 		// Clear non-intrusive Balance / Stumble / Ragdoll status pill above Soup Meter (keeps HUD readable during tumbles!)
 		const balanceStateBadge = Theme.MakeText(
@@ -1124,17 +1122,17 @@ export const UIController = {
 			new UDim2(0.5, -105, 0, -18),
 			Enum.Font.FredokaOne,
 			15,
-			Color3.fromRGB(255, 255, 255),
+			Theme.ORANGE,
 			Enum.TextXAlignment.Center,
 			2,
 			Theme.DARK_OUTLINE,
 			19,
 		);
 		balanceStateBadge.BackgroundTransparency = 0;
-		balanceStateBadge.BackgroundColor3 = Color3.fromRGB(246, 148, 24);
+		balanceStateBadge.BackgroundColor3 = Theme.TROUGH;
 		balanceStateBadge.Visible = false;
 		Theme.AddCorner(balanceStateBadge, 9);
-		Theme.AddStroke(balanceStateBadge, 2.5, Theme.DARK_OUTLINE);
+		const balanceStateBadgeStroke = Theme.AddStroke(balanceStateBadge, 2.5, Theme.ORANGE);
 
 		// =========================================================================
 		// 6. BOTTOM-RIGHT: HOLD SOUP HAND SELECTOR (Exact 1:1 Match!)
@@ -1144,7 +1142,7 @@ export const UIController = {
 		handsOuter.AnchorPoint = new Vector2(1, 1);
 		handsOuter.Position = new UDim2(1, -16, 1, -14);
 		handsOuter.Size = new UDim2(0, 278, 0, 118);
-		handsOuter.BackgroundColor3 = Theme.CREAM_RIM;
+		handsOuter.BackgroundColor3 = Theme.PANEL;
 		handsOuter.ZIndex = 10;
 		handsOuter.Parent = gui;
 		Theme.AddCorner(handsOuter, 24);
@@ -1154,19 +1152,19 @@ export const UIController = {
 		handsInner.AnchorPoint = new Vector2(0.5, 0.5);
 		handsInner.Position = new UDim2(0.5, 0, 0.5, 0);
 		handsInner.Size = new UDim2(1, -10, 1, -10);
-		handsInner.BackgroundColor3 = Color3.fromRGB(64, 34, 28);
+		handsInner.BackgroundColor3 = Theme.TROUGH;
 		handsInner.ZIndex = 11;
 		handsInner.Parent = handsOuter;
 		Theme.AddCorner(handsInner, 19);
 		Theme.AddStroke(handsInner, 2.5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(handsInner, Color3.fromRGB(84, 46, 36), Color3.fromRGB(48, 24, 22), 90);
+		Theme.AddGradient(handsInner, Theme.PANEL, Theme.TROUGH, 90);
 
 		// Top overlapping header with Cartoon Hand Icon + HOLD SOUP
 		const holdHeader = new Instance("Frame");
 		holdHeader.AnchorPoint = new Vector2(0.5, 0.5);
 		holdHeader.Position = new UDim2(0.5, 4, 0, -2);
 		holdHeader.Size = new UDim2(0, 186, 0, 32);
-		holdHeader.BackgroundColor3 = Color3.fromRGB(118, 60, 38);
+		holdHeader.BackgroundColor3 = Theme.CARD;
 		holdHeader.ZIndex = 14;
 		holdHeader.Parent = handsOuter;
 		Theme.AddCorner(holdHeader, 12);
@@ -1200,13 +1198,14 @@ export const UIController = {
 			b.Name = name;
 			b.Position = new UDim2(0, xPos, 0, 22);
 			b.Size = new UDim2(0, 120, 0, 46);
-			b.BackgroundColor3 = Color3.fromRGB(34, 40, 58);
+			b.BackgroundColor3 = Theme.TROUGH;
 			b.Text = "";
 			b.ZIndex = 12;
 			b.Parent = handsInner;
 			Theme.AddCorner(b, 14);
-			const st = Theme.AddStroke(b, 3, Color3.fromRGB(196, 204, 222));
+			const st = Theme.AddStroke(b, 3, Theme.BORDER);
 			const gr = Theme.AddGradient(b, Theme.DARK_SLATE_TOP, Theme.DARK_SLATE_BOT, 90);
+			Theme.AddGloss(b, 0.34, 0.76, 14);
 			const lbl = Theme.MakeText(
 				b,
 				labelText,
@@ -1241,11 +1240,11 @@ export const UIController = {
 		freeBar.Name = "FreeHandBar";
 		freeBar.Position = new UDim2(0, 10, 1, -30);
 		freeBar.Size = new UDim2(1, -20, 0, 24);
-		freeBar.BackgroundColor3 = Color3.fromRGB(30, 20, 22);
+		freeBar.BackgroundColor3 = Theme.TROUGH;
 		freeBar.ZIndex = 12;
 		freeBar.Parent = handsInner;
 		Theme.AddCorner(freeBar, 9);
-		Theme.AddStroke(freeBar, 2, Color3.fromRGB(96, 62, 52));
+		Theme.AddStroke(freeBar, 2, Theme.BORDER);
 
 		const freeRichLbl = Theme.MakeText(
 			freeBar,
@@ -1257,7 +1256,7 @@ export const UIController = {
 			Color3.fromRGB(255, 255, 255),
 			Enum.TextXAlignment.Center,
 			1.5,
-			Color3.fromRGB(16, 10, 12),
+			Theme.TROUGH,
 			13,
 		);
 		freeRichLbl.RichText = true;
@@ -1272,7 +1271,7 @@ export const UIController = {
 			new UDim2(0.5, -260, 0.21, 0),
 			Enum.Font.FredokaOne,
 			76,
-			Color3.fromRGB(255, 226, 56),
+			Theme.GOLD,
 			Enum.TextXAlignment.Center,
 			5,
 			Theme.DARK_OUTLINE,
@@ -1284,20 +1283,20 @@ export const UIController = {
 		let lastCountdownText = "";
 
 		// =========================================================================
-		// 8. MAP VOTING PANEL (Matching Glossy Cartoon Theme)
+		// 8. MAP VOTING PANEL (Chunky hybrid: pressable cards, matte readouts)
 		// =========================================================================
 		const voteFrame = new Instance("Frame");
 		voteFrame.Name = "MapVotingFrame";
 		voteFrame.AnchorPoint = new Vector2(0.5, 0.5);
 		voteFrame.Position = new UDim2(0.5, 0, 0.55, 0);
 		voteFrame.Size = new UDim2(0, 764, 0, 326);
-		voteFrame.BackgroundColor3 = Color3.fromRGB(48, 38, 66);
+		voteFrame.BackgroundColor3 = Theme.PANEL;
 		voteFrame.Visible = false;
 		voteFrame.ZIndex = 24;
 		voteFrame.Parent = gui;
-		Theme.AddCorner(voteFrame, 24);
+		Theme.AddCorner(voteFrame, 18);
 		Theme.AddStroke(voteFrame, 5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(voteFrame, Color3.fromRGB(64, 50, 88), Color3.fromRGB(34, 26, 52), 90);
+		Theme.AddGradient(voteFrame, Theme.PANEL, Theme.TROUGH, 90);
 
 		Theme.MakeText(
 			voteFrame,
@@ -1306,12 +1305,16 @@ export const UIController = {
 			new UDim2(0, 24, 0, 10),
 			Enum.Font.FredokaOne,
 			28,
-			Color3.fromRGB(255, 224, 68),
+			Theme.GOLD,
 			Enum.TextXAlignment.Left,
 			3,
 			Theme.DARK_OUTLINE,
 			25,
 		);
+		// The countdown sits in the same corner as a primary action would, so
+		// it must not wear a primary-button fill. A matte trough capsule with
+		// red numerals reads as a timer at a glance while the three vote cards
+		// below carry the only raised, glossy, press-feedback surfaces.
 		const voteTimerPill = Theme.MakeText(
 			voteFrame,
 			"10s",
@@ -1319,16 +1322,16 @@ export const UIController = {
 			new UDim2(1, -108, 0, 12),
 			Enum.Font.FredokaOne,
 			22,
-			Color3.fromRGB(255, 255, 255),
+			Theme.RED,
 			Enum.TextXAlignment.Center,
-			2.5,
+			2,
 			Theme.DARK_OUTLINE,
 			25,
 		);
 		voteTimerPill.BackgroundTransparency = 0;
-		voteTimerPill.BackgroundColor3 = Color3.fromRGB(242, 46, 40);
+		voteTimerPill.BackgroundColor3 = Theme.TROUGH;
 		Theme.AddCorner(voteTimerPill, 12);
-		Theme.AddStroke(voteTimerPill, 3, Theme.DARK_OUTLINE);
+		Theme.AddStroke(voteTimerPill, 2.5, Theme.BORDER);
 
 		interface VoteCardInfo {
 			card: TextButton;
@@ -1344,24 +1347,47 @@ export const UIController = {
 			card.Name = `VoteCard_${opt.Id}`;
 			card.Size = new UDim2(0, 226, 0, 240);
 			card.Position = new UDim2(0, 24 + (i - 1) * 245, 0, 64);
-			card.BackgroundColor3 = opt.Available ? Color3.fromRGB(255, 248, 232) : Color3.fromRGB(218, 222, 234);
+			card.BackgroundColor3 = opt.Available ? Theme.CARD : Theme.SURFACE;
 			card.Text = "";
-			card.AutoButtonColor = opt.Available;
+			// The shared press feedback owns the click response; leaving the
+			// engine AutoButtonColor on would add a second, conflicting tint
+			// language over the UIScale press.
+			card.AutoButtonColor = false;
 			card.ZIndex = 25;
 			card.Parent = voteFrame;
-			Theme.AddCorner(card, 18);
-			const stroke = Theme.AddStroke(
+			Theme.AddCorner(card, 12);
+			Theme.AddGradient(
 				card,
-				4,
-				opt.Available ? Color3.fromRGB(255, 206, 48) : Color3.fromRGB(122, 130, 148),
+				opt.Available ? Theme.CARD : Theme.SURFACE,
+				opt.Available ? Theme.PANEL : Theme.TROUGH,
+				90,
 			);
+			const stroke = Theme.AddStroke(card, 3, opt.Available ? Theme.GOLD : Theme.TEXT_DISABLED);
 
+			// Interaction affordance lives on the whole card, the element that
+			// actually receives Activated. Available cards get the full chunky
+			// raised treatment: a same-hue hard shadow, a glossy top strip and
+			// hover/press UIScale feedback. Unavailable cards are static
+			// previews, so they stay matte with no shadow or press cue. Before
+			// this split the card was the flattest thing in the panel while
+			// its read-only header, status tag and vote count wore the bright
+			// fills - players read those labels as buttons and missed the card.
+			if (opt.Available) {
+				applyElevation(card, "control", shadowOf(Theme.CARD));
+				Theme.AddGloss(card, 0.34, 0.74, 12);
+				attachPressFeedback(card);
+			}
+
+			// The map name is a heading inside the pressable card, so it is a
+			// transparent text row with a thin map-colour underline rather
+			// than a filled red pill that competed with the card itself.
 			const header = new Instance("Frame");
-			header.Size = new UDim2(1, 0, 0, 36);
-			header.BackgroundColor3 = opt.Available ? Color3.fromRGB(242, 46, 40) : Color3.fromRGB(116, 124, 142);
+			header.Name = "TitleRow";
+			header.Size = new UDim2(1, 0, 0, 34);
+			header.BackgroundTransparency = 1;
+			header.BorderSizePixel = 0;
 			header.ZIndex = 26;
 			header.Parent = card;
-			Theme.AddCorner(header, 14);
 			Theme.MakeText(
 				header,
 				opt.Title,
@@ -1375,6 +1401,16 @@ export const UIController = {
 				Theme.DARK_OUTLINE,
 				27,
 			);
+			const mapAccent = new Instance("Frame");
+			mapAccent.Name = "MapIdentityAccent";
+			mapAccent.AnchorPoint = new Vector2(0.5, 1);
+			mapAccent.Position = new UDim2(0.5, 0, 1, -4);
+			mapAccent.Size = new UDim2(0, 36, 0, 3);
+			mapAccent.BackgroundColor3 = opt.Available ? (opt.Accent ?? Theme.GOLD) : Theme.BORDER;
+			mapAccent.BorderSizePixel = 0;
+			mapAccent.ZIndex = 27;
+			mapAccent.Parent = header;
+			Theme.AddCorner(mapAccent, 999);
 
 			buildMapThumbnail(card, opt);
 
@@ -1385,7 +1421,7 @@ export const UIController = {
 				new UDim2(0, 8, 0, 144),
 				Enum.Font.GothamBold,
 				13,
-				Color3.fromRGB(72, 44, 24),
+				Theme.TEXT_SECONDARY,
 				Enum.TextXAlignment.Center,
 				0,
 				undefined,
@@ -1393,23 +1429,22 @@ export const UIController = {
 			);
 			sub.TextWrapped = true;
 
+			// Vote totals are a live readout, not a pill button. Plain text
+			// on the card face lets the card's glossy plate and coloured
+			// outline remain the only pressable cue in the voting panel.
 			const countPill = Theme.MakeText(
 				card,
 				opt.Available ? "0 VOTES" : "LOCKED",
-				new UDim2(0.76, 0, 0, 34),
-				new UDim2(0.12, 0, 1, -44),
+				new UDim2(0.76, 0, 0, 32),
+				new UDim2(0.12, 0, 1, -40),
 				Enum.Font.FredokaOne,
-				16,
-				opt.Available ? Theme.DARK_OUTLINE : Color3.fromRGB(92, 98, 114),
+				15,
+				opt.Available ? Color3.fromRGB(255, 255, 255) : Theme.TEXT_DISABLED,
 				Enum.TextXAlignment.Center,
 				0,
 				undefined,
 				26,
 			);
-			countPill.BackgroundTransparency = 0;
-			countPill.BackgroundColor3 = opt.Available ? Color3.fromRGB(255, 218, 72) : Color3.fromRGB(194, 200, 212);
-			Theme.AddCorner(countPill, 10);
-			Theme.AddStroke(countPill, 2.5, Theme.DARK_OUTLINE);
 
 			if (opt.Available) {
 				card.Activated.Connect(() => {
@@ -1417,9 +1452,8 @@ export const UIController = {
 					CastVote.FireServer(opt.Id);
 					for (const [id, info] of voteCards) {
 						if (info.available) {
-							info.stroke.Color =
-								id === selectedVoteId ? Color3.fromRGB(58, 224, 72) : Color3.fromRGB(255, 206, 48);
-							info.stroke.Thickness = id === selectedVoteId ? 6 : 4;
+							info.stroke.Color = id === selectedVoteId ? Theme.GREEN : Theme.GOLD;
+							info.stroke.Thickness = id === selectedVoteId ? 5 : 3;
 						}
 					}
 				});
@@ -1428,24 +1462,32 @@ export const UIController = {
 		}
 
 		// =========================================================================
-		// 9. MAIN MENU SCREEN (Exact 1:1 to Bottom-Left Reference!)
+		// 9. LEGACY MAIN MENU SCREEN (kept hidden; start-screen gate retired)
 		// =========================================================================
+		// The full-screen cover screen blocked the game until PLAY was clicked,
+		// which is not a useful first frame for a multiplayer lobby: it hides the
+		// world, the opt-in bar, and the live HUD behind a decorative overlay.
+		// It starts hidden and has no reopen button or public visibility API, so
+		// every client lands directly on gameplay. The construction remains for
+		// now because its sub-modal builders are shared with the task/settings
+		// views; a later UI cleanup can relocate those panels and delete this
+		// buried legacy subtree without changing today's join experience.
 		const mainMenu = new Instance("Frame");
 		mainMenu.Name = "MainMenuScreen";
 		mainMenu.Size = new UDim2(1, 0, 1, 0);
-		mainMenu.BackgroundColor3 = Color3.fromRGB(98, 198, 255);
+		mainMenu.BackgroundColor3 = Theme.PANEL;
 		mainMenu.ClipsDescendants = true;
-		mainMenu.Visible = true;
+		mainMenu.Visible = false;
 		mainMenu.ZIndex = 30;
 		mainMenu.Parent = gui;
-		Theme.AddGradient(mainMenu, Color3.fromRGB(88, 196, 255), Color3.fromRGB(255, 196, 98), 90);
+		Theme.AddGradient(mainMenu, Theme.PANEL, Theme.TROUGH, 90);
 
 		// Colorful Kitchen-Themed Cartoon Backdrop Elements
 		const sunGlow = new Instance("Frame");
 		sunGlow.AnchorPoint = new Vector2(0.5, 0.5);
 		sunGlow.Position = new UDim2(0.5, 0, 0.42, 0);
 		sunGlow.Size = new UDim2(0, 760, 0, 760);
-		sunGlow.BackgroundColor3 = Color3.fromRGB(255, 244, 178);
+		sunGlow.BackgroundColor3 = Theme.CARD;
 		sunGlow.BackgroundTransparency = 0.78;
 		sunGlow.BorderSizePixel = 0;
 		sunGlow.ZIndex = 31;
@@ -1456,27 +1498,27 @@ export const UIController = {
 		const counterBand = new Instance("Frame");
 		counterBand.Position = new UDim2(0, 0, 0.64, 0);
 		counterBand.Size = new UDim2(1, 0, 0.36, 0);
-		counterBand.BackgroundColor3 = Color3.fromRGB(255, 186, 62);
+		counterBand.BackgroundColor3 = Theme.CARD;
 		counterBand.BorderSizePixel = 0;
 		counterBand.ZIndex = 31;
 		counterBand.Parent = mainMenu;
-		Theme.AddGradient(counterBand, Color3.fromRGB(255, 212, 102), Color3.fromRGB(246, 146, 28), 90);
+		Theme.AddGradient(counterBand, Theme.CARD, Theme.TROUGH, 90);
 
 		// Oversized Stylized Red Tomato on Left Edge (matches reference!)
 		const bgTomato = new Instance("Frame");
 		bgTomato.Position = new UDim2(0, -68, 0.52, 0);
 		bgTomato.Size = new UDim2(0, 260, 0, 240);
-		bgTomato.BackgroundColor3 = Color3.fromRGB(238, 56, 36);
+		bgTomato.BackgroundColor3 = Theme.RED;
 		bgTomato.ZIndex = 32;
 		bgTomato.Parent = mainMenu;
 		Theme.AddCorner(bgTomato, 999);
 		Theme.AddStroke(bgTomato, 5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(bgTomato, Color3.fromRGB(255, 86, 56), Color3.fromRGB(196, 24, 18), 90);
+		Theme.AddGradient(bgTomato, Theme.RED, Theme.RED, 90);
 		const bgLeaf = new Instance("Frame");
 		bgLeaf.Position = new UDim2(0.36, 0, -0.06, 0);
 		bgLeaf.Size = new UDim2(0, 88, 0, 34);
 		bgLeaf.Rotation = -12;
-		bgLeaf.BackgroundColor3 = Color3.fromRGB(56, 186, 58);
+		bgLeaf.BackgroundColor3 = Theme.GREEN;
 		bgLeaf.ZIndex = 33;
 		bgLeaf.Parent = bgTomato;
 		Theme.AddCorner(bgLeaf, 999);
@@ -1484,9 +1526,9 @@ export const UIController = {
 
 		// Soft warm soup bubbles, kitchen silhouettes & splash teardrops (exact bottom-left reference flair!)
 		const orbSpecs = [
-			{ x: 0.8, y: 0.56, w: 220, h: 190, c: Color3.fromRGB(255, 168, 36) },
-			{ x: 0.88, y: 0.72, w: 180, h: 160, c: Color3.fromRGB(255, 214, 72) },
-			{ x: 0.08, y: 0.8, w: 140, h: 120, c: Color3.fromRGB(255, 224, 98) },
+			{ x: 0.8, y: 0.56, w: 220, h: 190, c: Theme.GOLD },
+			{ x: 0.88, y: 0.72, w: 180, h: 160, c: Theme.GOLD },
+			{ x: 0.08, y: 0.8, w: 140, h: 120, c: Theme.GOLD },
 		];
 		for (const b of orbSpecs) {
 			const orb = new Instance("Frame");
@@ -1512,7 +1554,7 @@ export const UIController = {
 		whiskHandle.AnchorPoint = new Vector2(0.5, 1);
 		whiskHandle.Position = new UDim2(0.5, 0, 1, 0);
 		whiskHandle.Size = new UDim2(0, 22, 0, 110);
-		whiskHandle.BackgroundColor3 = Color3.fromRGB(168, 194, 226);
+		whiskHandle.BackgroundColor3 = Theme.TEXT_DISABLED;
 		whiskHandle.BackgroundTransparency = 0.35;
 		whiskHandle.ZIndex = 32;
 		whiskHandle.Parent = whiskWrap;
@@ -1527,7 +1569,7 @@ export const UIController = {
 			loop.ZIndex = 32;
 			loop.Parent = whiskWrap;
 			Theme.AddCorner(loop, 999);
-			Theme.AddStroke(loop, 5, Color3.fromRGB(186, 212, 242));
+			Theme.AddStroke(loop, 5, Theme.BORDER);
 		}
 
 		// Two glossy golden-orange soup splash teardrops flanking the hero logo & PLAY button!
@@ -1551,7 +1593,7 @@ export const UIController = {
 			drop.Parent = mainMenu;
 			Theme.AddCorner(drop, 999);
 			Theme.AddStroke(drop, 3.5, Theme.DARK_OUTLINE);
-			Theme.AddGradient(drop, Color3.fromRGB(255, 224, 62), Color3.fromRGB(255, 134, 18), 90);
+			Theme.AddGradient(drop, Theme.GOLD, Theme.ORANGE, 90);
 			menuAnimDrops.push({ inst: drop, baseX: sp.x, baseY: sp.y, baseR: sp.r });
 		}
 
@@ -1581,12 +1623,12 @@ export const UIController = {
 		playBtn.AnchorPoint = new Vector2(0.5, 0.5);
 		playBtn.Position = new UDim2(0.5, 0, 0.56, 0);
 		playBtn.Size = new UDim2(0, 368, 0, 88);
-		playBtn.BackgroundColor3 = Color3.fromRGB(56, 218, 66);
+		playBtn.BackgroundColor3 = Theme.GREEN;
 		playBtn.Text = "";
 		playBtn.ZIndex = 36;
 		playBtn.Parent = mainMenu;
 		Theme.AddCorner(playBtn, 26);
-		Theme.AddStroke(playBtn, 5, Color3.fromRGB(28, 86, 28));
+		Theme.AddStroke(playBtn, 5, Theme.DARK_OUTLINE);
 		Theme.AddGradient(playBtn, Theme.GREEN_TOP, Theme.GREEN_BOT, 90);
 		Theme.AddGloss(playBtn, 0.36, 0.65, 20);
 		Theme.MakeText(
@@ -1599,7 +1641,7 @@ export const UIController = {
 			Color3.fromRGB(255, 255, 255),
 			Enum.TextXAlignment.Center,
 			4,
-			Color3.fromRGB(22, 74, 24),
+			Theme.DARK_OUTLINE,
 			38,
 		);
 
@@ -1635,13 +1677,13 @@ export const UIController = {
 			nb.Name = `Nav_${nd.id}`;
 			nb.LayoutOrder = navIndex + 1;
 			nb.Size = new UDim2(0, 116, 0, 116);
-			nb.BackgroundColor3 = Color3.fromRGB(112, 54, 34);
+			nb.BackgroundColor3 = Theme.CARD;
 			nb.Text = "";
 			nb.ZIndex = 36;
 			nb.Parent = navRow;
 			Theme.AddCorner(nb, 24);
-			Theme.AddStroke(nb, 4.5, Color3.fromRGB(255, 246, 232));
-			Theme.AddGradient(nb, Color3.fromRGB(132, 66, 38), Color3.fromRGB(78, 34, 20), 90);
+			Theme.AddStroke(nb, 4.5, Theme.BORDER);
+			Theme.AddGradient(nb, Theme.CARD, Theme.TROUGH, 90);
 			Theme.AddGloss(nb, 0.3, 0.8, 18);
 
 			Theme.BuildIcon(nb, nd.id, 60, new UDim2(0.5, -30, 0, 12), 37);
@@ -1664,7 +1706,7 @@ export const UIController = {
 				redDot.Name = "TasksBadge";
 				redDot.Position = new UDim2(1, -28, 0, 6);
 				redDot.Size = new UDim2(0, 26, 0, 26);
-				redDot.BackgroundColor3 = Color3.fromRGB(242, 46, 40);
+				redDot.BackgroundColor3 = Theme.RED;
 				redDot.ZIndex = 39;
 				redDot.Parent = nb;
 				Theme.AddCorner(redDot, 999);
@@ -1700,7 +1742,7 @@ export const UIController = {
 		const subBackdrop = new Instance("Frame");
 		subBackdrop.Name = "SubModalBackdrop";
 		subBackdrop.Size = new UDim2(1, 0, 1, 0);
-		subBackdrop.BackgroundColor3 = Color3.fromRGB(14, 10, 24);
+		subBackdrop.BackgroundColor3 = Theme.TROUGH;
 		subBackdrop.BackgroundTransparency = 0.42;
 		subBackdrop.Visible = false;
 		subBackdrop.ZIndex = 45;
@@ -1710,7 +1752,7 @@ export const UIController = {
 		subOuter.AnchorPoint = new Vector2(0.5, 0.5);
 		subOuter.Position = new UDim2(0.5, 0, 0.52, 0);
 		subOuter.Size = new UDim2(0, 620, 0, 410);
-		subOuter.BackgroundColor3 = Color3.fromRGB(255, 198, 62);
+		subOuter.BackgroundColor3 = Theme.GOLD;
 		subOuter.ZIndex = 46;
 		subOuter.Parent = subBackdrop;
 		Theme.AddCorner(subOuter, 26);
@@ -1720,16 +1762,16 @@ export const UIController = {
 		subInner.AnchorPoint = new Vector2(0.5, 0.5);
 		subInner.Position = new UDim2(0.5, 0, 0.5, 0);
 		subInner.Size = new UDim2(1, -12, 1, -12);
-		subInner.BackgroundColor3 = Color3.fromRGB(48, 38, 66);
+		subInner.BackgroundColor3 = Theme.PANEL;
 		subInner.ZIndex = 47;
 		subInner.Parent = subOuter;
 		Theme.AddCorner(subInner, 22);
-		Theme.AddGradient(subInner, Color3.fromRGB(58, 46, 82), Color3.fromRGB(32, 26, 48), 90);
+		Theme.AddGradient(subInner, Theme.PANEL, Theme.TROUGH, 90);
 
 		const subHeader = new Instance("Frame");
 		subHeader.Position = new UDim2(0, 16, 0, -22);
 		subHeader.Size = new UDim2(0, 232, 0, 52);
-		subHeader.BackgroundColor3 = Color3.fromRGB(242, 46, 40);
+		subHeader.BackgroundColor3 = Theme.RED;
 		subHeader.ZIndex = 50;
 		subHeader.Parent = subOuter;
 		Theme.AddCorner(subHeader, 20);
@@ -1752,12 +1794,12 @@ export const UIController = {
 		const subClose = new Instance("TextButton");
 		subClose.Position = new UDim2(1, -44, 0, -20);
 		subClose.Size = new UDim2(0, 50, 0, 50);
-		subClose.BackgroundColor3 = Color3.fromRGB(242, 46, 40);
+		subClose.BackgroundColor3 = Theme.RED;
 		subClose.Text = "";
 		subClose.ZIndex = 50;
 		subClose.Parent = subOuter;
 		Theme.AddCorner(subClose, 999);
-		Theme.AddStroke(subClose, 4, Color3.fromRGB(255, 245, 240));
+		Theme.AddStroke(subClose, 4, Theme.BORDER);
 		Theme.AddGradient(subClose, Theme.RED_TOP, Theme.RED_BOT, 90);
 		Theme.MakeText(
 			subClose,
@@ -1820,11 +1862,11 @@ export const UIController = {
 					const done = prof.Achievements !== undefined && prof.Achievements[id] === true;
 					const row = new Instance("Frame");
 					row.Size = new UDim2(1, -8, 0, 66);
-					row.BackgroundColor3 = done ? Color3.fromRGB(48, 86, 56) : Color3.fromRGB(44, 36, 64);
+					row.BackgroundColor3 = done ? Theme.CARD : Theme.CARD;
 					row.ZIndex = 49;
 					row.Parent = subScroll;
 					Theme.AddCorner(row, 14);
-					Theme.AddStroke(row, 2.5, done ? Color3.fromRGB(92, 232, 108) : Color3.fromRGB(92, 78, 122));
+					Theme.AddStroke(row, 2.5, done ? Theme.GREEN : Theme.BORDER);
 
 					Theme.MakeText(
 						row,
@@ -1833,7 +1875,7 @@ export const UIController = {
 						new UDim2(0, 14, 0, 6),
 						Enum.Font.FredokaOne,
 						20,
-						Color3.fromRGB(255, 224, 72),
+						Theme.GOLD,
 						Enum.TextXAlignment.Left,
 						2,
 						Theme.DARK_OUTLINE,
@@ -1846,7 +1888,7 @@ export const UIController = {
 						new UDim2(0, 14, 0, 32),
 						Enum.Font.GothamBold,
 						12,
-						Color3.fromRGB(232, 228, 246),
+						Theme.TEXT_SECONDARY,
 						Enum.TextXAlignment.Left,
 						0,
 						undefined,
@@ -1868,14 +1910,14 @@ export const UIController = {
 						50,
 					);
 					badge.BackgroundTransparency = 0;
-					badge.BackgroundColor3 = done ? Color3.fromRGB(48, 196, 68) : Color3.fromRGB(92, 82, 118);
+					badge.BackgroundColor3 = done ? Theme.GREEN : Theme.CARD;
 					Theme.AddCorner(badge, 10);
 				}
 			} else if (kind === "Shop") {
 				// Honest Unlock Shop showing all Bowls & Soup Styles earned by playing (zero pay-to-win!)
 				const intro = new Instance("Frame");
 				intro.Size = new UDim2(1, -8, 0, 48);
-				intro.BackgroundColor3 = Color3.fromRGB(72, 46, 94);
+				intro.BackgroundColor3 = Theme.CARD;
 				intro.ZIndex = 49;
 				intro.Parent = subScroll;
 				Theme.AddCorner(intro, 12);
@@ -1886,7 +1928,7 @@ export const UIController = {
 					new UDim2(0, 8, 0, 0),
 					Enum.Font.GothamBold,
 					13,
-					Color3.fromRGB(255, 238, 178),
+					Theme.GOLD,
 					Enum.TextXAlignment.Center,
 					0,
 					undefined,
@@ -1907,11 +1949,11 @@ export const UIController = {
 					const unlocked = prof.UnlockedBowls !== undefined && prof.UnlockedBowls[id] === true;
 					const row = new Instance("Frame");
 					row.Size = new UDim2(1, -8, 0, 68);
-					row.BackgroundColor3 = Color3.fromRGB(44, 36, 64);
+					row.BackgroundColor3 = Theme.CARD;
 					row.ZIndex = 49;
 					row.Parent = subScroll;
 					Theme.AddCorner(row, 14);
-					Theme.AddStroke(row, 2.5, unlocked ? Color3.fromRGB(88, 224, 98) : Color3.fromRGB(92, 78, 122));
+					Theme.AddStroke(row, 2.5, unlocked ? Theme.GREEN : Theme.BORDER);
 
 					Theme.BuildBowlViewport(
 						row,
@@ -1941,7 +1983,7 @@ export const UIController = {
 						new UDim2(0, 74, 0, 36),
 						Enum.Font.GothamBold,
 						12,
-						Color3.fromRGB(218, 212, 236),
+						Theme.TEXT_SECONDARY,
 						Enum.TextXAlignment.Left,
 						0,
 						undefined,
@@ -1951,7 +1993,7 @@ export const UIController = {
 					const goBtn = new Instance("TextButton");
 					goBtn.Position = new UDim2(1, -118, 0.5, -18);
 					goBtn.Size = new UDim2(0, 106, 0, 36);
-					goBtn.BackgroundColor3 = unlocked ? Color3.fromRGB(54, 206, 72) : Color3.fromRGB(255, 198, 42);
+					goBtn.BackgroundColor3 = unlocked ? Theme.GREEN : Theme.GOLD;
 					goBtn.Text = unlocked ? "EQUIP" : "VIEW TASK";
 					goBtn.Font = Enum.Font.FredokaOne;
 					goBtn.TextSize = 15;
@@ -1973,11 +2015,11 @@ export const UIController = {
 				// Setting 1: Default Soup Carrying Hand (Left / Right)
 				const handRow = new Instance("Frame");
 				handRow.Size = new UDim2(1, -8, 0, 72);
-				handRow.BackgroundColor3 = Color3.fromRGB(44, 36, 64);
+				handRow.BackgroundColor3 = Theme.CARD;
 				handRow.ZIndex = 49;
 				handRow.Parent = subScroll;
 				Theme.AddCorner(handRow, 14);
-				Theme.AddStroke(handRow, 2.5, Color3.fromRGB(92, 78, 122));
+				Theme.AddStroke(handRow, 2.5, Theme.BORDER);
 				Theme.MakeText(
 					handRow,
 					"Hold Soup Hand",
@@ -2001,7 +2043,7 @@ export const UIController = {
 					const b = new Instance("TextButton");
 					b.Position = new UDim2(1, idx === 1 ? -234 : -116, 0.5, -20);
 					b.Size = new UDim2(0, 106, 0, 40);
-					b.BackgroundColor3 = curH === side ? Color3.fromRGB(255, 206, 42) : Color3.fromRGB(64, 54, 88);
+					b.BackgroundColor3 = curH === side ? Theme.GOLD : Theme.TROUGH;
 					b.Text = string.upper(side);
 					b.Font = Enum.Font.FredokaOne;
 					b.TextSize = 18;
@@ -2019,11 +2061,11 @@ export const UIController = {
 				// Setting 2: Game Sound Effects Toggle
 				const sfxRow = new Instance("Frame");
 				sfxRow.Size = new UDim2(1, -8, 0, 72);
-				sfxRow.BackgroundColor3 = Color3.fromRGB(44, 36, 64);
+				sfxRow.BackgroundColor3 = Theme.CARD;
 				sfxRow.ZIndex = 49;
 				sfxRow.Parent = subScroll;
 				Theme.AddCorner(sfxRow, 14);
-				Theme.AddStroke(sfxRow, 2.5, Color3.fromRGB(92, 78, 122));
+				Theme.AddStroke(sfxRow, 2.5, Theme.BORDER);
 				Theme.MakeText(
 					sfxRow,
 					"Sound Effects",
@@ -2041,7 +2083,7 @@ export const UIController = {
 				const muteBtn = new Instance("TextButton");
 				muteBtn.Position = new UDim2(1, -156, 0.5, -20);
 				muteBtn.Size = new UDim2(0, 140, 0, 40);
-				muteBtn.BackgroundColor3 = soundMuted ? Color3.fromRGB(224, 56, 48) : Color3.fromRGB(54, 206, 72);
+				muteBtn.BackgroundColor3 = soundMuted ? Theme.RED : Theme.GREEN;
 				muteBtn.Text = soundMuted ? "MUTED" : "ENABLED";
 				muteBtn.Font = Enum.Font.FredokaOne;
 				muteBtn.TextSize = 18;
@@ -2059,11 +2101,11 @@ export const UIController = {
 				// Controls Summary Row
 				const ctrlRow = new Instance("Frame");
 				ctrlRow.Size = new UDim2(1, -8, 0, 84);
-				ctrlRow.BackgroundColor3 = Color3.fromRGB(36, 28, 54);
+				ctrlRow.BackgroundColor3 = Theme.TROUGH;
 				ctrlRow.ZIndex = 49;
 				ctrlRow.Parent = subScroll;
 				Theme.AddCorner(ctrlRow, 14);
-				Theme.AddStroke(ctrlRow, 2, Color3.fromRGB(78, 66, 108));
+				Theme.AddStroke(ctrlRow, 2, Theme.BORDER);
 				const ctrlTxt = Theme.MakeText(
 					ctrlRow,
 					"Controls:  [Q] Pick Up   •   [G] Drop   •   [E] Throw   •   [H] Switch Soup Hand\n[F] Punch   •   [SHIFT] Hold Steady Balance",
@@ -2071,7 +2113,7 @@ export const UIController = {
 					new UDim2(0, 10, 0, 6),
 					Enum.Font.GothamBold,
 					14,
-					Color3.fromRGB(236, 232, 248),
+					Theme.TEXT_SECONDARY,
 					Enum.TextXAlignment.Center,
 					0,
 					undefined,
@@ -2087,10 +2129,6 @@ export const UIController = {
 			subBackdrop.Visible = false;
 			if (callbacks.OnPlayPressed !== undefined) callbacks.OnPlayPressed();
 		});
-		lobbyMenuBtn.Activated.Connect(() => {
-			mainMenu.Visible = true;
-		});
-
 		// =========================================================================
 		// 10. BETWEEN-ROUND RESULTS MODAL
 		// =========================================================================
@@ -2099,13 +2137,13 @@ export const UIController = {
 		resultsFrame.AnchorPoint = new Vector2(0.5, 0.5);
 		resultsFrame.Position = new UDim2(0.5, 0, 0.54, 0);
 		resultsFrame.Size = new UDim2(0, 636, 0, 418);
-		resultsFrame.BackgroundColor3 = Color3.fromRGB(48, 38, 66);
+		resultsFrame.BackgroundColor3 = Theme.PANEL;
 		resultsFrame.Visible = false;
 		resultsFrame.ZIndex = 26;
 		resultsFrame.Parent = gui;
 		Theme.AddCorner(resultsFrame, 24);
 		Theme.AddStroke(resultsFrame, 5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(resultsFrame, Color3.fromRGB(64, 50, 88), Color3.fromRGB(32, 24, 48), 90);
+		Theme.AddGradient(resultsFrame, Theme.PANEL, Theme.TROUGH, 90);
 
 		const resultsTitle = Theme.MakeText(
 			resultsFrame,
@@ -2114,7 +2152,7 @@ export const UIController = {
 			new UDim2(0, 0, 0, 12),
 			Enum.Font.FredokaOne,
 			32,
-			Color3.fromRGB(255, 224, 68),
+			Theme.GOLD,
 			Enum.TextXAlignment.Center,
 			3.5,
 			Theme.DARK_OUTLINE,
@@ -2127,7 +2165,7 @@ export const UIController = {
 			new UDim2(0, 0, 0, 52),
 			Enum.Font.FredokaOne,
 			18,
-			Color3.fromRGB(98, 242, 108),
+			Theme.GREEN,
 			Enum.TextXAlignment.Center,
 			2,
 			Theme.DARK_OUTLINE,
@@ -2170,7 +2208,7 @@ export const UIController = {
 			Color3.fromRGB(255, 255, 255),
 			Enum.TextXAlignment.Center,
 			2.5,
-			Color3.fromRGB(20, 74, 24),
+			Theme.DARK_OUTLINE,
 			30,
 		);
 		returnBtn.Activated.Connect(() => {
@@ -2186,21 +2224,21 @@ export const UIController = {
 		winnerScreen.AnchorPoint = new Vector2(0.5, 0.5);
 		winnerScreen.Position = new UDim2(0.5, 0, 0.52, 0);
 		winnerScreen.Size = new UDim2(0, 680, 0, 476);
-		winnerScreen.BackgroundColor3 = Color3.fromRGB(168, 48, 128);
+		winnerScreen.BackgroundColor3 = Theme.PANEL;
 		winnerScreen.ClipsDescendants = true;
 		winnerScreen.Visible = false;
 		winnerScreen.ZIndex = 34;
 		winnerScreen.Parent = gui;
 		Theme.AddCorner(winnerScreen, 28);
 		Theme.AddStroke(winnerScreen, 5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(winnerScreen, Color3.fromRGB(192, 56, 138), Color3.fromRGB(108, 28, 108), 90);
+		Theme.AddGradient(winnerScreen, Theme.CARD, Theme.TROUGH, 90);
 
 		// Radiant Golden Sunburst Glow & Rays behind Champion!
 		const burstOuter = new Instance("Frame");
 		burstOuter.AnchorPoint = new Vector2(0.5, 0.5);
 		burstOuter.Position = new UDim2(0.5, 0, 0.52, 0);
 		burstOuter.Size = new UDim2(0, 440, 0, 440);
-		burstOuter.BackgroundColor3 = Color3.fromRGB(255, 214, 62);
+		burstOuter.BackgroundColor3 = Theme.GOLD;
 		burstOuter.BackgroundTransparency = 0.28;
 		burstOuter.BorderSizePixel = 0;
 		burstOuter.ZIndex = 35;
@@ -2211,7 +2249,7 @@ export const UIController = {
 		burstInner.AnchorPoint = new Vector2(0.5, 0.5);
 		burstInner.Position = new UDim2(0.5, 0, 0.52, 0);
 		burstInner.Size = new UDim2(0, 290, 0, 290);
-		burstInner.BackgroundColor3 = Color3.fromRGB(255, 246, 168);
+		burstInner.BackgroundColor3 = Theme.GOLD;
 		burstInner.BackgroundTransparency = 0.16;
 		burstInner.BorderSizePixel = 0;
 		burstInner.ZIndex = 36;
@@ -2225,7 +2263,7 @@ export const UIController = {
 			ray.Position = new UDim2(0.5, 0, 0.52, 0);
 			ray.Size = new UDim2(0, 42, 0, 480);
 			ray.Rotation = r;
-			ray.BackgroundColor3 = Color3.fromRGB(255, 238, 118);
+			ray.BackgroundColor3 = Theme.GOLD;
 			ray.BackgroundTransparency = 0.62;
 			ray.BorderSizePixel = 0;
 			ray.ZIndex = 35;
@@ -2234,14 +2272,14 @@ export const UIController = {
 
 		// Colorful Confetti & Sparkle Stars scattered across celebration card!
 		const confettiSpecs = [
-			{ x: 0.08, y: 0.16, w: 16, h: 10, r: 28, c: Color3.fromRGB(255, 218, 48) },
-			{ x: 0.16, y: 0.34, w: 14, h: 14, r: 12, c: Color3.fromRGB(76, 214, 255) },
-			{ x: 0.86, y: 0.22, w: 16, h: 10, r: -32, c: Color3.fromRGB(255, 92, 174) },
-			{ x: 0.9, y: 0.44, w: 16, h: 10, r: 18, c: Color3.fromRGB(92, 238, 98) },
-			{ x: 0.12, y: 0.62, w: 14, h: 10, r: -20, c: Color3.fromRGB(255, 134, 42) },
-			{ x: 0.84, y: 0.66, w: 16, h: 10, r: 34, c: Color3.fromRGB(255, 224, 62) },
-			{ x: 0.24, y: 0.12, w: 12, h: 8, r: 45, c: Color3.fromRGB(112, 242, 118) },
-			{ x: 0.76, y: 0.14, w: 14, h: 8, r: -25, c: Color3.fromRGB(78, 206, 255) },
+			{ x: 0.08, y: 0.16, w: 16, h: 10, r: 28, c: Theme.GOLD },
+			{ x: 0.16, y: 0.34, w: 14, h: 14, r: 12, c: Theme.CYAN },
+			{ x: 0.86, y: 0.22, w: 16, h: 10, r: -32, c: Theme.VIOLET },
+			{ x: 0.9, y: 0.44, w: 16, h: 10, r: 18, c: Theme.GREEN },
+			{ x: 0.12, y: 0.62, w: 14, h: 10, r: -20, c: Theme.ORANGE },
+			{ x: 0.84, y: 0.66, w: 16, h: 10, r: 34, c: Theme.GOLD },
+			{ x: 0.24, y: 0.12, w: 12, h: 8, r: 45, c: Theme.GREEN },
+			{ x: 0.76, y: 0.14, w: 14, h: 8, r: -25, c: Theme.CYAN },
 		];
 		for (const cf of confettiSpecs) {
 			const p = new Instance("Frame");
@@ -2268,7 +2306,7 @@ export const UIController = {
 				new UDim2(st.x, 0, st.y, 0),
 				Enum.Font.FredokaOne,
 				st.s,
-				Color3.fromRGB(255, 232, 72),
+				Theme.GOLD,
 				Enum.TextXAlignment.Center,
 				2.5,
 				Theme.DARK_OUTLINE,
@@ -2304,7 +2342,7 @@ export const UIController = {
 			Theme.DARK_OUTLINE,
 			40,
 		);
-		Theme.AddGradient(winnerBigLbl, Color3.fromRGB(255, 248, 122), Color3.fromRGB(255, 162, 16), 90);
+		Theme.AddGradient(winnerBigLbl, Theme.GOLD, Theme.ORANGE, 90);
 
 		// Golden laurel leaf accents flanking the champion avatar (matches bottom-right reference!)
 		for (const side of [-1, 1]) {
@@ -2320,7 +2358,7 @@ export const UIController = {
 				leaf.Parent = winnerScreen;
 				Theme.AddCorner(leaf, 999);
 				Theme.AddStroke(leaf, 2.5, Theme.DARK_OUTLINE);
-				Theme.AddGradient(leaf, Color3.fromRGB(255, 238, 92), Color3.fromRGB(242, 162, 18), 90);
+				Theme.AddGradient(leaf, Theme.GOLD, Theme.ORANGE, 90);
 			}
 		}
 
@@ -2329,7 +2367,7 @@ export const UIController = {
 		winnerAvCircle.AnchorPoint = new Vector2(0.5, 0.5);
 		winnerAvCircle.Position = new UDim2(0.5, 0, 0.54, 0);
 		winnerAvCircle.Size = new UDim2(0, 156, 0, 156);
-		winnerAvCircle.BackgroundColor3 = Color3.fromRGB(255, 238, 168);
+		winnerAvCircle.BackgroundColor3 = Theme.GOLD;
 		winnerAvCircle.ZIndex = 38;
 		winnerAvCircle.Parent = winnerScreen;
 		Theme.AddCorner(winnerAvCircle, 999);
@@ -2357,12 +2395,12 @@ export const UIController = {
 		namePlate.AnchorPoint = new Vector2(0.5, 0.5);
 		namePlate.Position = new UDim2(0.5, 0, 0.74, 0);
 		namePlate.Size = new UDim2(0, 340, 0, 66);
-		namePlate.BackgroundColor3 = Color3.fromRGB(255, 244, 206);
+		namePlate.BackgroundColor3 = Theme.GOLD;
 		namePlate.ZIndex = 40;
 		namePlate.Parent = winnerScreen;
 		Theme.AddCorner(namePlate, 18);
 		Theme.AddStroke(namePlate, 3.5, Theme.DARK_OUTLINE);
-		Theme.AddGradient(namePlate, Color3.fromRGB(255, 250, 224), Color3.fromRGB(255, 218, 118), 90);
+		Theme.AddGradient(namePlate, Theme.GOLD, Theme.GOLD, 90);
 
 		const winnerNameLbl = Theme.MakeText(
 			namePlate,
@@ -2384,7 +2422,7 @@ export const UIController = {
 			new UDim2(0, 8, 0, 38),
 			Enum.Font.GothamBlack,
 			15,
-			Color3.fromRGB(112, 54, 18),
+			Theme.TROUGH,
 			Enum.TextXAlignment.Center,
 			0,
 			undefined,
@@ -2446,7 +2484,7 @@ export const UIController = {
 			Theme.GREEN_TOP,
 			Theme.GREEN_BOT,
 			Color3.fromRGB(255, 255, 255),
-			Color3.fromRGB(20, 74, 24),
+			Theme.DARK_OUTLINE,
 		);
 		const btnWinLobby = makeWinnerBtn(
 			"WinnerLobbyBtn",
@@ -2456,7 +2494,7 @@ export const UIController = {
 			Theme.PURPLE_TOP,
 			Theme.PURPLE_BOT,
 			Color3.fromRGB(255, 255, 255),
-			Color3.fromRGB(48, 16, 98),
+			Theme.TROUGH,
 		);
 		const btnNextTourn = makeWinnerBtn(
 			"NextTournamentBtn",
@@ -2515,18 +2553,18 @@ export const UIController = {
 
 		const refreshControlHighlights = (): void => {
 			if (currentNearbyName !== undefined && currentNearbyName !== "") {
-				btnPickup.stroke.Color = Color3.fromRGB(82, 242, 92);
+				btnPickup.stroke.Color = Theme.GREEN;
 				btnPickup.label.Text = "Pick Up";
 			} else {
-				btnPickup.stroke.Color = Color3.fromRGB(224, 226, 236);
+				btnPickup.stroke.Color = Theme.BORDER;
 				btnPickup.label.Text = "Pick Up";
 			}
 			if (currentCarriedName !== "") {
-				btnDrop.stroke.Color = Color3.fromRGB(255, 214, 56);
-				btnThrow.stroke.Color = Color3.fromRGB(255, 198, 42);
+				btnDrop.stroke.Color = Theme.GOLD;
+				btnThrow.stroke.Color = Theme.GOLD;
 			} else {
-				btnDrop.stroke.Color = Color3.fromRGB(224, 226, 236);
-				btnThrow.stroke.Color = Color3.fromRGB(246, 246, 252);
+				btnDrop.stroke.Color = Theme.BORDER;
+				btnThrow.stroke.Color = Theme.TEXT_SECONDARY;
 			}
 		};
 
@@ -2539,7 +2577,7 @@ export const UIController = {
 				h.grad.Color = selected
 					? new ColorSequence(Theme.YELLOW_TOP, Theme.YELLOW_BOT)
 					: new ColorSequence(Theme.DARK_SLATE_TOP, Theme.DARK_SLATE_BOT);
-				h.stroke.Color = selected ? Color3.fromRGB(255, 248, 208) : Color3.fromRGB(196, 204, 222);
+				h.stroke.Color = selected ? Theme.GOLD : Theme.BORDER;
 				h.label.TextColor3 = selected ? Theme.DARK_OUTLINE : Color3.fromRGB(255, 255, 255);
 				h.label.Position = selected ? new UDim2(0, -10, 0, 0) : new UDim2(0, 5, 0, 0);
 				if (h.labelStroke !== undefined) {
@@ -2659,17 +2697,20 @@ export const UIController = {
 		const setRagdollState = (ragState: string | undefined): void => {
 			if (ragState === "Stumble") {
 				balanceStateBadge.Text = "WHOA! OFF BALANCE!";
-				balanceStateBadge.BackgroundColor3 = Color3.fromRGB(246, 152, 24);
+				balanceStateBadge.TextColor3 = Theme.ORANGE;
+				balanceStateBadgeStroke.Color = Theme.ORANGE;
 				balanceStateBadge.Visible = true;
 				steadyBadge.Visible = false;
 			} else if (ragState === "Ragdoll") {
 				balanceStateBadge.Text = "TUMBLED! GETTING UP...";
-				balanceStateBadge.BackgroundColor3 = Color3.fromRGB(234, 58, 46);
+				balanceStateBadge.TextColor3 = Theme.RED;
+				balanceStateBadgeStroke.Color = Theme.RED;
 				balanceStateBadge.Visible = true;
 				steadyBadge.Visible = false;
 			} else if (ragState === "Recovering") {
 				balanceStateBadge.Text = "RECOVERING...";
-				balanceStateBadge.BackgroundColor3 = Color3.fromRGB(56, 174, 246);
+				balanceStateBadge.TextColor3 = Theme.CYAN;
+				balanceStateBadgeStroke.Color = Theme.CYAN;
 				balanceStateBadge.Visible = true;
 				steadyBadge.Visible = false;
 			} else {
@@ -2687,7 +2728,7 @@ export const UIController = {
 
 		const setSteadyVisual = (active: boolean): void => {
 			steadyBadge.Visible = active && !balanceStateBadge.Visible;
-			btnSteady.stroke.Color = active ? Color3.fromRGB(72, 232, 255) : Color3.fromRGB(218, 220, 232);
+			btnSteady.stroke.Color = active ? Theme.CYAN : Theme.BORDER;
 		};
 
 		const setProfile = (profile: UIProfileData | undefined): void => {
@@ -2731,12 +2772,16 @@ export const UIController = {
 					slot.nameLbl.Text = e.Name;
 					slot.pctLbl.Text = e.Eliminated ? "OUT" : string.format("%d%%", e.Soup);
 					if (e.IsLocal) {
-						// Reference exact crimson-red highlight for local player row!
-						slot.grad.Color = new ColorSequence(Color3.fromRGB(224, 52, 52), Color3.fromRGB(162, 24, 28));
-						slot.stroke.Color = Color3.fromRGB(255, 255, 255);
+						// Leaderboard rows are read-only standings, so the local
+						// player is marked with a matte charcoal face and a red
+						// identity outline rather than a bright red fill. The
+						// filled gradient had the same visual weight as the old
+						// glossy buttons and made the row look clickable.
+						slot.grad.Color = new ColorSequence(Theme.CARD, Theme.PANEL);
+						slot.stroke.Color = Theme.RED;
 					} else {
 						slot.grad.Color = new ColorSequence(Theme.DARK_SLATE_TOP, Theme.DARK_SLATE_BOT);
-						slot.stroke.Color = i === 1 ? Color3.fromRGB(255, 224, 92) : Color3.fromRGB(232, 236, 248);
+						slot.stroke.Color = i === 1 ? Theme.GOLD : Theme.TEXT_SECONDARY;
 					}
 					if (slot.lastUserId !== e.UserId) {
 						slot.lastUserId = e.UserId;
@@ -2770,13 +2815,18 @@ export const UIController = {
 			const qCount = lastStateData.QueuedCount ?? 0;
 			const minPlr = lastStateData.MinPlayers ?? 1;
 
-			// Visibility: show cleanly at Top-Center whenever in Lobby/Non-Obby (ZERO overlap with active gameplay HUD!)
+			// Visibility: show cleanly at Top-Center whenever in Lobby/Non-Obby (ZERO overlap with active gameplay HUD!). The retired start screen no longer gates this bar; only entering the active course swaps it for the round header cluster.
 			const inMyActiveObby = inKit && (phase === "COUNTDOWN" || phase === "ROUND_ACTIVE");
-			const showBar = !mainMenu.Visible && !inMyActiveObby;
+			const showBar = !inMyActiveObby;
 			optInBar.Visible = showBar;
 			topCluster.Visible = inMyActiveObby;
 
-			// Status Pill styling
+			// Status Pill styling. This pill is a readout, not a control: it
+			// stays a matte dark surface in every state and signals state
+			// through text and border colour. Filling it with the old bright
+			// yellow/green gradients made the status look like a second
+			// button beside the real JOIN / SET AFK action, so players could
+			// not tell which one accepted a click.
 			if (
 				inTourn &&
 				(phase !== "INTERMISSION" ||
@@ -2791,27 +2841,24 @@ export const UIController = {
 							: partStat === "QUALIFIED"
 								? "QUALIFIED ✓"
 								: "IN TOURNAMENT";
-					optInStatusGrad.Color = new ColorSequence(Theme.YELLOW_TOP, Theme.YELLOW_BOT);
-					optInStatusStroke.Color = Color3.fromRGB(255, 244, 180);
-					optInStatusLbl.TextColor3 = Theme.DARK_OUTLINE;
+					optInStatusGrad.Color = new ColorSequence(Theme.CARD, Theme.PANEL);
+					optInStatusStroke.Color = Theme.GOLD;
+					optInStatusLbl.TextColor3 = Theme.GOLD;
 				} else {
 					optInStatusLbl.Text = "NEXT: AFK";
-					optInStatusGrad.Color = new ColorSequence(
-						Color3.fromRGB(118, 128, 158),
-						Color3.fromRGB(78, 86, 112),
-					);
-					optInStatusStroke.Color = Color3.fromRGB(196, 206, 228);
-					optInStatusLbl.TextColor3 = Color3.fromRGB(255, 255, 255);
+					optInStatusGrad.Color = new ColorSequence(Theme.PANEL, Theme.TROUGH);
+					optInStatusStroke.Color = Theme.BORDER;
+					optInStatusLbl.TextColor3 = Theme.TEXT_SECONDARY;
 				}
 			} else if (isQueued) {
 				optInStatusLbl.Text = "QUEUED ✓";
-				optInStatusGrad.Color = new ColorSequence(Theme.GREEN_TOP, Theme.GREEN_BOT);
-				optInStatusStroke.Color = Color3.fromRGB(196, 255, 198);
-				optInStatusLbl.TextColor3 = Color3.fromRGB(255, 255, 255);
+				optInStatusGrad.Color = new ColorSequence(Theme.CARD, Theme.PANEL);
+				optInStatusStroke.Color = Theme.GREEN;
+				optInStatusLbl.TextColor3 = Theme.GREEN;
 			} else {
 				optInStatusLbl.Text = "AFK • LOBBY";
-				optInStatusGrad.Color = new ColorSequence(Color3.fromRGB(82, 94, 126), Color3.fromRGB(54, 62, 86));
-				optInStatusStroke.Color = Color3.fromRGB(168, 180, 208);
+				optInStatusGrad.Color = new ColorSequence(Theme.CARD, Theme.PANEL);
+				optInStatusStroke.Color = Theme.BORDER;
 				optInStatusLbl.TextColor3 = Color3.fromRGB(255, 255, 255);
 			}
 
@@ -2859,7 +2906,7 @@ export const UIController = {
 			// Action button state
 			if (isQueued) {
 				optInBtnLbl.Text = "SET AFK";
-				optInBtnGrad.Color = new ColorSequence(Color3.fromRGB(246, 148, 44), Color3.fromRGB(204, 92, 24));
+				optInBtnGrad.Color = new ColorSequence(Theme.ORANGE, Theme.ORANGE);
 			} else {
 				optInBtnLbl.Text = "JOIN TOURNAMENT";
 				optInBtnGrad.Color = new ColorSequence(Theme.GREEN_TOP, Theme.GREEN_BOT);
@@ -2880,15 +2927,6 @@ export const UIController = {
 			refreshParticipationBar(pulse);
 		};
 
-		const setMainMenuVisible = (vis: boolean): void => {
-			mainMenu.Visible = vis === true;
-			refreshParticipationBar(false);
-		};
-		mainMenu.GetPropertyChangedSignal("Visible").Connect(() => {
-			refreshParticipationBar(false);
-			lobbyMenuBtn.Visible = !mainMenu.Visible && player.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true;
-		});
-
 		const updateState = (data: GameStateData): void => {
 			lastStateData = data;
 			const timerValue = data.Timer ?? 0;
@@ -2904,16 +2942,13 @@ export const UIController = {
 			// Update 4 connected round progress dots
 			for (let i = 1; i <= 4; i++) {
 				const completedOrCurrent = i <= roundNum;
-				progressDots[i - 1].BackgroundColor3 = completedOrCurrent
-					? Color3.fromRGB(255, 206, 36)
-					: Color3.fromRGB(108, 122, 152);
+				progressDots[i - 1].BackgroundColor3 = completedOrCurrent ? Theme.GOLD : Theme.TEXT_DISABLED;
 			}
 
 			const inKitchen = player.GetAttribute(IN_KITCHEN_ATTRIBUTE) === true;
 			const inTourn = player.GetAttribute(IN_TOURNAMENT_ATTRIBUTE) === true;
 			const isQueued = player.GetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE) === true;
 			const inGameplay = inKitchen && (data.Phase === "COUNTDOWN" || data.Phase === "ROUND_ACTIVE");
-			const inLobby = !inGameplay;
 
 			if (data.Phase === "INTERMISSION") {
 				phaseLabel.Text = "DON'T SPILL IT!";
@@ -2930,8 +2965,8 @@ export const UIController = {
 					selectedVoteId = undefined;
 					for (const [, info] of voteCards) {
 						if (info.available) {
-							info.stroke.Color = Color3.fromRGB(255, 206, 48);
-							info.stroke.Thickness = 4;
+							info.stroke.Color = Theme.GOLD;
+							info.stroke.Thickness = 3;
 						}
 					}
 				}
@@ -2955,24 +2990,17 @@ export const UIController = {
 				returnBtnLbl.Text = "RETURN TO LOBBY";
 			}
 
-			// Auto-hide Main Menu ONLY if THIS player actually opted in / is entering the tournament!
+			// The start screen used to require an auto-hide here once the player
+			// entered a tournament. It is permanently hidden now, so only the
+			// phase-bound results surfaces need clearing when the phase changes.
 			if (data.Phase !== lastPhaseSeen) {
 				lastPhaseSeen = data.Phase;
-				if (
-					(inTourn || isQueued) &&
-					(data.Phase === "MAP_VOTING" || data.Phase === "COUNTDOWN" || data.Phase === "ROUND_ACTIVE") &&
-					mainMenu.Visible
-				) {
-					mainMenu.Visible = false;
-					subBackdrop.Visible = false;
-				}
 				if (data.Phase !== "RESULTS") {
 					resultsFrame.Visible = false;
 					winnerScreen.Visible = false;
 				}
 			}
 
-			lobbyMenuBtn.Visible = inLobby && !mainMenu.Visible;
 			voteFrame.Visible = data.Phase === "MAP_VOTING" && (inTourn || isQueued);
 			leaderboardFrame.Visible = inGameplay;
 			soupPanel.Visible = inGameplay;
@@ -2983,7 +3011,7 @@ export const UIController = {
 				countdownLabel.Visible = true;
 				const txt = tostring(data.Timer);
 				countdownLabel.Text = txt;
-				countdownLabel.TextColor3 = Color3.fromRGB(255, 226, 56);
+				countdownLabel.TextColor3 = Theme.GOLD;
 				if (txt !== lastCountdownText) {
 					lastCountdownText = txt;
 					countdownScale.Scale = 1.48;
@@ -3001,7 +3029,7 @@ export const UIController = {
 				countdownLabel.Visible = true;
 				const txt = "DON'T SPILL IT!";
 				countdownLabel.Text = txt;
-				countdownLabel.TextColor3 = Color3.fromRGB(86, 242, 98);
+				countdownLabel.TextColor3 = Theme.GREEN;
 				if (txt !== lastCountdownText) {
 					lastCountdownText = txt;
 					countdownScale.Scale = 1.42;
@@ -3024,7 +3052,7 @@ export const UIController = {
 
 		const showMilestoneBanner = (text: string, color?: Color3): void => {
 			milestoneBanner.Text = text;
-			milestoneBanner.TextColor3 = color ?? Color3.fromRGB(255, 226, 56);
+			milestoneBanner.TextColor3 = color ?? Theme.GOLD;
 			milestoneBanner.TextTransparency = 0;
 			milestoneBanner.Visible = true;
 			milestoneScale.Scale = 0.65;
@@ -3063,25 +3091,23 @@ export const UIController = {
 				.Play();
 			if (qualified) {
 				soupPctLabel.Text = "WIN!";
-				barGrad.Color = new ColorSequence(Color3.fromRGB(68, 232, 96), Color3.fromRGB(168, 255, 112));
+				barGrad.Color = new ColorSequence(Theme.GREEN, Theme.GREEN);
 			} else if (eliminated || pctValue <= 0) {
 				soupPctLabel.Text = "0%";
-				barGrad.Color = new ColorSequence(Color3.fromRGB(238, 48, 42), Color3.fromRGB(255, 112, 42));
+				barGrad.Color = new ColorSequence(Theme.RED, Theme.ORANGE);
 			} else {
 				soupPctLabel.Text = string.format("%d%%", math.floor(pctValue + 0.5));
 				if (pctValue > 55) {
-					barGrad.Color = new ColorSequence(Color3.fromRGB(76, 226, 48), Color3.fromRGB(246, 224, 48));
+					barGrad.Color = new ColorSequence(Theme.GREEN, Theme.GOLD);
 				} else if (pctValue > 25) {
-					barGrad.Color = new ColorSequence(Color3.fromRGB(255, 178, 28), Color3.fromRGB(255, 224, 62));
+					barGrad.Color = new ColorSequence(Theme.GOLD, Theme.GOLD);
 				} else {
-					barGrad.Color = new ColorSequence(Color3.fromRGB(242, 46, 38), Color3.fromRGB(255, 134, 34));
+					barGrad.Color = new ColorSequence(Theme.RED, Theme.ORANGE);
 				}
 			}
 			if (spillDelta !== undefined && spillDelta >= 1.5) {
-				meterInner.BackgroundColor3 = Color3.fromRGB(196, 46, 34);
-				tweenService
-					.Create(meterInner, new TweenInfo(0.28), { BackgroundColor3: Color3.fromRGB(96, 40, 22) })
-					.Play();
+				meterInner.BackgroundColor3 = Theme.RED;
+				tweenService.Create(meterInner, new TweenInfo(0.28), { BackgroundColor3: Theme.TROUGH }).Play();
 				// Crisp floating -X% spill feedback popup!
 				spillDeltaLbl.Text = string.format("-%d%%", math.max(1, math.floor(spillDelta + 0.5)));
 				spillDeltaLbl.Position = new UDim2(1, -116, 0, -14);
@@ -3139,11 +3165,11 @@ export const UIController = {
 				const rank = i + 1;
 				const f = new Instance("Frame");
 				f.Size = new UDim2(1, -8, 0, 44);
-				f.BackgroundColor3 = row.Qualified ? Color3.fromRGB(46, 86, 56) : Color3.fromRGB(68, 42, 54);
+				f.BackgroundColor3 = row.Qualified ? Theme.CARD : Theme.CARD;
 				f.ZIndex = 28;
 				f.Parent = listScroll;
 				Theme.AddCorner(f, 12);
-				Theme.AddStroke(f, 2.5, row.Qualified ? Color3.fromRGB(88, 224, 98) : Color3.fromRGB(224, 88, 78));
+				Theme.AddStroke(f, 2.5, row.Qualified ? Theme.GREEN : Theme.RED);
 
 				Theme.MakeText(
 					f,
@@ -3165,7 +3191,7 @@ export const UIController = {
 					new UDim2(0.41, 0, 0, 0),
 					Enum.Font.GothamBold,
 					13,
-					row.Qualified ? Color3.fromRGB(118, 246, 126) : Color3.fromRGB(255, 168, 158),
+					row.Qualified ? Theme.GREEN : Theme.ERROR,
 					Enum.TextXAlignment.Center,
 					0,
 					undefined,
@@ -3178,7 +3204,7 @@ export const UIController = {
 					new UDim2(0.7, 0, 0, 0),
 					Enum.Font.FredokaOne,
 					16,
-					Color3.fromRGB(255, 220, 72),
+					Theme.GOLD,
 					Enum.TextXAlignment.Right,
 					2,
 					Theme.DARK_OUTLINE,
@@ -3188,11 +3214,11 @@ export const UIController = {
 		};
 
 		const pushToast = (text: string, kind?: string): void => {
-			let bgCol = Color3.fromRGB(48, 148, 242);
-			if (kind === "Eliminated") bgCol = Color3.fromRGB(228, 46, 42);
-			else if (kind === "Qualified") bgCol = Color3.fromRGB(48, 194, 68);
-			else if (kind === "Checkpoint") bgCol = Color3.fromRGB(246, 184, 28);
-			else if (kind === "Warning") bgCol = Color3.fromRGB(242, 118, 28);
+			let bgCol = Theme.BLUE;
+			if (kind === "Eliminated") bgCol = Theme.RED;
+			else if (kind === "Qualified") bgCol = Theme.GREEN;
+			else if (kind === "Checkpoint") bgCol = Theme.GOLD;
+			else if (kind === "Warning") bgCol = Theme.ORANGE;
 			const toast = new Instance("Frame");
 			toast.Size = new UDim2(0, 256, 0, 38);
 			toast.BackgroundColor3 = bgCol;
@@ -3254,9 +3280,6 @@ export const UIController = {
 			RefreshParticipation(pulse?: boolean): void {
 				refreshParticipation(pulse);
 			},
-			SetMainMenuVisible(visible: boolean): void {
-				setMainMenuVisible(visible);
-			},
 			OpenSubModal(name: string): void {
 				openSubModal(name);
 			},
@@ -3280,6 +3303,10 @@ export const UIController = {
 			},
 		};
 
+		// Seed the lobby opt-in bar immediately so hiding the old start screen
+		// leaves visible HUD feedback on the very first frame, before the first
+		// replicated GameStateChanged packet arrives.
+		refreshParticipationBar(false);
 		return api;
 	},
 };

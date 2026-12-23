@@ -2,6 +2,7 @@ import { attachPressFeedback } from "shared/ui/press";
 import { RAIL_FONT } from "shared/ui/scale";
 import { applyElevation, ELEVATION_LEVELS } from "shared/ui/shadow";
 import { addTextSizeConstraint, outlineText, TITLE_OUTLINE_THICKNESS } from "shared/ui/text";
+import { chunkyDarkTheme } from "shared/ui/theme";
 
 // Placeholder. Rail card geometry. Depth is taken from the rail elevation
 // level so the face inset and native UIShadow offset stay in step; against a
@@ -11,9 +12,9 @@ import { addTextSizeConstraint, outlineText, TITLE_OUTLINE_THICKNESS } from "sha
 // amount, so the shadow remains inside the card's layout cell and disappears
 // when pressed.
 export const CHUNKY_DEPTH = ELEVATION_LEVELS.rail.offset.X.Offset;
-const CORNER_RADIUS = 8;
+const CORNER_RADIUS = 12;
 const BORDER_THICKNESS = 4;
-const OUTLINE_COLOR = Color3.fromRGB(20, 20, 20);
+const OUTLINE_COLOR = chunkyDarkTheme().colors.outline;
 const ICON_SIZE = 40;
 const ICON_TOP_GAP = 8;
 const TITLE_HEIGHT = 16;
@@ -86,6 +87,22 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 	// plate. It follows the face corner and is disabled in the pressed state,
 	// so selection still reads as depth without a second frame to keep aligned.
 	const shadow = applyElevation(front, "rail", options.shadowColor);
+
+	// A low-contrast top highlight band gives the saturated card face a
+	// polished arcade-cabinet bevel. It sits below the icon/title and fades
+	// into the face so the chunky silhouette stays readable on phone screens.
+	const highlight = new Instance("Frame");
+	highlight.Name = "Highlight";
+	highlight.Position = UDim2.fromScale(0.08, 0.055);
+	highlight.Size = new UDim2(0.84, 0, 0.2, 0);
+	highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255);
+	highlight.BackgroundTransparency = 0.8;
+	highlight.BorderSizePixel = 0;
+	highlight.ZIndex = z + 2;
+	highlight.Parent = front;
+	const highlightCorner = new Instance("UICorner");
+	highlightCorner.CornerRadius = new UDim(0, CORNER_RADIUS - 4);
+	highlightCorner.Parent = highlight;
 
 	const icon = new Instance("TextLabel");
 	icon.Name = "Icon";

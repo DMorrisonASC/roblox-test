@@ -1,6 +1,7 @@
 import { FONT } from "shared/ui/scale";
 import { applyElevation, ELEVATION_LEVELS } from "shared/ui/shadow";
 import { outlineText } from "shared/ui/text";
+import { chunkyDarkTheme } from "shared/ui/theme";
 
 // Controls inside a panel use a smaller version of the chunky depth arithmetic
 // than rail cards: the face is inset by the same depth as the native UIShadow
@@ -10,10 +11,11 @@ import { outlineText } from "shared/ui/text";
 // still eats into the visible strip (6 - 3/2), and below D = 2X the outline
 // would swallow the shadow and make the control read flat.
 
+const CHUNKY_THEME = chunkyDarkTheme();
 export const CHUNKY_CONTROL_DEPTH = ELEVATION_LEVELS.control.offset.X.Offset;
 export const CHUNKY_CONTROL_STROKE = 3;
-export const CHUNKY_CONTROL_CORNER = 8;
-export const CHUNKY_CONTROL_OUTLINE = Color3.fromRGB(20, 20, 20);
+export const CHUNKY_CONTROL_CORNER = 10;
+export const CHUNKY_CONTROL_OUTLINE = CHUNKY_THEME.colors.outline;
 export const CHUNKY_FACE_NAME = "Face";
 
 export interface ChunkyLabelOptions {
@@ -78,6 +80,24 @@ export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptio
 	faceStroke.Thickness = stroke;
 	faceStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 	faceStroke.Parent = face;
+
+	// A faint top sheen gives every pressable face the same arcade-cabinet
+	// polish as the rail cards and sheet itself. It is a non-interactive child
+	// of the face so it follows colour changes, presses, and corner radius
+	// automatically instead of being a sibling plate that can drift out of
+	// alignment.
+	const highlight = new Instance("Frame");
+	highlight.Name = "Highlight";
+	highlight.Position = new UDim2(0.07, 0, 0.065, 0);
+	highlight.Size = new UDim2(0.86, 0, 0.18, 0);
+	highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255);
+	highlight.BackgroundTransparency = 0.82;
+	highlight.BorderSizePixel = 0;
+	highlight.ZIndex = face.ZIndex + 1;
+	highlight.Parent = face;
+	const highlightCorner = new Instance("UICorner");
+	highlightCorner.CornerRadius = new UDim(0, math.max(2, corner - 4));
+	highlightCorner.Parent = highlight;
 
 	// The shadow is attached to the face so it moves, resizes and follows the
 	// face corner with it. The caller still supplies the same-hue color the

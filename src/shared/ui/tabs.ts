@@ -1,6 +1,6 @@
 import { applyChunkyChrome, ChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { attachPressFeedback } from "shared/ui/press";
-import { FONT, PANEL_TYPE, SPACING } from "shared/ui/scale";
+import { PANEL_TYPE, RAIL_FONT, SPACING } from "shared/ui/scale";
 import { Theme } from "shared/ui/theme";
 
 // Placeholder. Tab strip height. Fixed so the content band below never moves
@@ -111,7 +111,7 @@ export function TabStrip(options: TabStripOptions): Frame {
 				text: name,
 				textSize: PANEL_TYPE.body2.size,
 				color: name === current ? theme.colors.onAccent : theme.colors.textSecondary,
-				font: FONT,
+				font: RAIL_FONT,
 				zIndex: TAB_Z_INDEX + 2,
 				outline: true,
 			},

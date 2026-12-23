@@ -1,5 +1,5 @@
 import { attachPressFeedback } from "shared/ui/press";
-import { FONT, PANEL_TYPE, SPACING } from "shared/ui/scale";
+import { FONT, PANEL_TYPE, RAIL_FONT, SPACING } from "shared/ui/scale";
 import { applyElevation } from "shared/ui/shadow";
 import { outlineText } from "shared/ui/text";
 import { Theme } from "shared/ui/theme";
@@ -45,7 +45,7 @@ export function PanelHeader(options: PanelHeaderOptions): Frame {
 	heading.Size = new UDim2(1, -(CLOSE_BUTTON_SIZE + SPACING.sm), 1, 0);
 	heading.BackgroundTransparency = 1;
 	heading.BorderSizePixel = 0;
-	heading.Font = FONT;
+	heading.Font = RAIL_FONT;
 	heading.TextSize = scale.h6.size;
 	heading.TextColor3 = theme.colors.textPrimary;
 	heading.TextXAlignment = Enum.TextXAlignment.Left;
@@ -74,6 +74,11 @@ export function PanelHeader(options: PanelHeaderOptions): Frame {
 	const closeCorner = new Instance("UICorner");
 	closeCorner.CornerRadius = new UDim(1, 0);
 	closeCorner.Parent = close;
+	const closeStroke = new Instance("UIStroke");
+	closeStroke.Color = theme.colors.outline;
+	closeStroke.Thickness = 3;
+	closeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
+	closeStroke.Parent = close;
 	outlineText(close);
 	// The header close is a pill rather than a chunky face, so it does not go
 	// through applyChunkyChrome; it still calls the shared elevation helper

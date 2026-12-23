@@ -24,6 +24,7 @@ import {
 } from "shared/constants";
 import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
 import { Theme } from "client/dontSpillIt/uiThemeBuilder";
+import { attachPressFeedback } from "shared/ui/press";
 
 const players = game.GetService("Players");
 const runService = game.GetService("RunService");
@@ -190,7 +191,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	const backdrop = new Instance("Frame");
 	backdrop.Name = "CosmeticsBackdrop";
 	backdrop.Size = new UDim2(1, 0, 1, 0);
-	backdrop.BackgroundColor3 = Color3.fromRGB(16, 10, 26);
+	backdrop.BackgroundColor3 = Theme.TROUGH;
 	backdrop.BackgroundTransparency = 0.42;
 	backdrop.Visible = false;
 	backdrop.ZIndex = 40;
@@ -202,12 +203,12 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	outerBorder.AnchorPoint = new Vector2(0.5, 0.5);
 	outerBorder.Position = new UDim2(0.5, 0, 0.52, 0);
 	outerBorder.Size = new UDim2(0, 710, 0, 446);
-	outerBorder.BackgroundColor3 = Color3.fromRGB(255, 118, 138);
+	outerBorder.BackgroundColor3 = Theme.PANEL;
 	outerBorder.ZIndex = 42;
 	outerBorder.Parent = backdrop;
 	Theme.AddCorner(outerBorder, 26);
-	Theme.AddStroke(outerBorder, 4.5, Color3.fromRGB(54, 18, 36));
-	Theme.AddGradient(outerBorder, Color3.fromRGB(255, 118, 142), Color3.fromRGB(154, 86, 174), 125);
+	Theme.AddStroke(outerBorder, 4.5, Theme.DARK_OUTLINE);
+	Theme.AddGradient(outerBorder, Theme.PANEL, Theme.TROUGH, 125);
 
 	// Deep dark plum-indigo interior panel
 	const modal = new Instance("Frame");
@@ -215,30 +216,34 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	modal.AnchorPoint = new Vector2(0.5, 0.5);
 	modal.Position = new UDim2(0.5, 0, 0.5, 0);
 	modal.Size = new UDim2(1, -12, 1, -12);
-	modal.BackgroundColor3 = Color3.fromRGB(48, 38, 66);
+	modal.BackgroundColor3 = Theme.PANEL;
 	modal.ZIndex = 43;
 	modal.Parent = outerBorder;
 	Theme.AddCorner(modal, 22);
-	Theme.AddGradient(modal, Color3.fromRGB(56, 44, 78), Color3.fromRGB(32, 26, 48), 90);
+	Theme.AddGradient(modal, Theme.PANEL, Theme.TROUGH, 90);
 
-	// Top-Left Overlapping Red COSMETICS Header Pill
+	// Top-Left Overlapping COSMETICS Header
+	// This is a static title, not a tab or button. The saturated red glossy
+	// pill made it read as the primary action and pulled attention away from
+	// the real category buttons and EQUIP control, so it now uses the same
+	// matte charcoal heading face as the admin and store panels. The gold
+	// badge icon keeps the locker's identity without implying a click target.
 	const headerPill = new Instance("Frame");
 	headerPill.Name = "CosmeticsHeader";
 	headerPill.Position = new UDim2(0, 14, 0, -24);
 	headerPill.Size = new UDim2(0, 258, 0, 56);
-	headerPill.BackgroundColor3 = Color3.fromRGB(244, 48, 42);
+	headerPill.BackgroundColor3 = Theme.CARD;
 	headerPill.ZIndex = 48;
 	headerPill.Parent = outerBorder;
 	Theme.AddCorner(headerPill, 22);
 	Theme.AddStroke(headerPill, 4, Theme.DARK_OUTLINE);
-	Theme.AddGradient(headerPill, Theme.RED_TOP, Theme.RED_BOT, 90);
-	Theme.AddGloss(headerPill, 0.36, 0.72, 16);
+	Theme.AddGradient(headerPill, Theme.CARD, Theme.PANEL, 90);
 
 	// Golden badge icon inside red header
 	const hdrBadge = new Instance("Frame");
 	hdrBadge.Position = new UDim2(0, 10, 0.5, -18);
 	hdrBadge.Size = new UDim2(0, 36, 0, 36);
-	hdrBadge.BackgroundColor3 = Color3.fromRGB(255, 198, 42);
+	hdrBadge.BackgroundColor3 = Theme.GOLD;
 	hdrBadge.ZIndex = 50;
 	hdrBadge.Parent = headerPill;
 	Theme.AddCorner(hdrBadge, 10);
@@ -264,13 +269,18 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	closeBtn.Name = "CloseBtn";
 	closeBtn.Position = new UDim2(1, -44, 0, -22);
 	closeBtn.Size = new UDim2(0, 52, 0, 52);
-	closeBtn.BackgroundColor3 = Color3.fromRGB(246, 52, 46);
+	closeBtn.BackgroundColor3 = Theme.RED;
 	closeBtn.Text = "";
+	// The shared press scale replaces the engine's default button tint so
+	// every chunky control responds with the same movement language.
+	closeBtn.AutoButtonColor = false;
 	closeBtn.ZIndex = 50;
 	closeBtn.Parent = outerBorder;
 	Theme.AddCorner(closeBtn, 999);
-	Theme.AddStroke(closeBtn, 4, Color3.fromRGB(255, 245, 240));
+	Theme.AddStroke(closeBtn, 4, Theme.BORDER);
 	Theme.AddGradient(closeBtn, Theme.RED_TOP, Theme.RED_BOT, 90);
+	Theme.AddGloss(closeBtn, 0.34, 0.72, 18);
+	attachPressFeedback(closeBtn);
 	Theme.MakeText(
 		closeBtn,
 		"X",
@@ -290,11 +300,11 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	sidebar.Name = "CategorySidebar";
 	sidebar.Position = new UDim2(0, 14, 0, 44);
 	sidebar.Size = new UDim2(0, 148, 1, -60);
-	sidebar.BackgroundColor3 = Color3.fromRGB(36, 28, 52);
+	sidebar.BackgroundColor3 = Theme.SURFACE;
 	sidebar.ZIndex = 44;
 	sidebar.Parent = modal;
 	Theme.AddCorner(sidebar, 16);
-	Theme.AddStroke(sidebar, 2, Color3.fromRGB(78, 66, 104));
+	Theme.AddStroke(sidebar, 2, Theme.BORDER);
 
 	const sideLayout = new Instance("UIListLayout");
 	sideLayout.Padding = new UDim(0, 10);
@@ -312,14 +322,14 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	gridScroll.Name = "ItemGrid";
 	gridScroll.Position = new UDim2(0, 174, 0, 44);
 	gridScroll.Size = new UDim2(0, 306, 1, -60);
-	gridScroll.BackgroundColor3 = Color3.fromRGB(36, 28, 52);
+	gridScroll.BackgroundColor3 = Theme.SURFACE;
 	gridScroll.ScrollBarThickness = 5;
 	gridScroll.CanvasSize = new UDim2(0, 0, 0, 0);
 	gridScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y;
 	gridScroll.ZIndex = 44;
 	gridScroll.Parent = modal;
 	Theme.AddCorner(gridScroll, 16);
-	Theme.AddStroke(gridScroll, 2, Color3.fromRGB(78, 66, 104));
+	Theme.AddStroke(gridScroll, 2, Theme.BORDER);
 
 	const gridLayout = new Instance("UIGridLayout");
 	gridLayout.CellSize = new UDim2(0, 88, 0, 88);
@@ -338,20 +348,20 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	previewPane.Name = "PreviewPane";
 	previewPane.Position = new UDim2(0, 492, 0, 44);
 	previewPane.Size = new UDim2(0, 194, 1, -60);
-	previewPane.BackgroundColor3 = Color3.fromRGB(44, 34, 62);
+	previewPane.BackgroundColor3 = Theme.CARD;
 	previewPane.ClipsDescendants = true;
 	previewPane.ZIndex = 44;
 	previewPane.Parent = modal;
 	Theme.AddCorner(previewPane, 16);
-	Theme.AddStroke(previewPane, 2, Color3.fromRGB(92, 74, 122));
-	Theme.AddGradient(previewPane, Color3.fromRGB(72, 48, 86), Color3.fromRGB(38, 28, 56), 90);
+	Theme.AddStroke(previewPane, 2, Theme.BORDER);
+	Theme.AddGradient(previewPane, Theme.PANEL, Theme.TROUGH, 90);
 
 	// Soft warm golden spotlight behind the large preview item!
 	const glowCircle = new Instance("Frame");
 	glowCircle.AnchorPoint = new Vector2(0.5, 0.5);
 	glowCircle.Position = new UDim2(0.5, 0, 0.4, 0);
 	glowCircle.Size = new UDim2(0, 152, 0, 152);
-	glowCircle.BackgroundColor3 = Color3.fromRGB(255, 196, 108);
+	glowCircle.BackgroundColor3 = Theme.GOLD;
 	glowCircle.BackgroundTransparency = 0.72;
 	glowCircle.BorderSizePixel = 0;
 	glowCircle.ZIndex = 45;
@@ -372,7 +382,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			new UDim2(sp.x, 0, sp.y, 0),
 			Enum.Font.FredokaOne,
 			sp.s,
-			Color3.fromRGB(255, 242, 188),
+			Theme.GOLD,
 			Enum.TextXAlignment.Center,
 			0,
 			undefined,
@@ -410,7 +420,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 		new UDim2(0, 8, 1, -78),
 		Enum.Font.GothamBold,
 		11,
-		Color3.fromRGB(224, 210, 242),
+		Theme.TEXT_SECONDARY,
 		Enum.TextXAlignment.Center,
 		0,
 		undefined,
@@ -423,14 +433,16 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	equipBtn.AnchorPoint = new Vector2(0.5, 1);
 	equipBtn.Position = new UDim2(0.5, 0, 1, -14);
 	equipBtn.Size = new UDim2(1, -24, 0, 48);
-	equipBtn.BackgroundColor3 = Color3.fromRGB(54, 212, 68);
+	equipBtn.BackgroundColor3 = Theme.GREEN;
 	equipBtn.Text = "";
+	equipBtn.AutoButtonColor = false;
 	equipBtn.ZIndex = 48;
 	equipBtn.Parent = previewPane;
 	Theme.AddCorner(equipBtn, 16);
-	const equipStroke = Theme.AddStroke(equipBtn, 3.5, Color3.fromRGB(24, 86, 28));
+	const equipStroke = Theme.AddStroke(equipBtn, 3.5, Theme.DARK_OUTLINE);
 	const equipGrad = Theme.AddGradient(equipBtn, Theme.GREEN_TOP, Theme.GREEN_BOT, 90);
 	Theme.AddGloss(equipBtn, 0.36, 0.68, 12);
+	attachPressFeedback(equipBtn);
 	const equipLbl = Theme.MakeText(
 		equipBtn,
 		"Equipped",
@@ -441,7 +453,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 		Color3.fromRGB(255, 255, 255),
 		Enum.TextXAlignment.Center,
 		2.5,
-		Color3.fromRGB(22, 68, 24),
+		Theme.DARK_OUTLINE,
 		50,
 	);
 
@@ -521,15 +533,15 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			orb.AnchorPoint = new Vector2(0.5, 0.5);
 			orb.Position = new UDim2(0.5, 0, 0.5, 0);
 			orb.Size = new UDim2(0, 110, 0, 110);
-			orb.BackgroundColor3 = trail !== undefined ? trail.ColorA : Color3.fromRGB(255, 214, 72);
+			orb.BackgroundColor3 = trail !== undefined ? trail.ColorA : Theme.GOLD;
 			orb.ZIndex = 47;
 			orb.Parent = previewHolder;
 			Theme.AddCorner(orb, 999);
 			Theme.AddStroke(orb, 4, Color3.fromRGB(255, 255, 255));
 			Theme.AddGradient(
 				orb,
-				trail !== undefined ? trail.ColorA : Color3.fromRGB(255, 232, 108),
-				trail !== undefined ? trail.ColorB : Color3.fromRGB(255, 132, 24),
+				trail !== undefined ? trail.ColorA : Theme.GOLD,
+				trail !== undefined ? trail.ColorB : Theme.ORANGE,
 				45,
 			);
 			Theme.MakeText(
@@ -551,7 +563,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			badge.Position = new UDim2(0.5, 0, 0.5, 0);
 			badge.Size = new UDim2(0, 110, 0, 110);
 			const emote = itemId !== undefined ? CosmeticsCatalog.Emotes.get(itemId) : undefined;
-			badge.BackgroundColor3 = emote !== undefined ? emote.IconColor : Color3.fromRGB(255, 214, 72);
+			badge.BackgroundColor3 = emote !== undefined ? emote.IconColor : Theme.GOLD;
 			badge.ZIndex = 47;
 			badge.Parent = previewHolder;
 			Theme.AddCorner(badge, 26);
@@ -574,17 +586,17 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 
 		if (equipped) {
 			equipGrad.Color = new ColorSequence(Theme.GREEN_TOP, Theme.GREEN_BOT);
-			equipStroke.Color = Color3.fromRGB(24, 86, 28);
+			equipStroke.Color = Theme.DARK_OUTLINE;
 			equipLbl.Text = "Equipped";
 			equipBtn.Active = false;
 		} else if (unlocked) {
 			equipGrad.Color = new ColorSequence(Theme.YELLOW_TOP, Theme.YELLOW_BOT);
-			equipStroke.Color = Color3.fromRGB(118, 56, 12);
+			equipStroke.Color = Theme.DARK_OUTLINE;
 			equipLbl.Text = "Equip";
 			equipBtn.Active = true;
 		} else {
-			equipGrad.Color = new ColorSequence(Color3.fromRGB(132, 138, 158), Color3.fromRGB(88, 94, 114));
-			equipStroke.Color = Color3.fromRGB(48, 52, 68);
+			equipGrad.Color = new ColorSequence(Theme.TEXT_DISABLED, Theme.PANEL);
+			equipStroke.Color = Theme.DARK_OUTLINE;
 			equipLbl.Text = "Locked";
 			equipBtn.Active = false;
 		}
@@ -610,9 +622,9 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			const active = idx === currentCatIndex;
 			info.grad.Color = active
 				? new ColorSequence(Theme.YELLOW_TOP, Theme.YELLOW_BOT)
-				: new ColorSequence(Color3.fromRGB(64, 52, 86), Color3.fromRGB(44, 36, 62));
-			info.stroke.Color = active ? Color3.fromRGB(255, 242, 180) : Color3.fromRGB(88, 76, 114);
-			info.label.TextColor3 = active ? Color3.fromRGB(66, 28, 12) : Color3.fromRGB(244, 242, 252);
+				: new ColorSequence(Theme.CARD, Theme.CARD);
+			info.stroke.Color = active ? Theme.GOLD : Theme.BORDER;
+			info.label.TextColor3 = active ? Theme.DARK_OUTLINE : Theme.TEXT_SECONDARY;
 		}
 
 		// Clear & rebuild 3-column item grid
@@ -631,21 +643,23 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			const slot = new Instance("TextButton");
 			slot.Name = "Slot_" + itemId;
 			slot.LayoutOrder = orderIndex + 1;
-			slot.BackgroundColor3 = selected ? Color3.fromRGB(92, 74, 46) : Color3.fromRGB(48, 38, 68);
+			slot.BackgroundColor3 = selected ? Theme.DARK_OUTLINE : Theme.PANEL;
 			slot.Text = "";
+			slot.AutoButtonColor = false;
 			slot.ZIndex = 45;
 			slot.Parent = gridScroll;
 			Theme.AddCorner(slot, 14);
-			Theme.AddStroke(
-				slot,
-				selected ? 4 : 2,
-				selected ? Color3.fromRGB(255, 214, 48) : Color3.fromRGB(86, 74, 112),
-			);
+			Theme.AddStroke(slot, selected ? 4 : 2, selected ? Theme.GOLD : Theme.BORDER);
 			if (selected) {
-				Theme.AddGradient(slot, Color3.fromRGB(162, 128, 42), Color3.fromRGB(78, 56, 26), 90);
+				Theme.AddGradient(slot, Theme.DARK_OUTLINE, Theme.DARK_OUTLINE, 90);
 			} else {
-				Theme.AddGradient(slot, Color3.fromRGB(60, 48, 82), Color3.fromRGB(38, 30, 56), 90);
+				Theme.AddGradient(slot, Theme.PANEL, Theme.TROUGH, 90);
 			}
+			// Item tiles are selectable controls: the gloss strip and press
+			// scale separate them from the matte category frame and preview
+			// art, so a tile reads as something the player can pick.
+			Theme.AddGloss(slot, 0.32, 0.78, 12);
+			attachPressFeedback(slot);
 
 			// Slot graphic preview
 			if (cat.id === "Bowls") {
@@ -672,15 +686,15 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 				sw.AnchorPoint = new Vector2(0.5, 0.5);
 				sw.Position = new UDim2(0.5, 0, 0.5, 0);
 				sw.Size = new UDim2(0, 52, 0, 52);
-				sw.BackgroundColor3 = trail !== undefined ? trail.ColorA : Color3.fromRGB(255, 214, 62);
+				sw.BackgroundColor3 = trail !== undefined ? trail.ColorA : Theme.GOLD;
 				sw.ZIndex = 46;
 				sw.Parent = slot;
 				Theme.AddCorner(sw, 999);
 				Theme.AddStroke(sw, 3, Color3.fromRGB(255, 255, 255));
 				Theme.AddGradient(
 					sw,
-					trail !== undefined ? trail.ColorA : Color3.fromRGB(255, 214, 62),
-					trail !== undefined ? trail.ColorB : Color3.fromRGB(255, 132, 24),
+					trail !== undefined ? trail.ColorA : Theme.GOLD,
+					trail !== undefined ? trail.ColorB : Theme.ORANGE,
 					45,
 				);
 				Theme.MakeText(
@@ -702,7 +716,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 				sw.AnchorPoint = new Vector2(0.5, 0.5);
 				sw.Position = new UDim2(0.5, 0, 0.5, 0);
 				sw.Size = new UDim2(0, 52, 0, 52);
-				sw.BackgroundColor3 = emote !== undefined ? emote.IconColor : Color3.fromRGB(255, 206, 62);
+				sw.BackgroundColor3 = emote !== undefined ? emote.IconColor : Theme.GOLD;
 				sw.ZIndex = 46;
 				sw.Parent = slot;
 				Theme.AddCorner(sw, 14);
@@ -733,14 +747,14 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 					new UDim2(0.12, 0, 1, -22),
 					Enum.Font.FredokaOne,
 					10,
-					Color3.fromRGB(230, 232, 242),
+					Theme.TEXT_SECONDARY,
 					Enum.TextXAlignment.Center,
 					1.5,
-					Color3.fromRGB(24, 18, 36),
+					Theme.TROUGH,
 					49,
 				);
 				lockPill.BackgroundTransparency = 0.25;
-				lockPill.BackgroundColor3 = Color3.fromRGB(26, 20, 38);
+				lockPill.BackgroundColor3 = Theme.TROUGH;
 				Theme.AddCorner(lockPill, 6);
 			}
 
@@ -768,13 +782,16 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 		btn.Name = "Tab_" + cat.id;
 		btn.LayoutOrder = idx + 1;
 		btn.Size = new UDim2(1, 0, 0, 52);
-		btn.BackgroundColor3 = Color3.fromRGB(56, 46, 78);
+		btn.BackgroundColor3 = Theme.CARD;
 		btn.Text = "";
+		btn.AutoButtonColor = false;
 		btn.ZIndex = 45;
 		btn.Parent = sidebar;
 		Theme.AddCorner(btn, 14);
-		const st = Theme.AddStroke(btn, 2.5, Color3.fromRGB(88, 76, 114));
-		const gr = Theme.AddGradient(btn, Color3.fromRGB(64, 52, 86), Color3.fromRGB(44, 36, 62), 90);
+		const st = Theme.AddStroke(btn, 2.5, Theme.BORDER);
+		const gr = Theme.AddGradient(btn, Theme.CARD, Theme.CARD, 90);
+		Theme.AddGloss(btn, 0.3, 0.8, 12);
+		attachPressFeedback(btn);
 
 		Theme.BuildIcon(btn, cat.id, 28, new UDim2(0, 10, 0.5, -14), 46);
 		const lbl = Theme.MakeText(
@@ -784,7 +801,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			new UDim2(0, 44, 0, 0),
 			Enum.Font.FredokaOne,
 			18,
-			Color3.fromRGB(244, 242, 252),
+			Theme.TEXT_SECONDARY,
 			Enum.TextXAlignment.Left,
 			0,
 			undefined,
