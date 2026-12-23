@@ -1,8 +1,11 @@
+import { applyElevation } from "shared/ui/shadow";
+
 // Placeholder. Panel geometry. A panel is a surface, not a control: one face,
-// one thick outline, one corner radius, and deliberately no shadow plate. An
+// one thick outline, one corner radius, and a native UIShadow child attached
+// by the shared elevation helper. There is still no sibling shadow plate: an
 // offset plate inside an auto-sized container makes the container measure the
-// overhang and leaves a sliver, so the plate is removed rather than set to
-// zero.
+// overhang and leaves a sliver, while a UIShadow moves and resizes with the
+// surface, follows its corner, and does not participate in layout.
 export const CHUNKY_PANEL_STROKE = 6;
 export const CHUNKY_PANEL_CORNER = 12;
 export const CHUNKY_PANEL_FACE = Color3.fromRGB(52, 52, 58);
@@ -40,6 +43,15 @@ export function buildChunkyPanel(options: ChunkyPanelOptions): ChunkyPanel {
 	}
 	frame.Parent = options.parent;
 
+	// The wrapper stays transparent; its UICorner exists only so the native
+	// shadow attached below follows the sheet's rounded silhouette. The
+	// surface keeps its own corner for the face, border and optional content
+	// clipping. Keeping elevation on the wrapper also means a clipped surface
+	// (the Inventory sheet) cannot cut its own sheet shadow.
+	const frameCorner = new Instance("UICorner");
+	frameCorner.CornerRadius = new UDim(0, radius);
+	frameCorner.Parent = frame;
+
 	const surface = new Instance("Frame");
 	surface.Name = "Surface";
 	surface.Position = UDim2.fromScale(0, 0);
@@ -68,6 +80,11 @@ export function buildChunkyPanel(options: ChunkyPanelOptions): ChunkyPanel {
 	stroke.Thickness = CHUNKY_PANEL_STROKE;
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 	stroke.Parent = surface;
+
+	// Attach elevation to the positioned wrapper rather than the surface: the
+	// modifier rides the panel's Size (including auto-height resolution) and is
+	// outside any surface clipping. There is still no separate backdrop Frame.
+	applyElevation(frame, "overlay");
 
 	return { frame, surface };
 }

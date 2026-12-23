@@ -544,24 +544,38 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 		});
 		const ring = addChunkyRing(chrome.face, tint, HAIRLINE);
 
+		// The rarity ring is a full-face overlay Frame. Putting the row's
+		// UIListLayout directly on the face would make the layout measure that
+		// full-size Ring as its first cell and push the token, name and count
+		// off the right edge (leaving blank bars with clipped coloured squares
+		// in Studio). Keep the overlay and the laid-out row content in sibling
+		// subtrees so the layout only ever measures the content children.
+		const content = new Instance("Frame");
+		content.Name = "Content";
+		content.Size = UDim2.fromScale(1, 1);
+		content.BackgroundTransparency = 1;
+		content.BorderSizePixel = 0;
+		content.ZIndex = chrome.face.ZIndex + 1;
+		content.Parent = chrome.face;
+
 		const facePadding = new Instance("UIPadding");
 		facePadding.PaddingLeft = new UDim(0, SPACING.sm);
 		facePadding.PaddingRight = new UDim(0, SPACING.sm);
-		facePadding.Parent = chrome.face;
+		facePadding.Parent = content;
 
 		const faceLayout = new Instance("UIListLayout");
 		faceLayout.FillDirection = Enum.FillDirection.Horizontal;
 		faceLayout.VerticalAlignment = Enum.VerticalAlignment.Center;
 		faceLayout.SortOrder = Enum.SortOrder.LayoutOrder;
 		faceLayout.Padding = new UDim(0, SPACING.sm);
-		faceLayout.Parent = chrome.face;
+		faceLayout.Parent = content;
 
 		createPowerToken({
-			parent: chrome.face,
+			parent: content,
 			powerId: power.id,
 			rarity: power.rarity,
 			size: FUSION_TOKEN,
-			zIndex: chrome.face.ZIndex + 2,
+			zIndex: content.ZIndex + 1,
 			centered: false,
 			layoutOrder: 1,
 		});
@@ -574,7 +588,7 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 			truncate: true,
 			layoutOrder: 2,
 			zIndex: LABEL_Z_INDEX,
-			parent: chrome.face,
+			parent: content,
 		});
 		const nameFlex = new Instance("UIFlexItem");
 		nameFlex.FlexMode = Enum.UIFlexMode.Fill;
@@ -589,7 +603,7 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 			xAlignment: Enum.TextXAlignment.Right,
 			layoutOrder: 3,
 			zIndex: LABEL_Z_INDEX,
-			parent: chrome.face,
+			parent: content,
 		});
 		countLabel.AutomaticSize = Enum.AutomaticSize.X;
 
@@ -608,7 +622,7 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 			const selected = entry.power.id === inspectPowerId;
 			const fill = selected ? theme.colors.accent : theme.paint.card.color;
 			entry.chrome.face.BackgroundColor3 = fill;
-			entry.chrome.shadow.BackgroundColor3 = shadowOf(fill);
+			entry.chrome.shadow.Color = shadowOf(fill);
 			entry.art.BackgroundTransparency = selected ? 0.72 : 0.84;
 			entry.nameLabel.TextColor3 = selected ? theme.colors.onAccent : theme.colors.textPrimary;
 			entry.countLabel.TextColor3 = selected ? theme.colors.onAccent : theme.colors.textPrimary;
@@ -640,7 +654,7 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 			const selected = entry.power.id === fusionMaterialId;
 			const fill = selected ? theme.colors.accent : theme.paint.card.color;
 			entry.chrome.face.BackgroundColor3 = fill;
-			entry.chrome.shadow.BackgroundColor3 = shadowOf(fill);
+			entry.chrome.shadow.Color = shadowOf(fill);
 			entry.nameLabel.TextColor3 = selected ? theme.colors.onAccent : theme.colors.textPrimary;
 			entry.countLabel.TextColor3 = selected ? theme.colors.onAccent : theme.colors.textSecondary;
 			setRingThickness(entry.ring, selected ? 2 : HAIRLINE);

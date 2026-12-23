@@ -1,5 +1,6 @@
 import { attachPressFeedback } from "shared/ui/press";
 import { FONT, PANEL_TYPE, SPACING } from "shared/ui/scale";
+import { applyElevation } from "shared/ui/shadow";
 import { outlineText } from "shared/ui/text";
 import { Theme } from "shared/ui/theme";
 
@@ -74,6 +75,11 @@ export function PanelHeader(options: PanelHeaderOptions): Frame {
 	closeCorner.CornerRadius = new UDim(1, 0);
 	closeCorner.Parent = close;
 	outlineText(close);
+	// The header close is a pill rather than a chunky face, so it does not go
+	// through applyChunkyChrome; it still calls the shared elevation helper
+	// directly so every interactive button in the sheet has native depth and
+	// no local UIShadow creation leaks into the header builder.
+	applyElevation(close, "control");
 	attachPressFeedback(close);
 	close.Activated.Connect(options.onClose);
 

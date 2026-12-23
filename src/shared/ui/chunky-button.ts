@@ -1,11 +1,16 @@
 import { attachPressFeedback } from "shared/ui/press";
 import { RAIL_FONT } from "shared/ui/scale";
+import { applyElevation, ELEVATION_LEVELS } from "shared/ui/shadow";
 import { addTextSizeConstraint, outlineText, TITLE_OUTLINE_THICKNESS } from "shared/ui/text";
 
-// Placeholder. Rail card geometry. Depth 8 against a 4 px stroke leaves a
-// 6 px visible shadow strip (8 - 4/2); D >= 2X is what stops the outline
-// eating the shadow and making the card read flat.
-export const CHUNKY_DEPTH = 8;
+// Placeholder. Rail card geometry. Depth is taken from the rail elevation
+// level so the face inset and native UIShadow offset stay in step; against a
+// 4 px stroke it leaves a 6 px visible shadow strip (8 - 4/2), and D >= 2X is
+// what stops the outline eating the shadow and making the card read flat. The
+// face is inset by this depth and the UIShadow child is offset by the same
+// amount, so the shadow remains inside the card's layout cell and disappears
+// when pressed.
+export const CHUNKY_DEPTH = ELEVATION_LEVELS.rail.offset.X.Offset;
 const CORNER_RADIUS = 8;
 const BORDER_THICKNESS = 4;
 const OUTLINE_COLOR = Color3.fromRGB(20, 20, 20);
@@ -34,13 +39,15 @@ export interface ChunkyButtonOptions {
 export interface ChunkyButton {
 	readonly root: TextButton;
 	readonly front: Frame;
-	readonly back: Frame;
+	/** The native UIShadow child; exposed for callers that retint the card. */
+	readonly shadow: UIShadow;
 	readonly setRaised: (raised: boolean) => void;
 }
 
-// The rail's poster card: transparent cell, darker shadow plate, bright face
-// inset on the bottom/right, thick outline, fixed icon slot, and a bottom
-// title band whose TextScaled label is capped by a UITextSizeConstraint.
+// The rail's poster card: transparent cell, bright face inset on the
+// bottom/right, native UIShadow child for depth, thick outline, fixed icon
+// slot, and a bottom title band whose TextScaled label is capped by a
+// UITextSizeConstraint.
 export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 	const z = options.zIndex ?? 1;
 
@@ -56,19 +63,6 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 		root.LayoutOrder = options.layoutOrder;
 	}
 	root.Parent = options.parent;
-
-	const back = new Instance("Frame");
-	back.Name = "Shadow";
-	back.Position = UDim2.fromScale(0, 0);
-	back.Size = UDim2.fromScale(1, 1);
-	back.BackgroundColor3 = options.shadowColor;
-	back.BorderSizePixel = 0;
-	back.ZIndex = z;
-	back.Parent = root;
-
-	const backCorner = new Instance("UICorner");
-	backCorner.CornerRadius = new UDim(0, CORNER_RADIUS);
-	backCorner.Parent = back;
 
 	const front = new Instance("Frame");
 	front.Name = "Face";
@@ -87,6 +81,11 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 	frontStroke.Thickness = BORDER_THICKNESS;
 	frontStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 	frontStroke.Parent = front;
+
+	// The rail's shadow is a native child of the face, not a separate back
+	// plate. It follows the face corner and is disabled in the pressed state,
+	// so selection still reads as depth without a second frame to keep aligned.
+	const shadow = applyElevation(front, "rail", options.shadowColor);
 
 	const icon = new Instance("TextLabel");
 	icon.Name = "Icon";
@@ -126,14 +125,15 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 
 	const setRaised = (raised: boolean) => {
 		front.Position = UDim2.fromScale(0, 0);
-		// Pressed means the face grows flush with the shadow plate; it must
-		// cover the plate, not slide over it and leave an L-shaped strip.
+		// Pressed means the face grows flush and the shadow is disabled; it
+		// must grow rather than slide so no L-shaped strip is left behind.
 		front.Size = raised ? new UDim2(1, -CHUNKY_DEPTH, 1, -CHUNKY_DEPTH) : UDim2.fromScale(1, 1);
+		shadow.Enabled = raised;
 	};
 	setRaised(true);
 
 	attachPressFeedback(root);
 	root.Activated.Connect(options.onActivated);
 
-	return { root, front, back, setRaised };
+	return { root, front, shadow, setRaised };
 }

@@ -68,7 +68,7 @@ export function TabStrip(options: TabStripOptions): Frame {
 			}
 			const fill = isSelected ? theme.colors.accent : theme.paint.trough.color;
 			chrome.face.BackgroundColor3 = fill;
-			chrome.shadow.BackgroundColor3 = shadowOf(fill);
+			chrome.shadow.Color = shadowOf(fill);
 			if (chrome.label !== undefined) {
 				chrome.label.TextColor3 = isSelected ? theme.colors.onAccent : theme.colors.textSecondary;
 			}

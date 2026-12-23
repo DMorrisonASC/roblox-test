@@ -1,12 +1,16 @@
 import { FONT } from "shared/ui/scale";
+import { applyElevation, ELEVATION_LEVELS } from "shared/ui/shadow";
 import { outlineText } from "shared/ui/text";
 
-// Controls inside a panel use a smaller version of the offset-plate
-// arithmetic than rail cards: depth 6 against a 3 px stroke leaves a visible
-// 4.5 px shadow strip (6 - 3/2). Below D = 2X the outline eats the shadow and
-// the control reads flat, which is the failure this constant pair prevents.
+// Controls inside a panel use a smaller version of the chunky depth arithmetic
+// than rail cards: the face is inset by the same depth as the native UIShadow
+// offset, so the shadow stays within the control's own layout cell. Deriving
+// the inset from the elevation table keeps the face and the UIShadow offset
+// in step when the table is retuned; with a 3 px outline, half the stroke
+// still eats into the visible strip (6 - 3/2), and below D = 2X the outline
+// would swallow the shadow and make the control read flat.
 
-export const CHUNKY_CONTROL_DEPTH = 6;
+export const CHUNKY_CONTROL_DEPTH = ELEVATION_LEVELS.control.offset.X.Offset;
 export const CHUNKY_CONTROL_STROKE = 3;
 export const CHUNKY_CONTROL_CORNER = 8;
 export const CHUNKY_CONTROL_OUTLINE = Color3.fromRGB(20, 20, 20);
@@ -23,9 +27,9 @@ export interface ChunkyLabelOptions {
 
 export interface ChunkyChromeOptions {
 	readonly color: Color3;
+	/** The face-derived darker hue for the control's same-hue shadow. */
 	readonly shadowColor: Color3;
 	readonly zIndex: number;
-	readonly depth?: number;
 	readonly stroke?: number;
 	readonly corner?: number;
 	readonly label?: ChunkyLabelOptions;
@@ -33,19 +37,20 @@ export interface ChunkyChromeOptions {
 
 export interface ChunkyChrome {
 	readonly button: TextButton;
-	readonly shadow: Frame;
+	/** The native UIShadow child; exposed so color/raised state can be updated. */
+	readonly shadow: UIShadow;
 	readonly face: Frame;
 	readonly label?: TextLabel;
 	readonly setRaised: (raised: boolean) => void;
 }
 
-// Inverts a button's stack: the button becomes a transparent hit area, a
-// darker plate fills the cell, and the face is inset on its bottom/right so
-// the plate shows as a one-sided shadow strip. The face grows to fill the
-// cell when pressed; it must grow rather than slide so no L-shaped shadow is
-// left behind.
+// The button is a transparent hit area and the face is inset on its
+// bottom/right. A native UIShadow child of the face, offset by the same depth,
+// supplies the one-sided shadow strip without a separate plate Frame. The
+// face grows to fill the cell when pressed and the shadow is disabled; it
+// must grow rather than slide so no L-shaped strip is left behind.
 export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptions): ChunkyChrome {
-	const depth = options.depth ?? CHUNKY_CONTROL_DEPTH;
+	const depth = CHUNKY_CONTROL_DEPTH;
 	const stroke = options.stroke ?? CHUNKY_CONTROL_STROKE;
 	const corner = options.corner ?? CHUNKY_CONTROL_CORNER;
 	const z = options.zIndex;
@@ -54,19 +59,6 @@ export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptio
 	button.BorderSizePixel = 0;
 	button.AutoButtonColor = false;
 	button.Text = "";
-
-	const shadow = new Instance("Frame");
-	shadow.Name = "Chunk";
-	shadow.Position = UDim2.fromScale(0, 0);
-	shadow.Size = UDim2.fromScale(1, 1);
-	shadow.BackgroundColor3 = options.shadowColor;
-	shadow.BorderSizePixel = 0;
-	shadow.ZIndex = z;
-	shadow.Parent = button;
-
-	const shadowCorner = new Instance("UICorner");
-	shadowCorner.CornerRadius = new UDim(0, corner);
-	shadowCorner.Parent = shadow;
 
 	const face = new Instance("Frame");
 	face.Name = CHUNKY_FACE_NAME;
@@ -86,6 +78,12 @@ export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptio
 	faceStroke.Thickness = stroke;
 	faceStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 	faceStroke.Parent = face;
+
+	// The shadow is attached to the face so it moves, resizes and follows the
+	// face corner with it. The caller still supplies the same-hue color the
+	// chunky controls used for their old plates; neutral black is the sheet's
+	// default in the elevation table, not the card identity.
+	const shadow = applyElevation(face, "control", options.shadowColor);
 
 	let label: TextLabel | undefined;
 	const labelOptions = options.label;
@@ -116,6 +114,7 @@ export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptio
 	const setRaised = (raised: boolean) => {
 		face.Position = UDim2.fromScale(0, 0);
 		face.Size = raised ? new UDim2(1, -depth, 1, -depth) : UDim2.fromScale(1, 1);
+		shadow.Enabled = raised;
 	};
 
 	return { button, shadow, face, label, setRaised };
@@ -167,9 +166,9 @@ export function dimChunkyChrome(button: TextButton, dimmed: boolean): void {
 	}
 }
 
-// Shadow plates are the face colour at 45% brightness in the same hue. A
-// neutral black shadow reads as a second material, and a hand-picked shadow
-// can drift out of hue when the face is retuned.
+// Same-hue shadow tint: the face colour at 45% brightness. A neutral black
+// control shadow reads as a second material, and a hand-picked shadow can
+// drift out of hue when the face is retuned.
 export function shadowOf(face: Color3): Color3 {
 	return Color3.fromRGB(
 		math.floor(face.R * 255 * 0.45),

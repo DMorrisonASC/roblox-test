@@ -77,6 +77,7 @@ The core idea is the same as a flexbox layout you would write on the web:
 | Carousel / paged view (`scroll-snap`, swipe pages) | `UIPageLayout` inside a container | Positions siblings as full-size pages, one at a time, with built-in touch, scroll-wheel, and gamepad navigation options. |
 | `aspect-ratio: 1` | `UIAspectRatioConstraint` | For squares/circles that must stay proportional without two independent fixed sizes. |
 | `transform: scale()` | `UIScale` | Render-time only. Use on one composition root; never on a child inside a layout to "fit text". |
+| `box-shadow` | `UIShadow` modifier child on the shadowed `GuiObject` (follows its size, rotation, and `UICorner`; not a `GuiObject`, so it has no layout impact) | Attach through a shared elevation helper rather than hand-creating shadows; an ancestor `ClipsDescendants` clips shadows that extend outside its bounds, while `UIListLayout`/`UIGridLayout`/`AutomaticSize` ignore them. |
 | `text-wrap: wrap` | `TextWrapped = true` | Pair with `AutomaticSize.Y` if the label should grow taller instead of clipping. |
 | `font-size` / responsive type | Type-scale tokens, `TextWrapped` | If you truly need engine auto-type, `TextScaled` **must** be paired with a `UITextSizeConstraint` (§6). |
 | `safe-area-inset-*` | `ScreenGui.ScreenInsets` | Choose `CoreUISafeInsets`, `DeviceSafeInsets`, or `None` by what the layer is for, not by device type (§5.4). |
