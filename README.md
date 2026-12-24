@@ -37,7 +37,7 @@ During an active race, each eligible racer draws uniformly from the six [gamepla
 |---|---|
 | Shield | Blocks scripted stuns, impacts, forced knockback and soup loss, including hazards and falls. Safe checkpoint recovery still moves a fallen racer. |
 | Super Speed / Super Jump | Add to walk speed or to the Humanoid's selected jump metric. Expiry removes only the bonus, preserving base changes such as Steady. |
-| Reversal | Swap positions with the nearest strictly higher checkpoint **count**, skipping shields and breaking ties by UserId. Facing stays with each racer; both velocities are cleared. Checkpoint history, recovery point and qualification do not transfer. |
+| Reversal | Swap positions and checkpoint progress with the nearest strictly higher checkpoint **count**, skipping shields and breaking ties by UserId. Facing stays with each racer; both velocities are cleared. Progress travels with the body so position and count agree after a swap; recovery point and qualification do not transfer. |
 | Bomb | Fling the nearest other eligible racer outward and up through the physics impact path. If that racer is shielded the use fails; it does not hit someone farther away. |
 | Smite | Briefly ragdoll all other eligible, unshielded racers with a temporary highlight. No valid targets means no consume. |
 
@@ -50,7 +50,7 @@ The [server registry](src/server/dontSpillIt/powerRegistry.ts) combines shared `
 1. Start a local server with two players. Open **ADMIN** on the first client, scroll to **Powers**, and click the selector to cycle. No phase change is needed. With fly off, click **Test knockback** once as an unshielded control.
 2. Select **Shield → Grant → Use**. Click **Test knockback** immediately: no fling; server Output reports `Shield blocked knockback`. Click **Clear buffs** (or wait 10 seconds) and repeat: the fling returns. In a live race also compare the soup meter; the lobby has no soup to lose.
 3. Stand near the second client, select **Bomb → Grant → Use**. Only the second character should be flung. Apply Shield on the second client and repeat: server Output logs `use_rejected`, Bomb stays in the first slot, and no one is flung. Clear the shield and retry **Use** without granting again.
-4. For Reversal, enter a race with both players. With equal counts a use must fail and keep the slot; after the other racer touches a new checkpoint, retry. Verify the swap, then start another round and check that the old lead is gone. Collapse/reopen the drawer and retest the original fly and speed controls.
+4. For Reversal, enter a race with both players. With equal counts a use must fail and keep the slot; after the other racer touches a new checkpoint, retry. Verify that the positions swapped **and** the counts swapped with them: the reverser now outranks the victim, and the victim's next Reversal targets the reverser instead of reporting no one ahead. A second swap restores the original arrangement. Then start another round and check that the old lead is gone. Collapse/reopen the drawer and retest the original fly and speed controls.
 
 `AdminPowerAction` accepts only the server-authenticated admin as the subject. The test hooks bypass grant eligibility, round and rate gates, not Shield or the need for a live body. Lobby knockback uses an assembly impulse and lobby Smite temporarily enables the existing ragdoll controller; neither enrolls a player in a race. The ordinary `UsePower` remote cannot select this test path.
 

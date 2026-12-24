@@ -65,6 +65,7 @@ import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { PhysicsCharacterManager } from "server/dontSpillIt/physicsCharacterManager";
 import { SoupManager } from "server/dontSpillIt/soupManager";
 import { IsImmune } from "server/dontSpillIt/powerModifiers";
+import { progressCount, ProgressBook, recordCheckpoint, swapProgress } from "./checkpointProgress";
 
 const players = game.GetService("Players");
 const runService = game.GetService("RunService");
@@ -159,7 +160,7 @@ let running = false;
 let activeSessionId = 0;
 // Placeholder. Distinct names work across branches without inventing an order, but a
 // dead-end toucher can count as ahead of a racer near the finish. Never use this for qualification.
-const reachedCP = new Map<Player, Set<string>>();
+const reachedCP: ProgressBook<Player> = new Map<Player, Set<string>>();
 players.PlayerRemoving.Connect((player) => reachedCP.delete(player));
 
 // Lua's `string.find(name, "^PREFIX")` is an anchored literal prefix check.
@@ -511,13 +512,7 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 						if (!running || sessionId !== activeSessionId) return;
 						const hitInfo = getPlayerFromHit(hit);
 						if (hitInfo === undefined) return;
-						let reached = reachedCP.get(hitInfo.player);
-						if (reached === undefined) {
-							reached = new Set<string>();
-							reachedCP.set(hitInfo.player, reached);
-						}
-						if (!reached.has(p.Name)) {
-							reached.add(p.Name);
+						if (recordCheckpoint(reachedCP, hitInfo.player, p.Name)) {
 							SoupManager.SetCheckpoint(
 								hitInfo.player,
 								new CFrame(p.Position.add(new Vector3(0, 4.5, 0))),
@@ -745,7 +740,11 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 }
 
 export const ObstacleController = {
-	GetProgress: (player: Player) => reachedCP.get(player)?.size() ?? 0,
+	GetProgress: (player: Player) => progressCount(reachedCP, player),
+	// Reversal hands each racer the other's checkpoint history together with the
+	// position swap so the count and the body never disagree after a swap; see
+	// swapProgress in checkpointProgress for the rejected-use bug this prevents.
+	SwapProgress: (a: Player, b: Player) => swapProgress(reachedCP, a, b),
 	Stop: stop,
 	Start: start,
 };

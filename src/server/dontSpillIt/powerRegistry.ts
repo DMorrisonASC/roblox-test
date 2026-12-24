@@ -108,8 +108,16 @@ export const POWER_REGISTRY: { [K in PowerId]: PowerDefinition & { id: K } } = {
 			if (!best || !root || root.Anchored) return fail("No available racer ahead to swap with");
 			const a = ctx.character.GetPivot(),
 				b = best.character.GetPivot();
+			// Position and progress swap in the same synchronous server step so no
+			// frame exists where the victim is physically behind yet still ahead by
+			// count. Moving only the bodies left that disagreement in place: the
+			// victim's own Reversal read the reverser as behind by the metric and
+			// rejected the use. Progress travels with the body now, so the reverser
+			// is ahead by both measures and the victim is behind by both. This is
+			// not checkpoint rollback; see ObstacleController.SwapProgress.
 			ctx.character.PivotTo(a.add(b.Position.sub(a.Position)));
 			best.character.PivotTo(b.add(a.Position.sub(b.Position)));
+			ObstacleController.SwapProgress(ctx.player, best.player);
 			for (const part of [root, best.root]) {
 				part.AssemblyLinearVelocity = Vector3.zero;
 				part.AssemblyAngularVelocity = Vector3.zero;
