@@ -9,5 +9,11 @@
 		"types": ["jest"],
 		"lib": ["ES2022"]
 	},
-	"include": ["tests/**/*.ts", "tests/**/*.d.ts", "src/shared/economyLedger.ts"]
+	"include": [
+		"tests/**/*.ts",
+		"tests/**/*.d.ts",
+		"src/shared/economyLedger.ts",
+		"src/shared/constants.ts",
+		"src/shared/dontSpillIt/remoteEnsure.ts"
+	]
 }

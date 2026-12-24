@@ -103,12 +103,13 @@ export const MAP_REMOTES_FOLDER_NAME = "MapRemotes";
 export const TRAMPOLINE_VFX_REMOTE_NAME = "TrampolineVfx";
 
 // ---------------------------------------------------------------------------
-// Studio-owned DontSpillIt contract.
-// These folders, remotes, InputActions, and replicated attributes live in the
-// saved place rather than being created by the roblox-ts port. The port reads
-// and writes the existing instances by these exact names; renaming one here
-// without updating the place would silently disconnect the server authority
-// from the client HUD and the existing remotes.
+// DontSpillIt shared contract. RemoteEvents are code-owned: the server
+// bootstrap ensures every DONT_SPILL_IT_REMOTE_NAMES entry under
+// ReplicatedStorage.DontSpillIt.Remotes before any manager WaitForChild reads
+// one, so a fresh place self-heals instead of hanging at startup. The saved
+// place must not contain these RemoteEvents. InputContext/InputActions remain
+// place-owned because they carry binding/asset data and are never created by
+// code; replicated attributes are runtime instance properties.
 // ---------------------------------------------------------------------------
 
 export const DONT_SPILL_IT_FOLDER_NAME = "DontSpillIt";
@@ -132,6 +133,30 @@ export const EQUIP_COSMETIC_REMOTE_NAME = "EquipCosmetic";
 export const SET_SOUP_HAND_REMOTE_NAME = "SetSoupHand";
 export const PHYSICS_IMPULSE_REMOTE_NAME = "PhysicsImpulse";
 export const SET_TOURNAMENT_OPT_IN_REMOTE_NAME = "SetTournamentOptIn";
+// Future Use button intent: a client fires this with no payload and the server
+// validates the held power, rate limit, round eligibility, and effect seam.
+export const USE_POWER_REMOTE_NAME = "UsePower";
+
+// Single source of truth for the server bootstrap's remote ensure step. Every
+// entry is the exact constant its call sites read, so keeping one list prevents
+// adding a WaitForChild for a new remote without also creating it on a fresh
+// place (which would hang the server at module load).
+export const DONT_SPILL_IT_REMOTE_NAMES = [
+	GAME_STATE_CHANGED_REMOTE_NAME,
+	MAP_VOTE_UPDATE_REMOTE_NAME,
+	CAST_VOTE_REMOTE_NAME,
+	SOUP_UPDATE_REMOTE_NAME,
+	COMBAT_ACTION_REMOTE_NAME,
+	NOTIFICATION_REMOTE_NAME,
+	RESULTS_UPDATE_REMOTE_NAME,
+	RETURN_TO_LOBBY_REMOTE_NAME,
+	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
+	EQUIP_COSMETIC_REMOTE_NAME,
+	SET_SOUP_HAND_REMOTE_NAME,
+	PHYSICS_IMPULSE_REMOTE_NAME,
+	SET_TOURNAMENT_OPT_IN_REMOTE_NAME,
+	USE_POWER_REMOTE_NAME,
+] as const;
 
 export const TOURNAMENT_PHASE_ATTRIBUTE = "TournamentPhase";
 export const ACTIVE_MAP_THEME_ATTRIBUTE = "ActiveMapTheme";
@@ -150,6 +175,14 @@ export const QUALIFIED_ATTRIBUTE = "Qualified";
 export const ELIMINATED_ATTRIBUTE = "Eliminated";
 export const SOUP_HAND_ATTRIBUTE = "SoupHand";
 export const HELD_HAND_ATTRIBUTE = "HeldHand";
+// Replicated held power id on each Player, or the empty string when the player
+// holds nothing. The future Use button reads this id and maps it through the
+// existing shared/shopConfig.ts catalogue; the server is the only writer.
+export const HELD_POWER_ATTRIBUTE = "HeldPower";
+// Replicated Workspace:GetServerTimeNow() timestamp when the next power grant
+// is ready, or 0 when no round cooldown is active. A client computes remaining
+// time against the same synchronized clock; no client timer writes state.
+export const POWER_READY_AT_ATTRIBUTE = "PowerReadyAt";
 export const STEADY_MODE_ATTRIBUTE = "SteadyMode";
 export const FROZEN_ATTRIBUTE = "Frozen";
 export const GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE = "GameplayPhysicsActive";

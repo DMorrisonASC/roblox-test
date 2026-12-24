@@ -27,8 +27,8 @@ const players = game.GetService("Players");
 const runService = game.GetService("RunService");
 const replicatedStorage = game.GetService("ReplicatedStorage");
 
-// The saved place owns DontSpillIt.Remotes.PhysicsImpulse. This client only
-// waits for that existing remote through the shared folder/remote name
+// The server bootstrap ensures DontSpillIt.Remotes.PhysicsImpulse. This client
+// only waits for that code-owned remote through the shared folder/remote name
 // constants and never creates a replacement, so the server authority and the
 // client locomotion controller cannot drift onto different remote instances.
 const dsiFolder = replicatedStorage.WaitForChild(DONT_SPILL_IT_FOLDER_NAME);

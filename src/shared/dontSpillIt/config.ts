@@ -60,6 +60,15 @@ export interface DontSpillItConfigShape {
 	readonly HARD_LANDING_SPILL: number;
 	readonly FALL_OFF_PENALTY: number;
 	readonly STEADY_SPILL_FACTOR: number;
+	// Placeholder. Per-player seconds a round participant must be without a
+	// held power before the server grants one. There is no global clock and no
+	// shared pad: each player's timer is independent, so a slow or fast player
+	// cannot starve another player of items.
+	readonly ITEM_GRANT_COOLDOWN: number;
+	// Placeholder. Minimum server-time gap between accepted UsePower consumes.
+	// This blocks a spammed RemoteEvent from consuming two items in one press
+	// burst, especially when hold-at-ready immediately replaces a consumed item.
+	readonly POWER_USE_RATE_LIMIT: number;
 	// Placeholder. Slap is the basic server-authoritative combat action: it
 	// replaces Punch (which spilled and knocked back) and is deliberately
 	// spill-free. These values are first tuning numbers, not playtested facts.
@@ -173,6 +182,14 @@ export const DontSpillItConfig: DontSpillItConfigShape = {
 	FALL_OFF_PENALTY: 15,
 	// Holding Steady reduces movement spill by 65%.
 	STEADY_SPILL_FACTOR: 0.35,
+
+	// Placeholder. Per-player held-power cadence. The starting value reuses the
+	// retired item respawn cadence and has not been playtested against power
+	// strength because no power effects exist yet.
+	ITEM_GRANT_COOLDOWN: 12,
+	// Placeholder. Consume rate limit is a tiny server-side debounce against
+	// duplicate RemoteEvent presses, not a gameplay cooldown.
+	POWER_USE_RATE_LIMIT: 0.25,
 
 	// Combat Settings (Server-Validated)
 	// Placeholder. Longer than the old Punch cooldown because a hit lands a

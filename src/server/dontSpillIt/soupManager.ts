@@ -7,8 +7,9 @@
 // DontSpillIt managers can call it without an adapter layer while the live
 // Studio place is still the source of truth for the remote/attribute names.
 //
-// The module only reads the existing Studio-owned remotes under
-// `ReplicatedStorage.DontSpillIt.Remotes`; it never creates or renames one.
+// The module only reads the code-owned remotes under
+// `ReplicatedStorage.DontSpillIt.Remotes` ensured by the server bootstrap
+// before managers load; it never creates or renames one itself.
 // The heartbeat monitor stays server-authoritative: clients receive
 // SoupUpdate/Notification messages and never write soup state.
 

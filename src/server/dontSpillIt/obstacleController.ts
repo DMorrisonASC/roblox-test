@@ -9,11 +9,12 @@
 // PhysicsCharacterManager when the character is in gameplay-physics mode.
 //
 // The port keeps the source's exact obstacle prefixes, per-instance attribute
-// overrides, timings, amplitudes, and knockback vectors. It reads the existing
-// `ReplicatedStorage.DontSpillIt.Remotes.Notification` instance by name through
-// WaitForChild and a type assertion and never creates or renames a remote: the
-// saved place owns that contract, and recreating it here would disconnect the
-// server from the client HUD's notification listener.
+// overrides, timings, amplitudes, and knockback vectors. It reads the
+// code-owned `ReplicatedStorage.DontSpillIt.Remotes.Notification` instance by
+// name through WaitForChild and a type assertion and never creates or renames a
+// remote itself: the server bootstrap ensures that contract before managers
+// load, and recreating a separate instance here would disconnect the server
+// from the client HUD's notification listener.
 //
 // The port also intentionally keeps the source's per-map tuning attributes
 // (`Amp`, `Spin`, `SpinDir`, `HitPush`, `HitLift`, `HitSpill`, `HitReason`,

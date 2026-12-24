@@ -105,6 +105,10 @@ Web/CSS intuition will produce wrong code unless translated:
 
 Rojo v7's `$ignoreUnknownInstances` defaults to `false` when `$path` is specified and `true` otherwise. In this project `Workspace`, `ServerScriptService`, `StarterPlayerScripts`, and `ReplicatedStorage` themselves have no `$path` (only their `TS` child folders do), so Studio-created children of those services survive a sync: parts/models built in `Workspace`, or even a Script placed directly under `ServerScriptService` or `StarterPlayerScripts`, are not deleted. They are still unmanaged: they do not live in `src/`, are not compiled or typechecked by `npm run build`, are not in Git, and do not exist on another checkout. Keep permanent scripts and logic in `src/`, save/export the place to preserve Studio-authored assets, and do not treat Studio-created content as part of the build. `$ignoreUnknownInstances` only needs to be made explicit on `Workspace` if someone later puts a `$path` under it (which would flip the default to `false`).
 
+### DontSpillIt remotes are code-owned
+
+DontSpillIt RemoteEvents are created by the server bootstrap (`ensureDontSpillItRemotes()` through `remoteBootstrap.ts`, before any manager module is required) from the single `DONT_SPILL_IT_REMOTE_NAMES` list in `src/shared/constants.ts`, under `ReplicatedStorage.DontSpillIt.Remotes`. The ensure is idempotent, logs how many remotes were ensured/created/existing, and the saved place must not contain those RemoteEvents. `ReplicatedStorage.DontSpillIt.Input`, its `GameplayInput` `InputContext`, and its `InputAction`s remain place-owned because they carry binding and asset data.
+
 ## Footgun quick reference
 
 | Rule | Why | What the failure looks like |

@@ -1,9 +1,10 @@
 // Server-owned profile persistence ported from the Studio-only
-// `ServerScriptService.DontSpillIt.PlayerDataManager` ModuleScript. The place
-// keeps its 14 existing remotes; this module only references those instances
-// and never creates or renames them. Profiles hold cosmetics and lifetime
-// counters only: no gameplay power, coins, or client-writable balances exist
-// here, and EquipCosmetic is validated server-side against owned items.
+// `ServerScriptService.DontSpillIt.PlayerDataManager` ModuleScript. The server
+// bootstrap ensures the code-owned DontSpillIt remotes before managers load;
+// this module only references those instances and never creates or renames
+// them. Profiles hold cosmetics and lifetime counters only: no gameplay power,
+// coins, or client-writable balances exist here, and EquipCosmetic is validated
+// server-side against owned items.
 //
 // Persistence keeps the exact production store name `DSI_PlayerData_v1`, the
 // `User_<UserId>` key, and every saved field name so existing production data

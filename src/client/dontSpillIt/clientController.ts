@@ -10,11 +10,12 @@
 // the Slap action reuses the existing SlapAction InputAction (F / ButtonX) and
 // the `CombatAction` remote string channel.
 //
-// The saved place owns `ReplicatedStorage.DontSpillIt.Remotes` and
-// `ReplicatedStorage.DontSpillIt.Input.GameplayInput`. This client only waits
-// for or reads the existing instances through shared/constants.ts; it never
-// creates or renames a remote, InputContext, or InputAction, so the server
-// authority and the client controller cannot drift apart on a typo.
+// The server bootstrap owns and ensures `ReplicatedStorage.DontSpillIt.Remotes`;
+// `ReplicatedStorage.DontSpillIt.Input.GameplayInput` remains place-owned. This
+// client only waits for or reads the replicated instances through
+// shared/constants.ts; it never creates or renames a remote, InputContext, or
+// InputAction, so the server authority and the client controller cannot drift
+// apart on a typo.
 //
 // The Studio script bound both InputContext actions and the legacy
 // UserInputService fallback for the same controls. That overlap is deliberate

@@ -12,13 +12,14 @@
 //
 // The port keeps the exact remote names and payload shapes (`GameStateChanged`,
 // `MapVoteUpdate`, `CastVote`, `Notification`, `ResultsUpdate`,
-// `ReturnToLobby`, `SetTournamentOptIn`) from the stored place's
-// `ReplicatedStorage.DontSpillIt.Remotes` folder. It reads those instances
-// through WaitForChild and type assertions and never creates or renames them;
-// recreating them here would disconnect the existing client UI from the server
-// authority. `TournamentPhase` and `ActiveMapTheme` are still written as
-// replicated attributes on ReplicatedStorage using the shared registry names,
-// because the client reads them from there.
+// `ReturnToLobby`, `SetTournamentOptIn`) under the code-owned
+// `ReplicatedStorage.DontSpillIt.Remotes` folder ensured by the server
+// bootstrap. It reads those instances through WaitForChild and type assertions
+// and never creates or renames them itself; creating separate instances would
+// disconnect the existing client UI from the server authority. `TournamentPhase`
+// and `ActiveMapTheme` are still written as replicated attributes on
+// ReplicatedStorage using the shared registry names, because the client reads
+// them from there.
 //
 // The port also keeps the exact phase names, timer countdown semantics, vote
 // counting, roster pruning, teleport re-validation, result scoring, and
@@ -59,6 +60,7 @@ import { MapManager } from "server/dontSpillIt/mapManager";
 import { ObstacleController } from "server/dontSpillIt/obstacleController";
 import { PhysicsCharacterManager } from "server/dontSpillIt/physicsCharacterManager";
 import { PlayerDataManager } from "server/dontSpillIt/playerDataManager";
+import { PowerManager } from "server/dontSpillIt/powerManager";
 import { SoupManager } from "server/dontSpillIt/soupManager";
 
 const players = game.GetService("Players");
@@ -823,6 +825,7 @@ function startLoop(): void {
 			statusText = "Carry your soup to the FINISH!";
 			SoupManager.RoundActive = true;
 			CombatManager.CombatEnabled = true;
+			PowerManager.BeginRound();
 
 			for (const plr of roundParticipants) {
 				if (
@@ -879,6 +882,7 @@ function startLoop(): void {
 			}
 			currentPhase = "RESULTS";
 			statusText = string.format("Round %d Results!", currentRound);
+			PowerManager.EndRound();
 
 			const resultsList: ResultsRow[] = [];
 			const qualifiedSet = new Set<Player>();
