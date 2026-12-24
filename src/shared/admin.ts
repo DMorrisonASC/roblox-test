@@ -20,3 +20,12 @@ export const MAX_FLY_SPEED = 500;
 export const DEFAULT_WALK_SPEED = 16;
 export const MIN_WALK_SPEED = 1;
 export const MAX_WALK_SPEED = 200;
+export const ADMIN_POWER_ACTIONS = [
+	"grantPower",
+	"useHeldPower",
+	"resetPowerCooldown",
+	"clearPowerBuffs",
+	"applyPowerBuff",
+	"testKnockback",
+] as const;
+export type AdminPowerAction = (typeof ADMIN_POWER_ACTIONS)[number];

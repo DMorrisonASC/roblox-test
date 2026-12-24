@@ -7,13 +7,9 @@
 // step, tool, hand attachment, or drop path: "holding" is only the replicated
 // HELD_POWER_ATTRIBUTE plus this module's session-scoped state.
 //
-// The power ids come from the existing placeholder catalogue in
-// shared/shopConfig.ts. That catalogue explicitly says no power mechanics exist
-// yet, so applyPowerEffect below is a clearly marked placeholder seam and logs
-// the consume instead of inventing an effect. No second power catalogue is
-// defined here; replacing the real rewards later means replacing POWER_POOL,
-// not adding another mapping. The client uses the same catalogue to map the
-// replicated id to its token colour/name when the Use button is built.
+// Grants draw from shared gameplay metadata, not the shop's mock prize previews.
+// Clients can identify a replicated id without receiving the implementations; only
+// the server registry gets to resolve a target or declare that activation succeeded.
 //
 // State is session-scoped only. Nothing here writes PlayerDataManager or a
 // DataStore; disconnecting drops the state and reconnecting starts empty.
@@ -30,11 +26,12 @@ import {
 } from "shared/constants";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { logInfo } from "shared/logger";
-import { POWER_POOL, RARITIES } from "shared/shopConfig";
+import { POWER_IDS, PowerId } from "shared/dontSpillIt/powers";
+import { POWER_REGISTRY, PowerContext, PowerDefinition, PowerResult, fling } from "./powerRegistry";
 import { SoupManager } from "server/dontSpillIt/soupManager";
 
 export interface PowerPlayerState {
-	heldPowerId: string | undefined;
+	heldPowerId: PowerId | undefined;
 	// os.clock() timestamp when the current cycle's cooldown began. It is reset
 	// on round start, every grant, every consume, and every respawn reset.
 	// Absolute timestamps keep each cycle independent; no shared/global clock.
@@ -61,11 +58,6 @@ export interface PowerManagerApi {
 	EndRound: () => void;
 	ConsumeHeldPower: (player: Player) => boolean;
 	GetState: (player: Player) => PowerPlayerState | undefined;
-	// Placeholder seam for the future effect layer. When unset, consume logs a
-	// placeholder effect event and still clears/restarts the cooldown. The
-	// callback is isolated with pcall so a future effect error cannot leave a
-	// consumed power stuck in the player's hand or stop the cooldown restart.
-	OnPowerUsed: ((player: Player, powerId: string) => void) | undefined;
 }
 
 const players = game.GetService("Players");
@@ -84,17 +76,28 @@ function getRemoteEvent(name: string): RemoteEvent {
 
 const UsePower = getRemoteEvent(USE_POWER_REMOTE_NAME);
 
-// Flatten the existing shared catalogue into a deterministic grant pool. This
-// is a derived view, not a second catalogue: adding or renaming a placeholder
-// power in shopConfig.ts automatically changes the grant pool here.
-const GRANT_POWER_IDS = new Array<string>();
-for (const rarity of RARITIES) {
-	const tier = POWER_POOL[rarity];
-	for (const powerId of tier) {
-		GRANT_POWER_IDS.push(powerId);
-	}
+interface Buff {
+	ctx: PowerContext;
+	def: PowerDefinition;
+	expiresAt: number;
+	death: RBXScriptConnection;
 }
-assert(GRANT_POWER_IDS.size() > 0, "POWER_POOL must contain at least one grantable power id");
+const buffs = new Map<Player, Map<PowerId, Buff>>();
+// Always deactivate against the captured Humanoid, including when the player leaves before
+// the timer fires. Looking up player.Character here could restore a stale buff on a fresh body.
+function endBuff(player: Player, id: PowerId): void {
+	const entries = buffs.get(player);
+	const buff = entries?.get(id);
+	if (!entries || !buff) return;
+	entries.delete(id);
+	if (entries.size() === 0) buffs.delete(player);
+	buff.death.Disconnect();
+	buff.def.deactivate?.(buff.ctx);
+}
+function clearBuffs(player: Player): void {
+	const entries = buffs.get(player);
+	if (entries) for (const [id] of entries) endBuff(player, id);
+}
 
 const playerStates = new Map<Player, PowerPlayerState>();
 let started = false;
@@ -109,9 +112,9 @@ function logPowerEvent(event: string, player: Player, phase: string, detail: str
 	logInfo(`[PowerManager] event=${event} userId=${player.UserId} phase=${phase} ${detail}`);
 }
 
-function pickGrantPowerId(): string {
-	const index = math.random(1, GRANT_POWER_IDS.size()) - 1;
-	const powerId = GRANT_POWER_IDS[index];
+function pickGrantPowerId(): PowerId {
+	const index = math.random(1, POWER_IDS.size()) - 1;
+	const powerId = POWER_IDS[index];
 	assert(powerId !== undefined, "Power grant pool index was out of bounds");
 	return powerId;
 }
@@ -145,6 +148,7 @@ function resetPlayerState(
 	nextActive: boolean,
 ): void {
 	const hadActiveState = st.active || st.heldPowerId !== undefined || st.ready;
+	clearBuffs(player);
 	st.heldPowerId = undefined;
 	st.ready = false;
 	st.eligibleSince = now;
@@ -170,8 +174,13 @@ function resetPlayerState(
 	}
 }
 
-function grantPower(player: Player, st: PowerPlayerState, now: number, phase: string): void {
-	const powerId = pickGrantPowerId();
+function grantPower(
+	player: Player,
+	st: PowerPlayerState,
+	now: number,
+	phase: string,
+	powerId = pickGrantPowerId(),
+): void {
 	st.heldPowerId = powerId;
 	st.ready = false;
 	// Restart the player's cooldown at the grant moment. While they hold this
@@ -185,28 +194,44 @@ function grantPower(player: Player, st: PowerPlayerState, now: number, phase: st
 	logPowerEvent("grant", player, phase, `powerId=${powerId} cooldown=${DontSpillItConfig.ITEM_GRANT_COOLDOWN}`);
 }
 
-// Placeholder. The real power effect layer plugs into OnPowerUsed or replaces
-// this hook. Until then consume is still a complete state transition: it logs
-// the seam, clears the held id, and restarts the player's cooldown. Keeping the
-// default here means the grant/consume machine is testable without inventing
-// bomb/damage/spill mechanics.
-function applyPowerEffect(player: Player, powerId: string): void {
-	const handler = PowerManager.OnPowerUsed;
-	if (handler !== undefined) {
-		const [ok, err] = pcall(() => handler(player, powerId));
-		if (!ok) {
-			warn(
-				`[PowerManager] event=effect_error userId=${player.UserId} phase=ROUND_ACTIVE powerId=${powerId} error=${tostring(err)}`,
-			);
+// Resolve the effect before committing a consume. A tied leader can keep Reversal until
+// someone pulls ahead; clearing the slot first would silently charge for a swap that never ran.
+function activate(player: Player, id: PowerId, now: number, adminTest: boolean): PowerResult {
+	const character = player.Character;
+	const humanoid = character?.FindFirstChildOfClass("Humanoid");
+	if (!character || !humanoid || humanoid.Health <= 0) return { ok: false, reason: "No live character" };
+	const def: PowerDefinition = POWER_REGISTRY[id];
+	const existing = buffs.get(player)?.get(id);
+	if (existing && now < existing.expiresAt) return { ok: false, reason: "Buff already active" };
+	if (existing) endBuff(player, id);
+	const ctx: PowerContext = {
+		player,
+		character,
+		humanoid,
+		now,
+		adminTest,
+		canTarget: (other) => adminTest || isEligibleParticipant(other),
+	};
+	const result = def.activate(ctx);
+	if (result.ok && def.kind === "passive") {
+		let entries = buffs.get(player);
+		if (!entries) {
+			entries = new Map();
+			buffs.set(player, entries);
 		}
-		return;
+		entries.set(id, {
+			ctx,
+			def,
+			expiresAt: now + def.durationSeconds,
+			death: humanoid.Died.Connect(() => endBuff(player, id)),
+		});
 	}
-	logPowerEvent("effect_placeholder", player, "ROUND_ACTIVE", `powerId=${powerId}`);
+	return result;
 }
 
-function consumeHeldPower(player: Player): boolean {
+function consumeHeldPower(player: Player, adminTest = false): boolean {
 	const st = playerStates.get(player);
-	if (st === undefined || !st.active || !roundActive || !isEligibleParticipant(player)) {
+	if (st === undefined || (!adminTest && (!st.active || !roundActive || !isEligibleParticipant(player)))) {
 		return false;
 	}
 	const powerId = st.heldPowerId;
@@ -220,20 +245,29 @@ function consumeHeldPower(player: Player): boolean {
 	// spammed RemoteEvent in the same burst could otherwise consume the newly
 	// granted power without ever waiting for the next cooldown. It also blocks
 	// duplicate delivery of the same press from consuming two items.
-	if (st.lastConsumeAt !== undefined && now - st.lastConsumeAt < DontSpillItConfig.POWER_USE_RATE_LIMIT) {
+	if (
+		!adminTest &&
+		st.lastConsumeAt !== undefined &&
+		now - st.lastConsumeAt < DontSpillItConfig.POWER_USE_RATE_LIMIT
+	) {
 		return false;
 	}
 	st.lastConsumeAt = now;
 
 	const readyHold = st.ready;
-	logPowerEvent("consume", player, "ROUND_ACTIVE", `powerId=${powerId} readyHold=${readyHold}`);
-	applyPowerEffect(player, powerId);
+	const phase = currentPhaseLabel();
+	const result = activate(player, powerId, now, adminTest);
+	if (!result.ok) {
+		logPowerEvent("use_rejected", player, phase, `powerId=${powerId} reason=${result.reason}`);
+		return false;
+	}
+	logPowerEvent("consume", player, phase, `powerId=${powerId} readyHold=${readyHold}`);
 
 	if (readyHold) {
 		// The cooldown already completed while this item was held. Consume
 		// clears the old id and immediately grants the next one, while
 		// grantPower restarts the timer from this consume timestamp.
-		grantPower(player, st, now, "ROUND_ACTIVE");
+		grantPower(player, st, now, phase);
 	} else {
 		st.heldPowerId = undefined;
 		st.ready = false;
@@ -266,10 +300,11 @@ function registerPlayer(player: Player): void {
 	// the old cooldown across a body swap. The CharacterRemoving event is used
 	// rather than CharacterAdded so the initial join spawn does not reset state.
 	player.CharacterRemoving.Connect(() => {
+		clearBuffs(player);
 		const st = playerStates.get(player);
-		if (st === undefined || !roundActive) return;
+		if (st === undefined) return;
 		if (!st.active && st.heldPowerId === undefined && !st.ready) return;
-		resetPlayerState(player, st, os.clock(), "character_removing", "ROUND_ACTIVE", false);
+		resetPlayerState(player, st, os.clock(), "character_removing", currentPhaseLabel(), false);
 	});
 }
 
@@ -279,6 +314,7 @@ function beginRound(): void {
 	const now = os.clock();
 	for (const [player, st] of playerStates) {
 		if (player.Parent === undefined) continue;
+		clearBuffs(player);
 		if (isEligibleParticipant(player)) {
 			resetPlayerState(player, st, now, "round_start", "ROUND_ACTIVE", true);
 		} else if (st.active || st.heldPowerId !== undefined || st.ready) {
@@ -291,6 +327,7 @@ function endRound(): void {
 	roundActive = false;
 	const now = os.clock();
 	for (const [player, st] of playerStates) {
+		clearBuffs(player);
 		if (st.active || st.heldPowerId !== undefined || st.ready) {
 			resetPlayerState(player, st, now, "round_end", "RESULTS", false);
 		}
@@ -306,6 +343,7 @@ function start(): void {
 	}
 	players.PlayerAdded.Connect(registerPlayer);
 	players.PlayerRemoving.Connect((player) => {
+		clearBuffs(player);
 		const st = playerStates.get(player);
 		if (st !== undefined) {
 			if (st.active || st.heldPowerId !== undefined || st.ready) {
@@ -328,8 +366,11 @@ function start(): void {
 	// only delays the grant to the next heartbeat instead of adding drift to
 	// every future cycle, because each cycle stores its start timestamp.
 	runService.Heartbeat.Connect(() => {
-		if (!roundActive) return;
 		const now = os.clock();
+		for (const [player, entries] of buffs) {
+			for (const [id, buff] of entries) if (now >= buff.expiresAt) endBuff(player, id);
+		}
+		if (!roundActive) return;
 		for (const [player, st] of playerStates) {
 			if (player.Parent === undefined) continue;
 
@@ -373,7 +414,40 @@ export const PowerManager: PowerManagerApi = {
 	Start: start,
 	BeginRound: beginRound,
 	EndRound: endRound,
-	ConsumeHeldPower: consumeHeldPower,
+	ConsumeHeldPower: (player) => consumeHeldPower(player),
 	GetState: (player) => playerStates.get(player),
-	OnPowerUsed: undefined,
+};
+
+// Only AdminService calls these after checking the authenticated sender. Do not add a
+// bypass flag to the gameplay remote: it would let a normal client opt itself out of the
+// round, eligibility and rate checks. A test grant does not enroll anyone in a round.
+export const PowerTests = {
+	grantPower(player: Player, id: PowerId) {
+		const st = playerStates.get(player);
+		if (!st) return false;
+		grantPower(player, st, os.clock(), currentPhaseLabel(), id);
+		st.ready = true;
+		player.SetAttribute(POWER_READY_AT_ATTRIBUTE, workspace.GetServerTimeNow());
+		return true;
+	},
+	useHeldPower: (player: Player) => consumeHeldPower(player, true),
+	resetPowerCooldown(player: Player) {
+		const st = playerStates.get(player);
+		if (!st) return false;
+		const now = os.clock();
+		st.eligibleSince = now - DontSpillItConfig.ITEM_GRANT_COOLDOWN;
+		if (st.heldPowerId === undefined) grantPower(player, st, now, currentPhaseLabel());
+		else {
+			st.ready = true;
+			player.SetAttribute(POWER_READY_AT_ATTRIBUTE, workspace.GetServerTimeNow());
+		}
+		return true;
+	},
+	clearPowerBuffs: clearBuffs,
+	applyPowerBuff(player: Player, id: PowerId): PowerResult {
+		return POWER_REGISTRY[id].kind === "passive"
+			? activate(player, id, os.clock(), true)
+			: { ok: false, reason: "Select a passive" };
+	},
+	testKnockback: (player: Player) => fling(player, player.Character?.GetPivot().LookVector ?? Vector3.xAxis, true),
 };

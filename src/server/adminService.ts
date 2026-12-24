@@ -12,6 +12,10 @@ import {
 	MIN_FLY_SPEED,
 	MIN_WALK_SPEED,
 } from "shared/admin";
+import type { PowerTests } from "server/dontSpillIt/powerManager";
+import { setMovementBase } from "server/dontSpillIt/powerModifiers";
+import { ADMIN_POWER_ACTION_REMOTE_NAME } from "shared/constants";
+import { isPowerId } from "shared/dontSpillIt/powers";
 
 interface FlyState {
 	attachment: Attachment;
@@ -266,7 +270,7 @@ function setWalkSpeed(player: Player, speed: number): void {
 		return;
 	}
 
-	humanoid.WalkSpeed = math.clamp(speed, MIN_WALK_SPEED, MAX_WALK_SPEED);
+	setMovementBase(humanoid, "WalkSpeed", math.clamp(speed, MIN_WALK_SPEED, MAX_WALK_SPEED));
 }
 
 function setupPlayerLifecycle(player: Player): void {
@@ -290,7 +294,7 @@ function createRemoteEvent(parent: Instance, name: string): RemoteEvent {
 	return remote;
 }
 
-function start(): void {
+function start(powerTests: typeof PowerTests): void {
 	if (started) {
 		return;
 	}
@@ -304,6 +308,29 @@ function start(): void {
 	checkAccess.Name = ADMIN_CHECK_ACCESS_REMOTE_NAME;
 	checkAccess.OnServerInvoke = (player: Player) => isAdmin(player);
 	checkAccess.Parent = remotesFolder;
+
+	// Admin tools address only the sender supplied by Roblox; a userId or target from the
+	// panel cannot redirect this privileged grant. Gameplay UsePower has no test dispatch.
+	createRemoteEvent(remotesFolder, ADMIN_POWER_ACTION_REMOTE_NAME).OnServerEvent.Connect((player, ...args) => {
+		if (!isAdmin(player)) return;
+		const [action, id] = args;
+		let outcome: string | boolean = true;
+		if (action === "grantPower" || action === "applyPowerBuff") {
+			if (!isPowerId(id)) outcome = "Unknown power id";
+			else if (action === "grantPower") outcome = powerTests.grantPower(player, id);
+			else {
+				const result = powerTests.applyPowerBuff(player, id);
+				outcome = result.ok || result.reason;
+			}
+		} else if (action === "useHeldPower") outcome = powerTests.useHeldPower(player);
+		else if (action === "clearPowerBuffs") powerTests.clearPowerBuffs(player);
+		else if (action === "resetPowerCooldown") outcome = powerTests.resetPowerCooldown(player);
+		else if (action === "testKnockback") {
+			const result = powerTests.testKnockback(player);
+			outcome = result.ok || result.reason;
+		} else outcome = "Unknown admin power action";
+		print(`[AdminPower] userId=${player.UserId} action=${tostring(action)} outcome=${tostring(outcome)}`);
+	});
 
 	const setFly = createRemoteEvent(remotesFolder, ADMIN_SET_FLY_REMOTE_NAME);
 	setFly.OnServerEvent.Connect((player, ...args) => {

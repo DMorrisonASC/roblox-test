@@ -58,6 +58,7 @@ import type { MapOption } from "shared/dontSpillIt/config";
 import { CombatManager } from "server/dontSpillIt/combatManager";
 import { MapManager } from "server/dontSpillIt/mapManager";
 import { ObstacleController } from "server/dontSpillIt/obstacleController";
+import { setMovementBase } from "server/dontSpillIt/powerModifiers";
 import { PhysicsCharacterManager } from "server/dontSpillIt/physicsCharacterManager";
 import { PlayerDataManager } from "server/dontSpillIt/playerDataManager";
 import { PowerManager } from "server/dontSpillIt/powerManager";
@@ -330,17 +331,20 @@ function setPlayerFrozen(player: Player, frozen: boolean): void {
 	if (hum !== undefined) {
 		hum.UseJumpPower = true;
 		if (frozen) {
-			hum.WalkSpeed = 0;
-			hum.JumpPower = 0;
+			setMovementBase(hum, "WalkSpeed", 0);
+			setMovementBase(hum, "JumpPower", 0);
 		} else {
 			const steady = player.GetAttribute(STEADY_MODE_ATTRIBUTE);
 			// Match Luau truthiness rather than JS truthiness: only nil/false is
 			// falsy there, while numeric/string values count as steady mode.
-			hum.WalkSpeed =
+			setMovementBase(
+				hum,
+				"WalkSpeed",
 				steady !== undefined && steady !== false
 					? DontSpillItConfig.STEADY_WALK_SPEED
-					: DontSpillItConfig.NORMAL_WALK_SPEED;
-			hum.JumpPower = DontSpillItConfig.JUMP_POWER;
+					: DontSpillItConfig.NORMAL_WALK_SPEED,
+			);
+			setMovementBase(hum, "JumpPower", DontSpillItConfig.JUMP_POWER);
 		}
 	}
 }

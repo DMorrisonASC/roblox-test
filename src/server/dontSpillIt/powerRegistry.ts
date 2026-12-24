@@ -1,0 +1,153 @@
+import { POWER_METADATA, PASSIVE_POWER_DURATION, PowerId, PowerMetadata } from "shared/dontSpillIt/powers";
+import { FROZEN_ATTRIBUTE } from "shared/constants";
+import { ObstacleController } from "./obstacleController";
+import { PhysicsCharacterManager } from "./physicsCharacterManager";
+import { addMovementBonus, IsImmune, removeMovementBonus, setShield } from "./powerModifiers";
+import { aheadScore, pickPowerTarget } from "./pickPowerTarget";
+
+export type PowerResult = { ok: true } | { ok: false; reason: string };
+export interface PowerContext {
+	player: Player;
+	character: Model;
+	humanoid: Humanoid;
+	now: number;
+	adminTest: boolean;
+	canTarget: (player: Player) => boolean;
+}
+export type PowerDefinition = PowerMetadata & {
+	activate: (ctx: PowerContext) => PowerResult;
+	deactivate?: (ctx: PowerContext) => void;
+};
+
+// Placeholder. Initial playtest tuning; impact severity is passed to the existing physics
+// owner rather than translating Bomb into a second balance or soup damage calculation.
+const MOVEMENT_BONUS = 10;
+const FLING_HORIZONTAL = 42;
+const FLING_LIFT = 24;
+const FLING_SEVERITY = 1;
+const SMITE_SECONDS = 1.2;
+const FLASH_SECONDS = 0.25;
+const players = game.GetService("Players");
+const jumpStats = new Map<Humanoid, "JumpPower" | "JumpHeight">();
+const success = { ok: true } as const;
+const fail = (reason: string): PowerResult => ({ ok: false, reason });
+
+function targets(ctx: PowerContext) {
+	const result: { player: Player; character: Model; root: BasePart }[] = [];
+	for (const player of players.GetPlayers()) {
+		if (player === ctx.player || !ctx.canTarget(player) || player.GetAttribute(FROZEN_ATTRIBUTE) === true) continue;
+		const character = player.Character;
+		const hum = character?.FindFirstChildOfClass("Humanoid");
+		const root = hum?.RootPart;
+		if (character && hum && hum.Health > 0 && root && !root.Anchored) result.push({ player, character, root });
+	}
+	return result;
+}
+
+export function fling(player: Player, direction: Vector3, adminTest: boolean): PowerResult {
+	if (IsImmune(player)) return fail("Shield blocked knockback");
+	const hum = player.Character?.FindFirstChildOfClass("Humanoid");
+	const root = hum?.RootPart;
+	if (!hum || hum.Health <= 0 || !root || root.Anchored || player.GetAttribute(FROZEN_ATTRIBUTE) === true)
+		return fail("No movable target");
+	const flat = new Vector3(direction.X, 0, direction.Z);
+	const velocity = (flat.Magnitude > 0 ? flat.Unit : Vector3.xAxis)
+		.mul(FLING_HORIZONTAL)
+		.add(Vector3.yAxis.mul(FLING_LIFT));
+	if (PhysicsCharacterManager.IsGameplayPhysicsActive(player)) {
+		PhysicsCharacterManager.ApplyImpact(player, velocity, Vector3.zero, FLING_SEVERITY, "Power knockback");
+	} else if (adminTest) {
+		// Lobby rigs reject ApplyImpact. Exercise the same shield decision without enabling
+		// gameplay physics or manufacturing a soup state just to demonstrate a fling.
+		root.ApplyImpulse(velocity.mul(root.AssemblyMass));
+	} else return fail("Target physics inactive");
+	return success;
+}
+
+export const POWER_REGISTRY: { [K in PowerId]: PowerDefinition & { id: K } } = {
+	shield: {
+		...POWER_METADATA.shield,
+		activate: (ctx) => {
+			setShield(ctx.player, ctx.now + PASSIVE_POWER_DURATION);
+			return success;
+		},
+		deactivate: (ctx) => setShield(ctx.player),
+	},
+	super_speed: {
+		...POWER_METADATA.super_speed,
+		activate: (ctx) => {
+			addMovementBonus(ctx.humanoid, "WalkSpeed", MOVEMENT_BONUS);
+			return success;
+		},
+		deactivate: (ctx) => removeMovementBonus(ctx.humanoid, "WalkSpeed"),
+	},
+	super_jump: {
+		...POWER_METADATA.super_jump,
+		activate: (ctx) => {
+			const stat = ctx.humanoid.UseJumpPower ? "JumpPower" : "JumpHeight";
+			jumpStats.set(ctx.humanoid, stat);
+			addMovementBonus(ctx.humanoid, stat, MOVEMENT_BONUS);
+			return success;
+		},
+		deactivate: (ctx) => {
+			const stat = jumpStats.get(ctx.humanoid);
+			if (stat) removeMovementBonus(ctx.humanoid, stat);
+			jumpStats.delete(ctx.humanoid);
+		},
+	},
+	reversal: {
+		...POWER_METADATA.reversal,
+		activate: (ctx) => {
+			const progress = ObstacleController.GetProgress(ctx.player);
+			const best = pickPowerTarget(
+				targets(ctx),
+				(t) => aheadScore(progress, ObstacleController.GetProgress(t.player), IsImmune(t.player)),
+				(t) => t.player.UserId,
+			);
+			const root = ctx.humanoid.RootPart;
+			if (!best || !root || root.Anchored) return fail("No available racer ahead to swap with");
+			const a = ctx.character.GetPivot(),
+				b = best.character.GetPivot();
+			ctx.character.PivotTo(a.add(b.Position.sub(a.Position)));
+			best.character.PivotTo(b.add(a.Position.sub(b.Position)));
+			for (const part of [root, best.root]) {
+				part.AssemblyLinearVelocity = Vector3.zero;
+				part.AssemblyAngularVelocity = Vector3.zero;
+			}
+			return success;
+		},
+	},
+	bomb: {
+		...POWER_METADATA.bomb,
+		activate: (ctx) => {
+			const origin = ctx.character.GetPivot().Position;
+			const best = pickPowerTarget(
+				targets(ctx),
+				(t) => t.root.Position.sub(origin).Magnitude,
+				(t) => t.player.UserId,
+			);
+			return best
+				? fling(best.player, best.root.Position.sub(origin), ctx.adminTest)
+				: fail("No other player to fling");
+		},
+	},
+	smite: {
+		...POWER_METADATA.smite,
+		activate: (ctx) => {
+			let hits = 0;
+			for (const target of targets(ctx)) {
+				if (IsImmune(target.player)) continue;
+				if (ctx.adminTest) PhysicsCharacterManager.TestRagdoll(target.player, SMITE_SECONDS);
+				else if (PhysicsCharacterManager.IsGameplayPhysicsActive(target.player))
+					PhysicsCharacterManager.SetState(target.player, "Ragdoll", SMITE_SECONDS);
+				else continue;
+				const flash = new Instance("Highlight");
+				flash.FillColor = Color3.fromRGB(255, 238, 128);
+				flash.Parent = target.character;
+				game.GetService("Debris").AddItem(flash, FLASH_SECONDS);
+				hits++;
+			}
+			return hits > 0 ? success : fail("No unshielded targets");
+		},
+	},
+};

@@ -262,3 +262,4 @@ export const SWIM_ATTACHMENT_NAME = "LobbySwimAttachment";
 export const SWIM_VELOCITY_NAME = "LobbySwimVelocity";
 export const SWIM_ORIENTATION_NAME = "LobbySwimOrientation";
 export const SWIM_BUBBLES_NAME = "LobbySwimBubbles";
+export const ADMIN_POWER_ACTION_REMOTE_NAME = "AdminPowerAction";

@@ -12,6 +12,7 @@
 // PhysicsImpulse payload fields and ordering are preserved exactly because
 // the unported GangBeastsController/CharacterCarryAnimator read them by key.
 
+import { IsImmune } from "server/dontSpillIt/powerModifiers";
 import {
 	ACTIVE_RAGDOLL_RIG_ATTRIBUTE,
 	BALANCE_ATTRIBUTE,
@@ -67,6 +68,7 @@ export interface PhysicsCharacterManagerApi {
 	SetupCharacter: (player: Player | undefined, char: Model | undefined) => void;
 	IsGameplayPhysicsActive: (player: Player) => boolean;
 	SetGameplayPhysicsActive: (player: Player, active: boolean) => void;
+	TestRagdoll: (player: Player, duration: number) => void;
 	SetState: (
 		player: Player,
 		newState: PhysicsState,
@@ -360,7 +362,27 @@ function IsGameplayPhysicsActive(player: Player): boolean {
 	return rec !== undefined && rec.enabled === true;
 }
 
+// The lobby normally disables the joint controller. A short admin preview borrows it;
+// a real tournament enable/disable invalidates the preview so its timer cannot disable a racer.
+const previews = new Map<Player, object>();
+function TestRagdoll(player: Player, duration: number): void {
+	if (IsImmune(player)) return;
+	if (!IsGameplayPhysicsActive(player) || previews.has(player)) {
+		SetGameplayPhysicsActive(player, true);
+		const token = {};
+		const character = player.Character;
+		previews.set(player, token);
+		task.delay(duration, () => {
+			if (previews.get(player) !== token) return;
+			previews.delete(player);
+			if (player.Parent && player.Character === character) SetGameplayPhysicsActive(player, false);
+		});
+	}
+	SetState(player, "Ragdoll", duration);
+}
+
 function SetGameplayPhysicsActive(player: Player, active: boolean): void {
+	previews.delete(player);
 	if (player.Parent === undefined) return;
 	const want = active === true;
 	player.SetAttribute(GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE, want);
@@ -459,6 +481,7 @@ function SetState(
 	impulseVec?: Vector3,
 	angularVec?: Vector3,
 ): void {
+	if ((newState === "Stumble" || newState === "Ragdoll") && IsImmune(player)) return;
 	const rec = charRecords.get(player);
 	if (rec === undefined || rec.char.Parent === undefined) return;
 	if (!rec.enabled) return;
@@ -538,6 +561,7 @@ function ApplyImpact(
 	severity?: number,
 	reason?: string,
 ): void {
+	if (IsImmune(player)) return;
 	const rec = charRecords.get(player);
 	if (rec === undefined || rec.char.Parent === undefined) return;
 	if (!rec.enabled || player.GetAttribute(GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE) !== true) return;
@@ -585,6 +609,7 @@ PhysicsImpulse.OnServerEvent.Connect((player, ...args) => {
 	const action = args[0];
 	const payload = args[1];
 	if (!typeIs(action, "string")) return;
+	if ((action === "ReportStumble" || action === "ReportRagdoll") && IsImmune(player)) return;
 	const rec = charRecords.get(player);
 	if (rec === undefined || rec.char.Parent === undefined) return;
 	if (!rec.enabled || player.GetAttribute(GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE) !== true) return;
@@ -767,6 +792,9 @@ runService.Heartbeat.Connect((dt) => {
 });
 
 function bindPlayer(player: Player): void {
+	player.CharacterRemoving.Connect(() => {
+		if (previews.has(player)) SetGameplayPhysicsActive(player, false);
+	});
 	if (player.GetAttribute(GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE) === undefined) {
 		player.SetAttribute(GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE, false);
 	}
@@ -791,10 +819,12 @@ function bindPlayer(player: Player): void {
 for (const p of players.GetPlayers()) bindPlayer(p);
 players.PlayerAdded.Connect(bindPlayer);
 players.PlayerRemoving.Connect((player) => {
+	previews.delete(player);
 	charRecords.delete(player);
 });
 
 export const PhysicsCharacterManager: PhysicsCharacterManagerApi = {
+	TestRagdoll,
 	SetupCharacter,
 	IsGameplayPhysicsActive,
 	SetGameplayPhysicsActive,

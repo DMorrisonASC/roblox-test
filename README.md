@@ -20,15 +20,39 @@ The repository is currently an **early scaffold with the first round and develop
 | Bowl carrying and liquid spill mechanics | Planned | Core gameplay mechanic: carry bowls of liquid through obstacles without spilling. Not implemented yet. |
 | Obstacle courses | Planned | Obstacles and course traversal are not implemented yet. |
 | Round phase state machine | Implemented (placeholder timers, pause/resume) | Server-owned `RoundService` cycles `Lobby` → `Playing` → `PostGame`, publishes phase/end-time/paused/remaining attributes, and supports admin pause/resume and direct phase selection; no player handling or scoring yet. The top-centre phase display was removed at the user's request; the replicated attributes remain for the admin panel. |
-| Developer admin service and panel | Implemented (placeholder gating/config) | `AdminService` enforces Studio access or `src/shared/admin.ts` whitelist, exposes fly/walk/round actions over `ReplicatedStorage.Remotes`, and backs a collapsible middle-right client panel; whitelist and speed values are placeholders. |
+| Developer admin service and panel | Implemented | Studio/whitelist-gated fly, speed and power-test controls in the collapsible middle-right panel. No phase override. |
 | Tagged trampoline parts | Implemented (placeholder launch speed) | Server `TrampolineService` finds `BasePart`s tagged `Trampoline` anywhere under Workspace and applies one fixed vertical super-jump via a short-lived Y-only `LinearVelocity` constraint when a player jumps while touching one or arrives from the air; touch-grace and a short launch cooldown prevent jitter misses and double launches while keeping rapid/held jumping responsive. No visual feedback or freeze deferral yet. |
 | Coin wallet and economy rules | Implemented (placeholder reasons/cap; DataStore round-trip unverified) | `EconomyService` owns every player's coin balance with `award`/`spend`/`getBalance` backed by the pure `economyLedger` module, replicates `Coins` as a Player attribute, and persists per UserId via `UpdateAsync`/`BindToClose` (`PlayerCoins` in production, `PlayerCoins_Studio` in Studio); `docs/instructions/economy.md` records pay-to-skip, not pay-to-win. No earn hook, Robux products, or admin coin action yet. |
 | Store and Inventory UI | Implemented as visual shell (placeholder data/actions) | Plain-Roblox Chunky Arcade UI on `SheetGui` (DisplayOrder 37, CoreUISafeInsets): left STORE/INVENTORY rail, 880 px Store sheet with chest odds, marquee prize shelves, expanded catalog view, and 880×494 Inventory sheet with Powers/Fusion tabs. Depth is native `UIShadow` children attached by `src/shared/ui/shadow.ts`; elevation is a `UIShadow` child via the shared helper, never a sibling shadow frame. Static placeholder balance, catalog, prices, invented power/buff names, and ownership in `src/shared/shopConfig.ts`; purchase/fusion clicks only set status text. No EconomyService, robux, backend, or Studio runtime verification yet. |
 | Race flow and finish line | Planned | Race start, checkpoints/finish line, and winner determination are not implemented yet. |
-| Power-ups | Planned | Competitive power-up abilities are not implemented yet. |
-| Sabotage abilities | Planned | Competitive sabotage abilities are not implemented yet. |
+| Power-ups and sabotage | Implemented | Six server-dispatched race powers; see [Power grants and Studio testing](#power-grants-and-studio-testing). No player-facing Use button yet. |
 | NPC chases | Planned | NPC opponents/chases are not implemented yet. |
 | Automated tests | Implemented (plain Node Jest only) | `npm test` runs Jest + ts-jest unit tests for the pure coin ledger under `tests/`; no Studio-driving `jest-roblox` harness exists yet. |
+
+## Power grants and Studio testing
+
+During an active race, each eligible racer draws uniformly from the six [gameplay ids](src/shared/dontSpillIt/powers.ts), independently of shop rarity. The [shop preview](src/shared/shopConfig.ts) still has its ten mock prizes; aligning it is a separate task. `HeldPower` and `PowerReadyAt` remain the only power attributes. `ready` means the *next* grant is banked, not permission to use the current slot. No purchase, permanent unlock, or buff replication is involved.
+
+| Power | Server effect |
+|---|---|
+| Shield | Blocks scripted stuns, impacts, forced knockback and soup loss, including hazards and falls. Safe checkpoint recovery still moves a fallen racer. |
+| Super Speed / Super Jump | Add to walk speed or to the Humanoid's selected jump metric. Expiry removes only the bonus, preserving base changes such as Steady. |
+| Reversal | Swap positions with the nearest strictly higher checkpoint **count**, skipping shields and breaking ties by UserId. Facing stays with each racer; both velocities are cleared. Checkpoint history, recovery point and qualification do not transfer. |
+| Bomb | Fling the nearest other eligible racer outward and up through the physics impact path. If that racer is shielded the use fails; it does not hit someone farther away. |
+| Smite | Briefly ragdoll all other eligible, unshielded racers with a temporary highlight. No valid targets means no consume. |
+
+The [server registry](src/server/dontSpillIt/powerRegistry.ts) combines shared `id`, `kind`, display name and passive `durationSeconds` with `activate(ctx)` and optional `deactivate(ctx)`. Context captures player, character, Humanoid, server clock and server-owned targeting policy. An activation returns `{ ok: true }` or `{ ok: false, reason }`; only success spends the slot or restarts the grant clock. Different passive ids may coexist; duplicates fail instead of stacking. Heartbeat expiry, death, character removal, leaving and round transitions all release the captured body. Damage owners call the server-only [IsImmune](src/server/dontSpillIt/powerModifiers.ts) query.
+
+**Placeholder.** Passives last 10 seconds, movement bonuses are +10, Bomb uses 42 outward / 24 upward with severity 1, and Smite uses a 1.2-second ragdoll and a 0.25-second flash. [ObstacleController.GetProgress](src/server/dontSpillIt/obstacleController.ts) counts distinct checkpoint names in this map session. A branch detour or dead end can rank ahead of someone physically closer to the finish: this is for Reversal only, not scoring.
+
+**Studio smoke test (two clients):**
+
+1. Start a local server with two players. Open **ADMIN** on the first client, scroll to **Powers**, and click the selector to cycle. No phase change is needed. With fly off, click **Test knockback** once as an unshielded control.
+2. Select **Shield → Grant → Use**. Click **Test knockback** immediately: no fling; server Output reports `Shield blocked knockback`. Click **Clear buffs** (or wait 10 seconds) and repeat: the fling returns. In a live race also compare the soup meter; the lobby has no soup to lose.
+3. Stand near the second client, select **Bomb → Grant → Use**. Only the second character should be flung. Apply Shield on the second client and repeat: server Output logs `use_rejected`, Bomb stays in the first slot, and no one is flung. Clear the shield and retry **Use** without granting again.
+4. For Reversal, enter a race with both players. With equal counts a use must fail and keep the slot; after the other racer touches a new checkpoint, retry. Verify the swap, then start another round and check that the old lead is gone. Collapse/reopen the drawer and retest the original fly and speed controls.
+
+`AdminPowerAction` accepts only the server-authenticated admin as the subject. The test hooks bypass grant eligibility, round and rate gates, not Shield or the need for a live body. Lobby knockback uses an assembly impulse and lobby Smite temporarily enables the existing ragdoll controller; neither enrolls a player in a race. The ordinary `UsePower` remote cannot select this test path.
 
 ## Technology stack
 

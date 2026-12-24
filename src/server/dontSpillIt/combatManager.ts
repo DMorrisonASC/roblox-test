@@ -13,6 +13,7 @@
 // intent string `"Slap"` over the existing `CombatAction` RemoteEvent and
 // shows a local placeholder cue; the server alone decides hits and stuns.
 
+import { IsImmune, setMovementBase } from "server/dontSpillIt/powerModifiers";
 import {
 	COMBAT_ACTION_REMOTE_NAME,
 	DONT_SPILL_IT_FOLDER_NAME,
@@ -135,7 +136,7 @@ function resolveSlapContact(attacker: Player, attackerChar: Model): void {
 			node = node.Parent;
 		}
 		if (target === undefined || target === attacker || hitPlayers.has(target)) continue;
-		if (!isAliveParticipant(target, target.Character)) continue;
+		if (!isAliveParticipant(target, target.Character) || IsImmune(target)) continue;
 		hitPlayers.add(target);
 
 		// Stun with Stumble without an impulse: no PlatformStand, no ragdoll
@@ -173,7 +174,11 @@ CombatAction.OnServerEvent.Connect((player, ...args) => {
 		const active = payload === true;
 		player.SetAttribute(STEADY_MODE_ATTRIBUTE, active);
 		if (!isTruthyAttribute(player.GetAttribute(FROZEN_ATTRIBUTE))) {
-			hum.WalkSpeed = active ? DontSpillItConfig.STEADY_WALK_SPEED : DontSpillItConfig.NORMAL_WALK_SPEED;
+			setMovementBase(
+				hum,
+				"WalkSpeed",
+				active ? DontSpillItConfig.STEADY_WALK_SPEED : DontSpillItConfig.NORMAL_WALK_SPEED,
+			);
 		}
 		return;
 	}

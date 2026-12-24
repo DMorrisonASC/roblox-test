@@ -1,6 +1,7 @@
 import { logInfo } from "shared/logger";
 import { AdminService } from "server/adminService";
 import { startDontSpillItServer } from "server/dontSpillIt/bootstrap";
+import { PowerTests } from "server/dontSpillIt/powerManager";
 import { EconomyService } from "server/economyService";
 
 // The ported DontSpillIt managers are now the only gameplay stack. The former
@@ -11,6 +12,6 @@ import { EconomyService } from "server/economyService";
 // while the Studio GameBootstrap was enabled. AdminService and EconomyService
 // are independent domains and remain started here.
 logInfo("server up");
-AdminService.start();
+AdminService.start(PowerTests);
 EconomyService.start();
 startDontSpillItServer();

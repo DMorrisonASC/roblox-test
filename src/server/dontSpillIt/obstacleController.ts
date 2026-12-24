@@ -64,6 +64,7 @@ import {
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { PhysicsCharacterManager } from "server/dontSpillIt/physicsCharacterManager";
 import { SoupManager } from "server/dontSpillIt/soupManager";
+import { IsImmune } from "server/dontSpillIt/powerModifiers";
 
 const players = game.GetService("Players");
 const runService = game.GetService("RunService");
@@ -156,6 +157,10 @@ interface HitPlayer {
 const connections: RBXScriptConnection[] = [];
 let running = false;
 let activeSessionId = 0;
+// Placeholder. Distinct names work across branches without inventing an order, but a
+// dead-end toucher can count as ahead of a racer near the finish. Never use this for qualification.
+const reachedCP = new Map<Player, Set<string>>();
+players.PlayerRemoving.Connect((player) => reachedCP.delete(player));
 
 // Lua's `string.find(name, "^PREFIX")` is an anchored literal prefix check.
 // Expressing it with `string.sub` avoids working with roblox-ts's LuaTuple
@@ -222,6 +227,7 @@ function knockPlayer(
 	up: number | undefined,
 	reason: string,
 ): void {
+	if (IsImmune(player)) return;
 	const rootPart = character.FindFirstChild("HumanoidRootPart");
 	if (rootPart === undefined || !rootPart.IsA("BasePart")) return;
 
@@ -239,6 +245,7 @@ function knockPlayer(
 }
 
 function stop(): void {
+	reachedCP.clear();
 	running = false;
 	activeSessionId += 1;
 	for (const connection of connections) {
@@ -496,13 +503,12 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 	}
 
 	// Checkpoints
-	const reachedCP = new Map<Player, Set<string>>();
 	if (pathFolder !== undefined) {
 		for (const p of pathFolder.GetChildren()) {
 			if (p.IsA("BasePart") && hasPrefix(p.Name, CHECKPOINT_NAME_PREFIX)) {
 				connections.push(
 					p.Touched.Connect((hit) => {
-						if (!running) return;
+						if (!running || sessionId !== activeSessionId) return;
 						const hitInfo = getPlayerFromHit(hit);
 						if (hitInfo === undefined) return;
 						let reached = reachedCP.get(hitInfo.player);
@@ -739,6 +745,7 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 }
 
 export const ObstacleController = {
+	GetProgress: (player: Player) => reachedCP.get(player)?.size() ?? 0,
 	Stop: stop,
 	Start: start,
 };
