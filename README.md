@@ -36,7 +36,7 @@ During an active race, each eligible racer draws uniformly from the six [gamepla
 | Power | Server effect |
 |---|---|
 | Shield | Blocks scripted stuns, impacts, forced knockback and soup loss, including hazards and falls. Safe checkpoint recovery still moves a fallen racer. |
-| Super Speed / Super Jump | Add to walk speed or to the Humanoid's selected jump metric. Expiry removes only the bonus, preserving base changes such as Steady. |
+| Super Speed / Super Jump | Add to walk speed or to the Humanoid's selected jump metric. Expiry removes only the bonus, preserving base changes such as Steady. While Super Speed is active and the server's moving flag is true, every client draws the Studio `superSpeed` trail on that player. While Super Jump is active, each jump broadcasts one `JumpWind` fact and every client plays the Studio `jumpWind` template as a stationary ground puff at the takeoff floor. |
 | Reversal | Swap positions and checkpoint progress with the nearest strictly higher checkpoint **count**, skipping shields and breaking ties by UserId. Facing stays with each racer; both velocities are cleared. Progress travels with the body so position and count agree after a swap; recovery point and qualification do not transfer. |
 | Bomb | Fling the nearest other eligible racer outward and up through the physics impact path. If that racer is shielded the use fails; it does not hit someone farther away. |
 | Smite | Briefly ragdoll all other eligible, unshielded racers; clients play the Studio `smite` template once as a stationary world strike on the ground under every eligible candidate (shielded candidates see the strike but are not ragdolled) and play the Studio `smiteThunder` sound at that ground anchor using each viewer's persisted 0–1 `smiteThunder` volume multiplier (default 0.5). No unshielded target means no consume. |
@@ -53,6 +53,10 @@ The [server registry](src/server/dontSpillIt/powerRegistry.ts) combines shared `
 4. For Reversal, enter a race with both players. With equal counts a use must fail and keep the slot; after the other racer touches a new checkpoint, retry. Verify that the positions swapped **and** the counts swapped with them: the reverser now outranks the victim, and the victim's next Reversal targets the reverser instead of reporting no one ahead. A second swap restores the original arrangement. Then start another round and check that the old lead is gone. Collapse/reopen the drawer and retest the original fly and speed controls.
 
 `AdminPowerAction` accepts only the server-authenticated admin as the subject. The test hooks bypass grant eligibility, round and rate gates, not Shield or the need for a live body. Lobby knockback uses an assembly impulse and lobby Smite temporarily enables the existing ragdoll controller; neither enrolls a player in a race. The ordinary `UsePower` remote cannot select this test path.
+
+## AFK detection and enrollment
+
+Active players are opted into the tournament by default. The server-side `ActivityTracker` records character movement beyond a small threshold and accepted gameplay, menu, vote, cosmetic and admin remotes; it marks a player AFK after five minutes without activity (`AFK_TIMEOUT`, **Placeholder.**). The existing SET AFK / JOIN TOURNAMENT client button is the manual override: manual AFK is sticky across activity and is cleared only by explicitly choosing JOIN TOURNAMENT, while automatically detected AFK clears as soon as the player moves or acts again. Respawns carry the activity timestamp forward and never count as activity. State is session-only and replicated through the Player `Afk` attribute; AFK players are excluded from auto-enrollment (and Round 1 deployment) without being kicked or spectated.
 
 ## Technology stack
 

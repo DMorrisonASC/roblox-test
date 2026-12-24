@@ -37,6 +37,7 @@ import {
 	VOLUME_SETTINGS,
 } from "shared/dontSpillIt/audioSettings";
 import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { makePlayerDataKey, selectPlayerDataStoreName } from "shared/dontSpillIt/playerDataStore";
 
 // The port keeps the Studio schema exactly: booleans are keyed by catalog id
@@ -381,18 +382,29 @@ EquipCosmetic.OnServerEvent.Connect((player, ...args) => {
 	const profile = profiles.get(player);
 	if (profile === undefined) return;
 
+	let applied = false;
 	if (category === "Bowl" && profile.UnlockedBowls[itemId] && CosmeticsCatalog.BowlSkins.has(itemId)) {
 		profile.EquippedBowlSkin = itemId;
 		applyAttributesAndSync(player, profile);
+		applied = true;
 	} else if (category === "Soup" && profile.UnlockedSoups[itemId] && CosmeticsCatalog.SoupStyles.has(itemId)) {
 		profile.EquippedSoupStyle = itemId;
 		applyAttributesAndSync(player, profile);
+		applied = true;
 	} else if (category === "Trail" && profile.UnlockedTrails[itemId] && CosmeticsCatalog.Trails.has(itemId)) {
 		profile.EquippedTrail = itemId;
 		applyAttributesAndSync(player, profile);
+		applied = true;
 	} else if (category === "Emote" && profile.UnlockedEmotes[itemId] && CosmeticsCatalog.Emotes.has(itemId)) {
 		profile.EquippedEmote = itemId;
 		applyAttributesAndSync(player, profile);
+		applied = true;
+	}
+	if (applied) {
+		// Locker/menu interaction is tracked only when the server actually
+		// accepted the equip; forged or unowned item ids do not keep a player
+		// counted as active.
+		ActivityTracker.RecordActivity(player);
 	}
 });
 

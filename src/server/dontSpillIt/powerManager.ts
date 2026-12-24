@@ -26,6 +26,7 @@ import {
 } from "shared/constants";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { logInfo } from "shared/logger";
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { POWER_IDS, PowerId } from "shared/dontSpillIt/powers";
 import { POWER_REGISTRY, PowerContext, PowerDefinition, PowerResult, fling } from "./powerRegistry";
 import { IsImmune } from "./powerModifiers";
@@ -411,6 +412,10 @@ function start(): void {
 	});
 
 	UsePower.OnServerEvent.Connect((player) => {
+		// Pressing the power action is player activity even when the consume is
+		// on cooldown or the held power is unusable; ConsumeHeldPower remains the
+		// sole authority over whether anything is consumed.
+		ActivityTracker.RecordActivity(player);
 		PowerManager.ConsumeHeldPower(player);
 	});
 }

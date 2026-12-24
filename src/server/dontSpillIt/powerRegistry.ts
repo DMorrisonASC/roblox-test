@@ -4,7 +4,9 @@ import {
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
 	FROZEN_ATTRIBUTE,
+	JUMP_WIND_ACTION_NAME,
 	SMITE_HIT_ACTION_NAME,
+	SUPER_SPEED_ACTIVE_ATTRIBUTE,
 } from "shared/constants";
 import { ObstacleController } from "./obstacleController";
 import { PhysicsCharacterManager } from "./physicsCharacterManager";
@@ -40,7 +42,21 @@ const remotesFolder = replicatedStorage
 const combatActionInstance = remotesFolder.WaitForChild(COMBAT_ACTION_REMOTE_NAME);
 assert(combatActionInstance.IsA("RemoteEvent"), "Expected CombatAction RemoteEvent");
 const CombatAction = combatActionInstance;
-const jumpStats = new Map<Humanoid, "JumpPower" | "JumpHeight">();
+
+interface SuperJumpState {
+	readonly stat: "JumpPower" | "JumpHeight";
+	readonly expiresAt: number;
+	readonly stateChanged: RBXScriptConnection;
+}
+
+// The Super Jump buff lives for a bounded window and fires the jump-wind VFX
+// fact on every Jumping state transition during that window. Keeping the
+// Humanoid.StateChanged connection here, beside the movement bonus, makes the
+// fact's lifecycle identical to the buff: activation connects it, deactivation
+// disconnects it, and every expiry/death/respawn/round-end/leave cleanup route
+// already calls deactivate. A global player watcher would keep reporting jumps
+// after the buff had ended and would need a second ownership map to tear down.
+const jumpStates = new Map<Humanoid, SuperJumpState>();
 const success = { ok: true } as const;
 const fail = (reason: string): PowerResult => ({ ok: false, reason });
 
@@ -89,22 +105,50 @@ export const POWER_REGISTRY: { [K in PowerId]: PowerDefinition & { id: K } } = {
 		...POWER_METADATA.super_speed,
 		activate: (ctx) => {
 			addMovementBonus(ctx.humanoid, "WalkSpeed", MOVEMENT_BONUS);
+			// Replicated presentation fact stays in lockstep with the movement
+			// bonus. Every passive cleanup route (expiry, death, character
+			// removal, leaving, round end, admin clear) goes through
+			// deactivate, so writing false here is what keeps the client trail
+			// from sticking after the buff ends. The client ANDs this with the
+			// server's per-player Moving attribute; the attribute itself is not
+			// gameplay authority and never changes the speed bonus.
+			ctx.player.SetAttribute(SUPER_SPEED_ACTIVE_ATTRIBUTE, true);
 			return success;
 		},
-		deactivate: (ctx) => removeMovementBonus(ctx.humanoid, "WalkSpeed"),
+		deactivate: (ctx) => {
+			removeMovementBonus(ctx.humanoid, "WalkSpeed");
+			ctx.player.SetAttribute(SUPER_SPEED_ACTIVE_ATTRIBUTE, false);
+		},
 	},
 	super_jump: {
 		...POWER_METADATA.super_jump,
 		activate: (ctx) => {
 			const stat = ctx.humanoid.UseJumpPower ? "JumpPower" : "JumpHeight";
-			jumpStats.set(ctx.humanoid, stat);
+			const expiresAt = ctx.now + PASSIVE_POWER_DURATION;
+			// One state transition produces one presentation fact. The server
+			// already owns the buff deadline, so gate the broadcast on that same
+			// deadline as well as on the connection teardown: a Heartbeat expiry
+			// can lag a jump by a frame, and a stale connection firing after the
+			// bonus ended would show wind for a normal jump.
+			const stateChanged = ctx.humanoid.StateChanged.Connect((_oldState, newState) => {
+				if (newState !== Enum.HumanoidStateType.Jumping) return;
+				if (os.clock() >= expiresAt) return;
+				if (ctx.player.Parent === undefined || ctx.humanoid.Parent === undefined) return;
+				if (ctx.humanoid.Health <= 0) return;
+				if (ctx.player.Character?.FindFirstChildOfClass("Humanoid") !== ctx.humanoid) return;
+				CombatAction.FireAllClients(JUMP_WIND_ACTION_NAME, ctx.player.UserId);
+			});
+			jumpStates.set(ctx.humanoid, { stat, expiresAt, stateChanged });
 			addMovementBonus(ctx.humanoid, stat, MOVEMENT_BONUS);
 			return success;
 		},
 		deactivate: (ctx) => {
-			const stat = jumpStats.get(ctx.humanoid);
-			if (stat) removeMovementBonus(ctx.humanoid, stat);
-			jumpStats.delete(ctx.humanoid);
+			const state = jumpStates.get(ctx.humanoid);
+			if (state !== undefined) {
+				state.stateChanged.Disconnect();
+				removeMovementBonus(ctx.humanoid, state.stat);
+				jumpStates.delete(ctx.humanoid);
+			}
 		},
 	},
 	reversal: {

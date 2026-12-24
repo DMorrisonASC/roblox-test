@@ -13,6 +13,7 @@
 // The heartbeat monitor stays server-authoritative: clients receive
 // SoupUpdate/Notification messages and never write soup state.
 
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { IsImmune } from "server/dontSpillIt/powerModifiers";
 import {
 	BOWL_PART_NAMES,
@@ -318,7 +319,11 @@ function SetSoupHand(player: Player, handSide: string): boolean {
 SetSoupHandRemote.OnServerEvent.Connect((player, ...args) => {
 	const handSide = args[0];
 	if (!typeIs(handSide, "string")) return;
-	SoupManager.SetSoupHand(player, handSide);
+	if (SoupManager.SetSoupHand(player, handSide)) {
+		// Only an accepted hand switch counts; type-rejected or rate-limited
+		// calls do not refresh the activity timestamp.
+		ActivityTracker.RecordActivity(player);
+	}
 });
 
 players.PlayerAdded.Connect((player) => {

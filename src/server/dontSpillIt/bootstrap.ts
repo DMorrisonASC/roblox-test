@@ -3,6 +3,7 @@
 // because those modules call WaitForChild on their remotes at top level and a
 // fresh place has neither the Remotes folder nor its RemoteEvents yet.
 import { DONT_SPILL_IT_REMOTE_ENSURE_RESULT } from "server/dontSpillIt/remoteBootstrap";
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { CombatManager } from "server/dontSpillIt/combatManager";
 import { LobbyAttractionManager } from "server/dontSpillIt/lobbyAttractionManager";
 import { PlayerDataManager } from "server/dontSpillIt/playerDataManager";
@@ -28,6 +29,12 @@ export function startDontSpillItServer(): void {
 	assert(DONT_SPILL_IT_REMOTE_ENSURE_RESULT.ensured > 0, "DontSpillIt remotes were not ensured before startup");
 
 	PlayerDataManager.init();
+
+	// Start AFK tracking before the tournament loop evaluates enrollment so
+	// every existing and joining player has a lastActive timestamp and
+	// replicated AFK attribute from the first pass. The tracker is session-only
+	// and intentionally does not touch the profile or economy stores.
+	ActivityTracker.Start();
 
 	// Combat achievements are awarded from the combat manager's hit callback
 	// rather than by making CombatManager import the profile owner. That keeps

@@ -12,6 +12,7 @@ import {
 	MIN_FLY_SPEED,
 	MIN_WALK_SPEED,
 } from "shared/admin";
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import type { PowerTests } from "server/dontSpillIt/powerManager";
 import { setMovementBase } from "server/dontSpillIt/powerModifiers";
 import { ADMIN_POWER_ACTION_REMOTE_NAME } from "shared/constants";
@@ -313,6 +314,7 @@ function start(powerTests: typeof PowerTests): void {
 	// panel cannot redirect this privileged grant. Gameplay UsePower has no test dispatch.
 	createRemoteEvent(remotesFolder, ADMIN_POWER_ACTION_REMOTE_NAME).OnServerEvent.Connect((player, ...args) => {
 		if (!isAdmin(player)) return;
+		ActivityTracker.RecordActivity(player);
 		const [action, id] = args;
 		let outcome: string | boolean = true;
 		if (action === "grantPower" || action === "applyPowerBuff") {
@@ -336,6 +338,7 @@ function start(powerTests: typeof PowerTests): void {
 	setFly.OnServerEvent.Connect((player, ...args) => {
 		const enabled = args[0];
 		if (typeIs(enabled, "boolean")) {
+			ActivityTracker.RecordActivity(player);
 			setFlyEnabled(player, enabled);
 		}
 	});
@@ -344,6 +347,7 @@ function start(powerTests: typeof PowerTests): void {
 	setFlySpeedRemote.OnServerEvent.Connect((player, ...args) => {
 		const speed = args[0];
 		if (typeIs(speed, "number")) {
+			ActivityTracker.RecordActivity(player);
 			setFlySpeed(player, speed);
 		}
 	});
@@ -352,6 +356,7 @@ function start(powerTests: typeof PowerTests): void {
 	setFlyDirectionRemote.OnServerEvent.Connect((player, ...args) => {
 		const direction = args[0];
 		if (typeIs(direction, "Vector3")) {
+			ActivityTracker.RecordActivity(player);
 			setFlyDirection(player, direction);
 		}
 	});
@@ -360,6 +365,7 @@ function start(powerTests: typeof PowerTests): void {
 	setWalkSpeedRemote.OnServerEvent.Connect((player, ...args) => {
 		const speed = args[0];
 		if (typeIs(speed, "number")) {
+			ActivityTracker.RecordActivity(player);
 			setWalkSpeed(player, speed);
 		}
 	});

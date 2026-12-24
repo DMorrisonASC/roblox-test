@@ -131,6 +131,13 @@ export const COMBAT_ACTION_REMOTE_NAME = "CombatAction";
 // candidates see the strike visually but are filtered from the ragdoll effect
 // by IsImmune on the server. Presentation only; no gameplay authority.
 export const SMITE_HIT_ACTION_NAME = "SmiteHit";
+// Action tag on COMBAT_ACTION_REMOTE_NAME broadcast when a player transitions
+// into Roblox's Jumping humanoid state while the server's Super Jump passive
+// is active. Payload is (playerUserId) only: clients resolve the live character
+// and anchor the Studio "jumpWind" template themselves. This is presentation,
+// one broadcast per jump, with no gameplay authority; the server still owns
+// the buff bonus and its expiry.
+export const JUMP_WIND_ACTION_NAME = "JumpWind";
 export const NOTIFICATION_REMOTE_NAME = "Notification";
 export const RESULTS_UPDATE_REMOTE_NAME = "ResultsUpdate";
 export const RETURN_TO_LOBBY_REMOTE_NAME = "ReturnToLobby";
@@ -182,6 +189,19 @@ export const SMITE_THUNDER_VOLUME_MIN = 0;
 export const SMITE_THUNDER_VOLUME_MAX = 1;
 export const SMITE_THUNDER_VOLUME_ATTRIBUTE = "SmiteThunderVolume";
 export const IN_TOURNAMENT_ATTRIBUTE = "InTournament";
+// Replicated server-computed AFK state on each Player. True while either the
+// manual SET AFK override or the inactivity timeout applies; ActivityTracker is
+// the only writer. It is the single read channel for other server systems and a
+// future HUD, and a late joiner reads the current value directly on join rather
+// than replaying a missed change event.
+export const AFK_ATTRIBUTE = "Afk";
+// Replicated server-computed movement flag on each Player, published by
+// ActivityTracker's existing throttled movement poll. True while the player's
+// Humanoid.MoveDirection magnitude is above the moving threshold, so pressing
+// into a wall still counts as moving even when position displacement stops.
+// Clients combine this with SUPER_SPEED_ACTIVE_ATTRIBUTE to show the Super
+// Speed trail; it carries no gameplay authority and is session-only.
+export const MOVING_ATTRIBUTE = "Moving";
 export const TOURNAMENT_QUEUED_ATTRIBUTE = "TournamentQueued";
 export const PARTICIPATION_STATUS_ATTRIBUTE = "ParticipationStatus";
 export const SOUP_ATTRIBUTE = "Soup";
@@ -205,6 +225,13 @@ export const POWER_READY_AT_ATTRIBUTE = "PowerReadyAt";
 // Clients subscribe to this one attribute to play the Shield VFX; it carries no
 // gameplay authority, and reading it never changes immunity.
 export const SHIELD_ACTIVE_ATTRIBUTE = "ShieldActive";
+// Replicated presentation fact for the Super Speed passive: true for exactly as
+// long as the server's Super Speed buff exists. The power activate/deactivate
+// path is the only writer; every buff cleanup route (expiry, death, character
+// removal, leave, round end, admin clear) ends in deactivate, so the attribute
+// cannot outlive the movement bonus. Clients combine it per player with
+// MOVING_ATTRIBUTE to draw the trail only while the buffed player is moving.
+export const SUPER_SPEED_ACTIVE_ATTRIBUTE = "SuperSpeedActive";
 export const STEADY_MODE_ATTRIBUTE = "SteadyMode";
 export const FROZEN_ATTRIBUTE = "Frozen";
 export const GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE = "GameplayPhysicsActive";

@@ -13,6 +13,7 @@
 // intent string `"Slap"` over the existing `CombatAction` RemoteEvent and
 // shows a local placeholder cue; the server alone decides hits and stuns.
 
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { IsImmune, setMovementBase } from "server/dontSpillIt/powerModifiers";
 import {
 	COMBAT_ACTION_REMOTE_NAME,
@@ -171,6 +172,9 @@ CombatAction.OnServerEvent.Connect((player, ...args) => {
 		const lastSteadyTime = lastSteady.get(player);
 		if (lastSteadyTime !== undefined && now - lastSteadyTime < 0.08) return;
 		lastSteady.set(player, now);
+		// Steady is an accepted player action: it keeps an active player out
+		// of AFK even if they are standing still while steadying their bowl.
+		ActivityTracker.RecordActivity(player);
 		const active = payload === true;
 		player.SetAttribute(STEADY_MODE_ATTRIBUTE, active);
 		if (!isTruthyAttribute(player.GetAttribute(FROZEN_ATTRIBUTE))) {
@@ -193,6 +197,9 @@ CombatAction.OnServerEvent.Connect((player, ...args) => {
 		const lastSlapTime = lastSlap.get(player);
 		if (lastSlapTime !== undefined && now - lastSlapTime < DontSpillItConfig.SLAP_COOLDOWN) return;
 		lastSlap.set(player, now);
+		// Record only after the full validation/rate checks: a rejected spam
+		// call must not keep an idle player artificially active.
+		ActivityTracker.RecordActivity(player);
 		const attackerChar = char;
 		if (attackerChar === undefined) return;
 		// Broadcast the accepted swing for other clients' feedback; the

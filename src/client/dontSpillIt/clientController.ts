@@ -32,12 +32,14 @@ import { AudioController } from "client/dontSpillIt/audioController";
 import { CameraController } from "client/dontSpillIt/cameraController";
 import { CharacterCarryAnimator } from "client/dontSpillIt/characterCarryAnimator";
 import { GangBeastsController } from "client/dontSpillIt/gangBeastsController";
+import { JumpWindVfxController } from "client/dontSpillIt/jumpWindVfxController";
 import { LobbyWaterController } from "client/dontSpillIt/lobbyWaterController";
 import { LockerUI } from "client/dontSpillIt/lockerUi";
 import type { LockerApi } from "client/dontSpillIt/lockerUi";
 import { ShieldVfxController } from "client/dontSpillIt/shieldVfxController";
 import { SmiteVfxController } from "client/dontSpillIt/smiteVfxController";
 import { SoupVisualController } from "client/dontSpillIt/soupVisualController";
+import { SuperSpeedVfxController } from "client/dontSpillIt/superSpeedVfxController";
 import { UIController } from "client/dontSpillIt/uiController";
 import type {
 	GameStateData,
@@ -147,11 +149,13 @@ export function startDontSpillItClient(): void {
 	GangBeastsController.Start();
 	CameraController.start();
 	LobbyWaterController.Start();
-	// Pure presentation subscribers: read the replicated Shield and Smite facts
-	// and play the Studio-authored templates; they write no gameplay state and
-	// send nothing.
+	// Pure presentation subscribers: read the replicated Shield and Super Speed
+	// facts plus the Smite and per-jump Super Jump facts, then play the
+	// Studio-authored templates; they write no gameplay state and send nothing.
 	ShieldVfxController.Start();
 	SmiteVfxController.Start();
+	JumpWindVfxController.Start();
+	SuperSpeedVfxController.Start();
 
 	const localPlayer = players.LocalPlayer;
 	let localSlapReady = 0;

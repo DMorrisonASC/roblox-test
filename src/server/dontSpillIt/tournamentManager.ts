@@ -1,9 +1,10 @@
 // Server tournament authority ported from the Studio-only
 // `ServerScriptService.DontSpillIt.TournamentManager` ModuleScript. It owns the
 // full lobby -> queue -> map vote -> countdown -> round -> results loop, the
-// replicated `TournamentPhase` attribute on ReplicatedStorage, opt-in/AFK
-// eligibility, the locked three-round roster, deployment/teleport gates, and
-// the server-validated vote and return-to-lobby remotes. Every gameplay side
+// replicated `TournamentPhase` attribute on ReplicatedStorage, default-active
+// enrollment with AFK exclusion, the locked three-round roster,
+// deployment/teleport gates, and the server-validated vote and
+// return-to-lobby remotes. Every gameplay side
 // effect crosses an owning module boundary instead of writing another
 // subsystem's state directly: soup state through SoupManager, physics through
 // PhysicsCharacterManager, combat state through CombatManager, obstacles
@@ -55,6 +56,7 @@ import {
 } from "shared/constants";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import type { MapOption } from "shared/dontSpillIt/config";
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { CombatManager } from "server/dontSpillIt/combatManager";
 import { MapManager } from "server/dontSpillIt/mapManager";
 import { ObstacleController } from "server/dontSpillIt/obstacleController";
@@ -139,11 +141,19 @@ const lastOptInToggle = new Map<Player, number>();
 // [Player] = true (prevents duplicate CharacterAdded hooks)
 const initializedPlayers = new Set<Player>();
 
-// Server-authoritative opt-in predicate: players MUST explicitly have
-// TournamentQueued == true. A nil or false attribute is ALWAYS treated as AFK.
+// Server-authoritative enrollment predicate: active players are opted in by
+// default (initPlayer writes TournamentQueued = true), but an AFK player is
+// never treated as queued even while that preference attribute remains true.
+// ActivityTracker owns both manual AFK and the five-minute inactivity timeout,
+// so a single derived IsAfk check excludes both. A nil or false attribute
+// still means explicitly opted out (or legacy pre-default state), never
+// auto-enrolled behind an explicit opt-out.
 function isQueued(player: Player | undefined): boolean {
 	return (
-		player !== undefined && player.Parent !== undefined && player.GetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE) === true
+		player !== undefined &&
+		player.Parent !== undefined &&
+		player.GetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE) === true &&
+		!ActivityTracker.IsAfk(player)
 	);
 }
 
@@ -177,9 +187,9 @@ function isActiveRoundParticipant(player: Player | undefined): boolean {
 
 // Central deployment gate checked immediately before ANY teleport or gameplay
 // physics activation for a round. For Round 1 pre-deploy, the player MUST still
-// be explicitly opted in (TournamentQueued == true) as well as in the roster;
-// for Rounds 2..3 of an active tournament, locked roster participants remain
-// eligible even if they toggled AFK for the NEXT tournament mid-round.
+// be actively enrolled (not AFK and not explicitly opted out) as well as in the
+// roster; for Rounds 2..3 of an active tournament, locked roster participants
+// remain eligible even if they toggled AFK for the NEXT tournament mid-round.
 function canDeployPlayerToCurrentRound(player: Player): boolean {
 	if (!isInRoster(player)) {
 		return false;
@@ -398,6 +408,7 @@ CastVote.OnServerEvent.Connect((player, ...args) => {
 	for (const opt of DontSpillItConfig.MAP_OPTIONS) {
 		if (opt.Id === optionId && opt.Available) {
 			votes.set(player, optionId);
+			ActivityTracker.RecordActivity(player);
 			broadcastVotes();
 			return;
 		}
@@ -417,6 +428,18 @@ function setPlayerOptIn(player: Player | undefined, wantQueued: unknown): boolea
 	lastOptInToggle.set(player, now);
 
 	const prev = isQueued(player);
+	// This existing SET AFK / JOIN TOURNAMENT button and remote are the manual
+	// AFK override: setting AFK marks the sticky manual flag (without touching
+	// lastActive), while JOIN is the explicit clear that restores activity and
+	// refreshes the timestamp. Activity itself never clears the manual flag, so
+	// a stray keystroke cannot silently undo "I am away". TournamentQueued is
+	// still written here because this module owns that preference attribute and
+	// the HUD reads it to label the same button.
+	if (wantQueued) {
+		ActivityTracker.ClearManualAfk(player);
+	} else {
+		ActivityTracker.SetManualAfk(player, true);
+	}
 	player.SetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE, wantQueued);
 
 	// If a player switches to AFK BEFORE Round 1 has even deployed (during
@@ -482,6 +505,7 @@ SetTournamentOptIn.OnServerEvent.Connect((player, ...args) => {
 ReturnToLobby.OnServerEvent.Connect((player) => {
 	const st = SoupManager.GetState(player);
 	if (currentPhase === "RESULTS" || (st !== undefined && (st.eliminated || st.qualified)) || !isInRoster(player)) {
+		ActivityTracker.RecordActivity(player);
 		sendToLobby(player);
 		if (!isInRoster(player) || currentPhase === "RESULTS") {
 			const q = isQueued(player);
@@ -516,9 +540,14 @@ function initPlayer(player: Player): void {
 	player.SetAttribute(QUALIFIED_ATTRIBUTE, false);
 	player.SetAttribute(FROZEN_ATTRIBUTE, false);
 	player.SetAttribute(IN_KITCHEN_ATTRIBUTE, false);
-	// Default ALL new players to NOT QUEUED (AFK / Lobby exploration) — NEVER auto-enroll!
+	// Active players are enrolled by default. ActivityTracker excludes manual
+	// AFK and five-minute-idle players from the enrollment set without this
+	// attribute needing to flip on every idle transition, while an explicit
+	// SET AFK button press still writes false and keeps the existing HUD label
+	// in sync. Defaulting to false here would undo the intended auto-enrollment
+	// and leave active players stuck in the lobby until they clicked JOIN.
 	if (player.GetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE) !== true) {
-		player.SetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE, false);
+		player.SetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE, true);
 	}
 	player.SetAttribute(IN_TOURNAMENT_ATTRIBUTE, false);
 	player.SetAttribute(PARTICIPATION_STATUS_ATTRIBUTE, isQueued(player) ? "QUEUED" : "NOT_QUEUED");
@@ -609,16 +638,20 @@ function startLoop(): void {
 
 			MapManager.unloadMap();
 
-			// 1. INTERMISSION / QUEUE REGISTRATION
-			// Before Round 1: wait cleanly for enough EXPLICITLY OPTED-IN players.
-			// NEVER auto-enroll AFK players just because they are connected!
+			// 1. INTERMISSION / AUTO-ENROLLMENT
+			// Before Round 1: wait cleanly for enough active players. Every
+			// non-AFK player is enrolled by default; getQueuedPlayers excludes
+			// manual AFK and five-minute-idle players via ActivityTracker.IsAfk,
+			// so an idle player is never auto-enrolled just because they are
+			// connected, and a manually AFK player remains excluded until they
+			// explicitly clear AFK.
 			if (currentRound === 1) {
 				clearRoster();
 				let queued = getQueuedPlayers();
 				if (queued.size() < DontSpillItConfig.MIN_PLAYERS) {
 					currentTimer = 0;
 					statusText = string.format(
-						"Click JOIN TOURNAMENT (%d / %d queued)",
+						"Waiting for active players (%d / %d enrolled)",
 						queued.size(),
 						DontSpillItConfig.MIN_PLAYERS,
 					);
@@ -627,7 +660,7 @@ function startLoop(): void {
 						task.wait(0.5);
 						const nowQ = getQueuedPlayers();
 						const nextText = string.format(
-							"Click JOIN TOURNAMENT (%d / %d queued)",
+							"Waiting for active players (%d / %d enrolled)",
 							nowQ.size(),
 							DontSpillItConfig.MIN_PLAYERS,
 						);
@@ -658,7 +691,8 @@ function startLoop(): void {
 					continue;
 				}
 
-				// Snapshot ONLY explicitly opted-in queued players into this tournament roster!
+				// Snapshot only currently enrolled, non-AFK players into this
+				// tournament roster; explicit opt-outs and AFK players are absent.
 				const finalQueued = getQueuedPlayers();
 				if (finalQueued.size() < DontSpillItConfig.MIN_PLAYERS) {
 					continue;
@@ -677,7 +711,9 @@ function startLoop(): void {
 					}
 				}
 			} else {
-				// Between Round 1->2 or 2->3: keep ONLY existing tournamentRoster (NEVER enroll AFK players!)
+				// Between Round 1->2 or 2->3: keep ONLY existing tournamentRoster.
+				// AFK players already locked into this tournament keep their
+				// slot until they leave; AFK only excludes new auto-enrollment.
 				pruneRoster();
 				if (tournamentRoster.size() === 0) {
 					currentRound = 1;

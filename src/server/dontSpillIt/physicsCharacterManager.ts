@@ -12,6 +12,7 @@
 // PhysicsImpulse payload fields and ordering are preserved exactly because
 // the unported GangBeastsController/CharacterCarryAnimator read them by key.
 
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { IsImmune } from "server/dontSpillIt/powerModifiers";
 import {
 	ACTIVE_RAGDOLL_RIG_ATTRIBUTE,
@@ -614,6 +615,11 @@ PhysicsImpulse.OnServerEvent.Connect((player, ...args) => {
 	if (rec === undefined || rec.char.Parent === undefined) return;
 	if (!rec.enabled || player.GetAttribute(GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE) !== true) return;
 	if (isTruthyAttribute(player.GetAttribute(FROZEN_ATTRIBUTE))) return;
+
+	// Accepted physics lifecycle reports (stumble/ragdoll/recovery) are
+	// tracked player actions. They are gated by the active-physics and frozen
+	// checks above, so a rejected report cannot refresh lastActive.
+	ActivityTracker.RecordActivity(player);
 
 	if (action === "ReportStumble") {
 		const dur = typeIs(payload, "number") ? math.clamp(payload, 0.5, 1.2) : 0.8;
