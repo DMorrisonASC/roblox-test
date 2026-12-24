@@ -1,10 +1,13 @@
+import { cloneBomb } from "./bombProjectile";
 import { POWER_METADATA, PASSIVE_POWER_DURATION, PowerId, PowerMetadata } from "shared/dontSpillIt/powers";
 import {
+	BOMB_BLAST_ACTION_NAME,
 	COMBAT_ACTION_REMOTE_NAME,
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
 	FROZEN_ATTRIBUTE,
 	JUMP_WIND_ACTION_NAME,
+	REVERSAL_PORTAL_ACTION_NAME,
 	SMITE_HIT_ACTION_NAME,
 	SUPER_SPEED_ACTIVE_ATTRIBUTE,
 } from "shared/constants";
@@ -70,6 +73,100 @@ function targets(ctx: PowerContext) {
 		if (character && hum && hum.Health > 0 && root && !root.Anchored) result.push({ player, character, root });
 	}
 	return result;
+}
+
+// Placeholder. Steering is an exponential response in inverse seconds. On a slow
+// frame the step still stops at the target instead of jumping past it and orbiting.
+const BOMB_SPEED = 65;
+const BOMB_TURN_RATE = 12;
+// Placeholder. Height above the homing path and minimum time for a short toss.
+// Without a time floor a nearby target would compress the arc into a few frames.
+const BOMB_APEX_HEIGHT = 9;
+const BOMB_MIN_ARC_SECONDS = 0.45;
+const BOMB_HIT_RADIUS = 3;
+const BOMB_TIMEOUT_SECONDS = 8;
+const world = game.GetService("Workspace");
+const heartbeat = game.GetService("RunService").Heartbeat;
+const cancelBomb = new Map<Player, () => void>();
+
+function launchBomb(ctx: PowerContext, victim: Player, root: BasePart, origin: Vector3): PowerResult {
+	const caster = ctx.player;
+	const projectile = cloneBomb();
+	if (!projectile) return fail("TimeBomb model unavailable");
+	cancelBomb.get(caster)?.();
+
+	// PivotTo moves all five loose meshes together. Moving only the primary part
+	// would leave the fuse behind. Preserve the artist's rotation while keeping the
+	// pivot at the exact point the old sphere used for both distance checks.
+	const rotation = projectile.GetPivot().Rotation;
+	projectile.PivotTo(new CFrame(origin).mul(rotation));
+	projectile.Parent = world;
+	game.GetService("Debris").AddItem(projectile, BOMB_TIMEOUT_SECONDS);
+
+	// Keep the launch clock fixed. Recomputing it from the moving victim would
+	// rewind the arc whenever they ran away and could lift a descending bomb again.
+	const launch = root.Position.sub(origin);
+	const duration = math.max(BOMB_MIN_ARC_SECONDS, launch.Magnitude / BOMB_SPEED);
+	let pathPosition = origin;
+	let velocity = launch.div(duration);
+	let elapsed = 0;
+	// Replacement and every terminal path release both resources together. Destroying
+	// just the ball would leak a Heartbeat listener capable of hitting a second time.
+	const finish = (): void => {
+		connection.Disconnect();
+		cancelBomb.delete(caster);
+		projectile.Destroy();
+	};
+	const connection = heartbeat.Connect((dt) => {
+		if (cancelBomb.get(caster) !== finish) return;
+		elapsed += dt;
+		const hum = victim.Character?.FindFirstChildOfClass("Humanoid");
+		if (
+			elapsed >= BOMB_TIMEOUT_SECONDS ||
+			projectile.Parent !== world ||
+			caster.Parent !== players ||
+			victim.Parent !== players ||
+			!ctx.canTarget(victim) ||
+			!hum ||
+			hum.Health <= 0 ||
+			hum.RootPart !== root ||
+			!root.IsDescendantOf(world) ||
+			root.Anchored ||
+			victim.GetAttribute(FROZEN_ATTRIBUTE) === true ||
+			(!ctx.adminTest && !PhysicsCharacterManager.IsGameplayPhysicsActive(victim))
+		) {
+			finish();
+			return;
+		}
+
+		// Lock the original root, including across respawns. Only its distance can
+		// detonate this throw. Touched or a fresh nearest-player search would allow
+		// a bystander crossing the flight path to trigger someone else's hit.
+		const offset = root.Position.sub(projectile.GetPivot().Position);
+		if (offset.Magnitude > BOMB_HIT_RADIUS) {
+			// Steer the underlying path independently of the quadratic lift. Steering
+			// from the raised ball would immediately fight the upward throw. Once the
+			// arc ends, keep pursuing a dodging victim without starting another arc.
+			const remaining = root.Position.sub(pathPosition);
+			const travelTime = math.max(dt, duration - elapsed + dt, remaining.Magnitude / BOMB_SPEED);
+			const desired = remaining.div(travelTime);
+			velocity = velocity.Lerp(desired, 1 - math.exp(-BOMB_TURN_RATE * dt));
+			const step = velocity.mul(dt);
+			pathPosition = pathPosition.add(step.Magnitude >= remaining.Magnitude ? remaining : step);
+			const progress = math.min(elapsed / duration, 1);
+			const lift = 4 * BOMB_APEX_HEIGHT * progress * (1 - progress);
+			projectile.PivotTo(new CFrame(pathPosition.add(Vector3.yAxis.mul(lift))).mul(rotation));
+			if (root.Position.sub(projectile.GetPivot().Position).Magnitude > BOMB_HIT_RADIUS) return;
+		}
+
+		finish();
+		// A late shield blocks fling through its existing immunity check. Like Smite,
+		// contact still gets a visual, even when the shield absorbs all knockback.
+		fling(victim, velocity.Magnitude > 0 ? velocity : offset, ctx.adminTest);
+		CombatAction.FireAllClients(BOMB_BLAST_ACTION_NAME, victim.UserId, caster.UserId);
+	});
+	cancelBomb.set(caster, finish);
+	return success;
 }
 
 export function fling(player: Player, direction: Vector3, adminTest: boolean): PowerResult {
@@ -162,6 +259,16 @@ export const POWER_REGISTRY: { [K in PowerId]: PowerDefinition & { id: K } } = {
 			);
 			const root = ctx.humanoid.RootPart;
 			if (!best || !root || root.Anchored) return fail("No available racer ahead to swap with");
+			// Capture both root CFrames BEFORE the teleport. Clients must open a
+			// portal where each racer was standing, not where they land; reading
+			// positions at event time after the swap would place both portals at the
+			// wrong ends (and could show only one location). The root CFrame is the
+			// character's travel position and carries its pre-swap facing without the
+			// torso animator's lean. Both CFrames are sent over the existing
+			// CombatAction fact below because RemoteEvents serialize Roblox datatypes
+			// natively.
+			const reverserPreCframe = root.CFrame;
+			const targetPreCframe = best.root.CFrame;
 			const a = ctx.character.GetPivot(),
 				b = best.character.GetPivot();
 			// Position and progress swap in the same synchronous server step so no
@@ -178,21 +285,39 @@ export const POWER_REGISTRY: { [K in PowerId]: PowerDefinition & { id: K } } = {
 				part.AssemblyLinearVelocity = Vector3.zero;
 				part.AssemblyAngularVelocity = Vector3.zero;
 			}
+			// Publish one fact per successful swap, after the authoritative state
+			// commit. Failed uses return above before this point, so no portal is
+			// ever shown for a rejected Reversal and the failure path stays silent.
+			// Both portals are derived from the captured CFrames on every client.
+			CombatAction.FireAllClients(
+				REVERSAL_PORTAL_ACTION_NAME,
+				ctx.player.UserId,
+				best.player.UserId,
+				reverserPreCframe,
+				targetPreCframe,
+			);
 			return success;
 		},
 	},
 	bomb: {
 		...POWER_METADATA.bomb,
 		activate: (ctx) => {
-			const origin = ctx.character.GetPivot().Position;
+			const origin = ctx.humanoid.RootPart?.Position;
+			if (!origin) return fail("No launch position");
 			const best = pickPowerTarget(
 				targets(ctx),
-				(t) => t.root.Position.sub(origin).Magnitude,
+				(t) =>
+					IsImmune(t.player) || (!ctx.adminTest && !PhysicsCharacterManager.IsGameplayPhysicsActive(t.player))
+						? undefined
+						: t.root.Position.sub(origin).Magnitude,
 				(t) => t.player.UserId,
 			);
-			return best
-				? fling(best.player, best.root.Position.sub(origin), ctx.adminTest)
-				: fail("No other player to fling");
+			if (!best) return fail("No other player to fling");
+
+			// PowerManager commits the held slot on success. Waiting for contact would
+			// let another press launch the same item twice or spend a replacement grant
+			// when the first throw finally lands. A fizzle therefore costs the throw.
+			return launchBomb(ctx, best.player, best.root, origin);
 		},
 	},
 	smite: {

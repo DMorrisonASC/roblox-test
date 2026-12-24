@@ -131,6 +131,10 @@ export const COMBAT_ACTION_REMOTE_NAME = "CombatAction";
 // candidates see the strike visually but are filtered from the ragdoll effect
 // by IsImmune on the server. Presentation only; no gameplay authority.
 export const SMITE_HIT_ACTION_NAME = "SmiteHit";
+// Bomb contact carries victim first and caster second. Each client reads the
+// authored particle count locally so the fact stays independent of the artwork.
+export const BOMB_BLAST_ACTION_NAME = "BombBlast";
+export const EMIT_COUNT_ATTRIBUTE = "EmitCount";
 // Action tag on COMBAT_ACTION_REMOTE_NAME broadcast when a player transitions
 // into Roblox's Jumping humanoid state while the server's Super Jump passive
 // is active. Payload is (playerUserId) only: clients resolve the live character
@@ -138,6 +142,14 @@ export const SMITE_HIT_ACTION_NAME = "SmiteHit";
 // one broadcast per jump, with no gameplay authority; the server still owns
 // the buff bonus and its expiry.
 export const JUMP_WIND_ACTION_NAME = "JumpWind";
+// Action tag on COMBAT_ACTION_REMOTE_NAME broadcast when Reversal completes a
+// successful swap. Payload is (reverserUserId, targetUserId, reverserPreCframe,
+// targetPreCframe): both UserIds for attribution and both pre-swap root CFrames
+// captured before the teleport. CFrames travel natively through RemoteEvents,
+// so no table or position reconstruction is needed. Every client draws both
+// portals at the captured world positions; this is presentation only and a
+// failed Reversal never broadcasts it.
+export const REVERSAL_PORTAL_ACTION_NAME = "ReversalPortal";
 export const NOTIFICATION_REMOTE_NAME = "Notification";
 export const RESULTS_UPDATE_REMOTE_NAME = "ResultsUpdate";
 export const RETURN_TO_LOBBY_REMOTE_NAME = "ReturnToLobby";

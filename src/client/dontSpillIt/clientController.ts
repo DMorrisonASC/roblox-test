@@ -36,7 +36,9 @@ import { JumpWindVfxController } from "client/dontSpillIt/jumpWindVfxController"
 import { LobbyWaterController } from "client/dontSpillIt/lobbyWaterController";
 import { LockerUI } from "client/dontSpillIt/lockerUi";
 import type { LockerApi } from "client/dontSpillIt/lockerUi";
+import { ReversalVfxController } from "client/dontSpillIt/reversalVfxController";
 import { ShieldVfxController } from "client/dontSpillIt/shieldVfxController";
+import { BombVfxController } from "client/dontSpillIt/bombVfxController";
 import { SmiteVfxController } from "client/dontSpillIt/smiteVfxController";
 import { SoupVisualController } from "client/dontSpillIt/soupVisualController";
 import { SuperSpeedVfxController } from "client/dontSpillIt/superSpeedVfxController";
@@ -150,12 +152,15 @@ export function startDontSpillItClient(): void {
 	CameraController.start();
 	LobbyWaterController.Start();
 	// Pure presentation subscribers: read the replicated Shield and Super Speed
-	// facts plus the Smite and per-jump Super Jump facts, then play the
-	// Studio-authored templates; they write no gameplay state and send nothing.
+	// facts plus the Smite, Bomb, per-jump Super Jump, and Reversal swap facts,
+	// then play the Studio-authored templates; they write no gameplay state and
+	// send nothing.
 	ShieldVfxController.Start();
+	BombVfxController.Start();
 	SmiteVfxController.Start();
 	JumpWindVfxController.Start();
 	SuperSpeedVfxController.Start();
+	ReversalVfxController.Start();
 
 	const localPlayer = players.LocalPlayer;
 	let localSlapReady = 0;
