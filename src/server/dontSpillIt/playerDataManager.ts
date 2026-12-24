@@ -27,6 +27,15 @@ import {
 	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
 	WINS_ATTRIBUTE,
 } from "shared/constants";
+import {
+	defaultAudioSettings,
+	normalizeAudioSettings,
+	PlayerAudioSettings,
+	sanitizeVolumeSetting,
+	SMITE_THUNDER_VOLUME_SETTING,
+	VolumeSettingSpec,
+	VOLUME_SETTINGS,
+} from "shared/dontSpillIt/audioSettings";
 import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
 import { makePlayerDataKey, selectPlayerDataStoreName } from "shared/dontSpillIt/playerDataStore";
 
@@ -51,6 +60,7 @@ export interface PlayerProfile {
 	Wins: number;
 	Qualifications: number;
 	TournamentsCompleted: number;
+	AudioSettings: PlayerAudioSettings;
 }
 
 // This snapshot is the exact shape saved by the Studio source's SavePlayer.
@@ -69,6 +79,7 @@ interface SavedPlayerProfile {
 	Wins: number;
 	Qualifications: number;
 	TournamentsCompleted: number;
+	AudioSettings: PlayerAudioSettings;
 }
 
 interface SavedPlayerProfileUnknown {
@@ -84,6 +95,7 @@ interface SavedPlayerProfileUnknown {
 	readonly Wins?: unknown;
 	readonly Qualifications?: unknown;
 	readonly TournamentsCompleted?: unknown;
+	readonly AudioSettings?: unknown;
 }
 
 const players = game.GetService("Players");
@@ -112,6 +124,12 @@ const dataStore: DataStore | undefined = dataStoreOk ? loadedDataStore : undefin
 // written after load completes and deleted on leave; a player with no entry
 // behaves as zero wins, matching the Studio `prof or 0` query semantics.
 const profiles = new Map<Player, PlayerProfile>();
+// Players whose profile read failed this session. A failed read leaves the
+// in-memory profile at defaults (including AudioSettings.smiteThunder = 0.5);
+// saving that snapshot later would overwrite the real saved profile with those
+// defaults. savePlayer skips these players instead, so the safe default is used
+// live without destroying the real value that could not be read.
+const failedProfileLoads = new Set<Player>();
 
 function newUnlockMap(): UnlockMap {
 	return {};
@@ -149,6 +167,7 @@ function newDefaultProfile(): PlayerProfile {
 		Wins: 0,
 		Qualifications: 0,
 		TournamentsCompleted: 0,
+		AudioSettings: defaultAudioSettings(),
 	};
 }
 
@@ -158,6 +177,14 @@ function applyAttributesAndSync(player: Player, profile: PlayerProfile): void {
 	player.SetAttribute(EQUIPPED_TRAIL_ATTRIBUTE, profile.EquippedTrail ?? "SteamRibbon");
 	player.SetAttribute(EQUIPPED_EMOTE_ATTRIBUTE, profile.EquippedEmote ?? "ChefWave");
 	player.SetAttribute(WINS_ATTRIBUTE, profile.Wins ?? 0);
+	// Replicate every volume setting as one Player attribute. Attributes are
+	// included in initial replication for a late joiner, so the client reads
+	// the saved multiplier instead of the default, and the server remains the
+	// only writer. One attribute per setting keeps a future sound setting a
+	// copy of this loop rather than a new remote channel.
+	for (const spec of VOLUME_SETTINGS) {
+		player.SetAttribute(spec.attribute, profile.AudioSettings[spec.key] ?? spec.defaultValue);
+	}
 	PlayerProfileUpdate.FireClient(player, profile);
 }
 
@@ -201,9 +228,12 @@ function restoreUnlockMap(savedValue: unknown, saved: UnlockMap, catalog: Readon
 // overwrite a live production record with a blank profile.
 function loadPlayer(player: Player): PlayerProfile {
 	const profile = newDefaultProfile();
-	if (dataStore !== undefined && player.UserId > 0) {
+	let loadSucceeded = dataStore !== undefined && player.UserId > 0;
+	if (loadSucceeded && dataStore !== undefined) {
 		const [ok, savedValue] = pcall(() => dataStore.GetAsync<unknown>(makePlayerDataKey(player.UserId)));
-		if (ok && typeIs(savedValue, "table")) {
+		if (!ok) {
+			loadSucceeded = false;
+		} else if (typeIs(savedValue, "table")) {
 			const saved = savedValue as SavedPlayerProfileUnknown;
 			restoreUnlockMap(saved.UnlockedBowls, profile.UnlockedBowls, CosmeticsCatalog.BowlSkins);
 			restoreUnlockMap(saved.UnlockedSoups, profile.UnlockedSoups, CosmeticsCatalog.SoupStyles);
@@ -225,7 +255,17 @@ function loadPlayer(player: Player): PlayerProfile {
 			profile.Wins = readNumberOrZero(saved.Wins);
 			profile.Qualifications = readNumberOrZero(saved.Qualifications);
 			profile.TournamentsCompleted = readNumberOrZero(saved.TournamentsCompleted);
+			// Saved records from before this setting existed have no
+			// AudioSettings field; normalization gives smiteThunder its default
+			// while preserving any future/extra saved setting keys known to the
+			// shared spec list. Malformed values fall back safely here.
+			profile.AudioSettings = normalizeAudioSettings(saved.AudioSettings);
 		}
+	}
+	if (loadSucceeded) {
+		failedProfileLoads.delete(player);
+	} else {
+		failedProfileLoads.add(player);
 	}
 	profiles.set(player, profile);
 	applyAttributesAndSync(player, profile);
@@ -235,6 +275,12 @@ function loadPlayer(player: Player): PlayerProfile {
 function savePlayer(player: Player): void {
 	const profile = profiles.get(player);
 	if (profile === undefined || dataStore === undefined || player.UserId <= 0) return;
+	// Never persist a profile whose load failed: the in-memory copy is only the
+	// safe default (smiteThunder = 0.5 and empty cosmetics/counters), and writing
+	// it would overwrite the real DataStore record that the failed read could
+	// not load. The player keeps using safe defaults for this session; the next
+	// successful load receives the untouched real value.
+	if (failedProfileLoads.has(player)) return;
 	const snapshot: SavedPlayerProfile = {
 		EquippedBowlSkin: profile.EquippedBowlSkin,
 		EquippedSoupStyle: profile.EquippedSoupStyle,
@@ -248,6 +294,7 @@ function savePlayer(player: Player): void {
 		Wins: profile.Wins,
 		Qualifications: profile.Qualifications,
 		TournamentsCompleted: profile.TournamentsCompleted,
+		AudioSettings: profile.AudioSettings,
 	};
 	// Preserve the Studio error containment: a DataStore failure must not break
 	// PlayerRemoving/BindToClose. The second UpdateAsync return value attaches
@@ -303,6 +350,29 @@ function recordTournamentEnd(player: Player, isWinner: boolean): void {
 	applyAttributesAndSync(player, profile);
 }
 
+// Generic volume-setting setter so a second sound setting later only adds a
+// VolumeSettingSpec/constant and wrapper rather than rewriting validation,
+// replication, or persistence. Values are clamped to the setting's range and
+// persisted immediately on change; a failed-load session still updates the
+// live attribute/default but savePlayer skips the write to protect the real
+// record.
+function setVolumeSetting(player: Player, spec: VolumeSettingSpec, rawValue: unknown): boolean {
+	const profile = profiles.get(player);
+	if (profile === undefined) return false;
+	const value = sanitizeVolumeSetting(rawValue, spec);
+	if (value === undefined) return false;
+	profile.AudioSettings[spec.key] = value;
+	applyAttributesAndSync(player, profile);
+	savePlayer(player);
+	return true;
+}
+
+// Server-side setting API; no client UI/remote writes this value yet. The
+// client only reads the replicated Player attribute.
+function setSmiteThunderVolume(player: Player, volume: number): boolean {
+	return setVolumeSetting(player, SMITE_THUNDER_VOLUME_SETTING, volume);
+}
+
 // Server-validated Cosmetic Equip (Cosmetic-only; zero gameplay advantage).
 EquipCosmetic.OnServerEvent.Connect((player, ...args) => {
 	const category = args[0];
@@ -337,6 +407,7 @@ function init(): void {
 	});
 	players.PlayerRemoving.Connect((player) => {
 		savePlayer(player);
+		failedProfileLoads.delete(player);
 		profiles.delete(player);
 	});
 	game.BindToClose(() => {
@@ -350,6 +421,7 @@ export const PlayerDataManager = {
 	getWins,
 	loadPlayer,
 	savePlayer,
+	setSmiteThunderVolume,
 	awardAchievement,
 	recordQualify,
 	recordTournamentEnd,

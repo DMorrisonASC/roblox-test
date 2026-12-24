@@ -35,6 +35,8 @@ import { GangBeastsController } from "client/dontSpillIt/gangBeastsController";
 import { LobbyWaterController } from "client/dontSpillIt/lobbyWaterController";
 import { LockerUI } from "client/dontSpillIt/lockerUi";
 import type { LockerApi } from "client/dontSpillIt/lockerUi";
+import { ShieldVfxController } from "client/dontSpillIt/shieldVfxController";
+import { SmiteVfxController } from "client/dontSpillIt/smiteVfxController";
 import { SoupVisualController } from "client/dontSpillIt/soupVisualController";
 import { UIController } from "client/dontSpillIt/uiController";
 import type {
@@ -145,6 +147,11 @@ export function startDontSpillItClient(): void {
 	GangBeastsController.Start();
 	CameraController.start();
 	LobbyWaterController.Start();
+	// Pure presentation subscribers: read the replicated Shield and Smite facts
+	// and play the Studio-authored templates; they write no gameplay state and
+	// send nothing.
+	ShieldVfxController.Start();
+	SmiteVfxController.Start();
 
 	const localPlayer = players.LocalPlayer;
 	let localSlapReady = 0;

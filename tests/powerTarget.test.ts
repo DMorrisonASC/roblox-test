@@ -7,7 +7,11 @@ const racers = [
 	{ id: 2, count: 3, shielded: false },
 ];
 const reversal = (count: number) =>
-	pickPowerTarget(racers, (r) => aheadScore(count, r.count, r.shielded), (r) => r.id);
+	pickPowerTarget(
+		racers,
+		(r) => aheadScore(count, r.count, r.shielded),
+		(r) => r.id,
+	);
 
 test("Reversal skips the shielded nearest lead and breaks the next tie by UserId", () => {
 	expect(reversal(1)?.id).toBe(2);

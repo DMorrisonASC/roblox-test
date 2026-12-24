@@ -14,6 +14,7 @@
 		"tests/**/*.d.ts",
 		"src/shared/economyLedger.ts",
 		"src/shared/constants.ts",
-		"src/shared/dontSpillIt/remoteEnsure.ts"
+		"src/shared/dontSpillIt/remoteEnsure.ts",
+		"src/shared/dontSpillIt/audioSettings.ts"
 	]
 }

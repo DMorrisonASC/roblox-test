@@ -28,6 +28,7 @@ import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { logInfo } from "shared/logger";
 import { POWER_IDS, PowerId } from "shared/dontSpillIt/powers";
 import { POWER_REGISTRY, PowerContext, PowerDefinition, PowerResult, fling } from "./powerRegistry";
+import { IsImmune } from "./powerModifiers";
 import { SoupManager } from "server/dontSpillIt/soupManager";
 
 export interface PowerPlayerState {
@@ -58,6 +59,10 @@ export interface PowerManagerApi {
 	EndRound: () => void;
 	ConsumeHeldPower: (player: Player) => boolean;
 	GetState: (player: Player) => PowerPlayerState | undefined;
+	// Cross-subsystem shield query. Damage owners import the leaf powerModifiers
+	// query to avoid a require cycle through the registry; this public mirror is
+	// the manager-facing contract for callers that already depend on PowerManager.
+	IsImmune: (player: Player) => boolean;
 }
 
 const players = game.GetService("Players");
@@ -416,6 +421,7 @@ export const PowerManager: PowerManagerApi = {
 	EndRound: endRound,
 	ConsumeHeldPower: (player) => consumeHeldPower(player),
 	GetState: (player) => playerStates.get(player),
+	IsImmune: (player) => IsImmune(player),
 };
 
 // Only AdminService calls these after checking the authenticated sender. Do not add a

@@ -1,6 +1,8 @@
 // These leaf queries do not import the dispatcher. Soup and physics can therefore reject a
 // shielded hit before changing balance, spilling, or sending an impulse without a require cycle.
 // Checking only at the attacking power would leave a shield that blocks bombs but not bumps.
+import { SHIELD_ACTIVE_ATTRIBUTE } from "shared/constants";
+
 const shields = new Map<Player, number>();
 export function IsImmune(player: Player): boolean {
 	const deadline = shields.get(player);
@@ -9,6 +11,15 @@ export function IsImmune(player: Player): boolean {
 export function setShield(player: Player, deadline?: number): void {
 	if (deadline === undefined) shields.delete(player);
 	else shields.set(player, deadline);
+	// The replicated presentation fact is written in the same call that owns the
+	// immunity deadline, so no cleanup path can drop the map entry while leaving
+	// clients drawing a shield that no longer exists (or the reverse). Every
+	// deactivate route — expiry, death, character removal, leaving, round end,
+	// and admin clear — ends in setShield with no deadline, so all of them clear
+	// the attribute at the same moment they clear immunity. IsImmune itself is
+	// deliberately untouched: presentation reads this fact, gameplay still
+	// reads the authoritative deadline above.
+	player.SetAttribute(SHIELD_ACTIVE_ATTRIBUTE, deadline !== undefined);
 }
 
 type Stat = "WalkSpeed" | "JumpHeight" | "JumpPower";

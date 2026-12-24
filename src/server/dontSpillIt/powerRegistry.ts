@@ -1,5 +1,11 @@
 import { POWER_METADATA, PASSIVE_POWER_DURATION, PowerId, PowerMetadata } from "shared/dontSpillIt/powers";
-import { FROZEN_ATTRIBUTE } from "shared/constants";
+import {
+	COMBAT_ACTION_REMOTE_NAME,
+	DONT_SPILL_IT_FOLDER_NAME,
+	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
+	FROZEN_ATTRIBUTE,
+	SMITE_HIT_ACTION_NAME,
+} from "shared/constants";
 import { ObstacleController } from "./obstacleController";
 import { PhysicsCharacterManager } from "./physicsCharacterManager";
 import { addMovementBonus, IsImmune, removeMovementBonus, setShield } from "./powerModifiers";
@@ -26,8 +32,14 @@ const FLING_HORIZONTAL = 42;
 const FLING_LIFT = 24;
 const FLING_SEVERITY = 1;
 const SMITE_SECONDS = 1.2;
-const FLASH_SECONDS = 0.25;
 const players = game.GetService("Players");
+const replicatedStorage = game.GetService("ReplicatedStorage");
+const remotesFolder = replicatedStorage
+	.WaitForChild(DONT_SPILL_IT_FOLDER_NAME)
+	.WaitForChild(DONT_SPILL_IT_REMOTES_FOLDER_NAME);
+const combatActionInstance = remotesFolder.WaitForChild(COMBAT_ACTION_REMOTE_NAME);
+assert(combatActionInstance.IsA("RemoteEvent"), "Expected CombatAction RemoteEvent");
+const CombatAction = combatActionInstance;
 const jumpStats = new Map<Humanoid, "JumpPower" | "JumpHeight">();
 const success = { ok: true } as const;
 const fail = (reason: string): PowerResult => ({ ok: false, reason });
@@ -142,20 +154,43 @@ export const POWER_REGISTRY: { [K in PowerId]: PowerDefinition & { id: K } } = {
 	smite: {
 		...POWER_METADATA.smite,
 		activate: (ctx) => {
-			let hits = 0;
-			for (const target of targets(ctx)) {
+			// Candidate and effect sets are deliberately separate. targets(ctx)
+			// is the full candidate set — every eligible other player, shielded
+			// included — and is what the VFX fact carries so a shielded player
+			// still sees the lightning strike. The effect set below is the same
+			// candidates after IsImmune rejects shielded ones; that check must
+			// stay here or a shield would either suppress the visual (if the fact
+			// used the effect-filtered list) or let the ragdoll through (if the
+			// effect stopped filtering once the candidate set included shields).
+			const candidates = targets(ctx);
+			let effectTargets = 0;
+			for (const target of candidates) {
 				if (IsImmune(target.player)) continue;
-				if (ctx.adminTest) PhysicsCharacterManager.TestRagdoll(target.player, SMITE_SECONDS);
-				else if (PhysicsCharacterManager.IsGameplayPhysicsActive(target.player))
+				if (ctx.adminTest) {
+					PhysicsCharacterManager.TestRagdoll(target.player, SMITE_SECONDS);
+				} else if (PhysicsCharacterManager.IsGameplayPhysicsActive(target.player)) {
 					PhysicsCharacterManager.SetState(target.player, "Ragdoll", SMITE_SECONDS);
-				else continue;
-				const flash = new Instance("Highlight");
-				flash.FillColor = Color3.fromRGB(255, 238, 128);
-				flash.Parent = target.character;
-				game.GetService("Debris").AddItem(flash, FLASH_SECONDS);
-				hits++;
+				} else {
+					continue;
+				}
+				effectTargets += 1;
 			}
-			return hits > 0 ? success : fail("No unshielded targets");
+			// Consume only when at least one unshielded effect target landed. If
+			// every candidate is shielded the power is rejected as before, and
+			// the fact is not broadcast: a rejected use must not consume the held
+			// power or play a lightning strike that had no effect.
+			if (effectTargets === 0) return fail("No unshielded targets");
+			const candidateUserIds = new Array<number>();
+			for (const candidate of candidates) {
+				candidateUserIds.push(candidate.player.UserId);
+			}
+			// One broadcast over the existing CombatAction fact channel carries
+			// the caster and the full candidate list (shielded included). Clients
+			// anchor the strike on every listed candidate; the server already
+			// applied ragdoll only to the unshielded ones above. Publishing after
+			// effect validation keeps the all-shielded failure path silent.
+			CombatAction.FireAllClients(SMITE_HIT_ACTION_NAME, ctx.player.UserId, candidateUserIds);
+			return success;
 		},
 	},
 };
