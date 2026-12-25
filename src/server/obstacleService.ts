@@ -24,6 +24,7 @@ import {
 	SWING_PHASE_ATTRIBUTE,
 	HINGE_SIGN_ATTRIBUTE,
 } from "shared/constants";
+import { progressCount, ProgressBook, recordCheckpoint, swapProgress } from "server/dontSpillIt/checkpointProgress";
 import { logInfo } from "shared/logger";
 
 export type HazardKind =
@@ -119,6 +120,7 @@ const runService = game.GetService("RunService");
 
 const connections: RBXScriptConnection[] = [];
 const hazardCooldowns = new Map<string, number>();
+const reachedCheckpoints: ProgressBook<Player> = new Map<Player, Set<string>>();
 let running = false;
 let activeSessionId = 0;
 
@@ -187,6 +189,7 @@ function stop(): void {
 	}
 	connections.clear();
 	hazardCooldowns.clear();
+	reachedCheckpoints.clear();
 }
 
 // Start animating all map obstacles, checkpoints, and the FinishZone inside
@@ -447,7 +450,6 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 	}
 
 	// Checkpoints under CoursePath (PATH_Checkpoint*).
-	const reachedCheckpoints = new Map<Player, Set<string>>();
 	let checkpointCount = 0;
 	if (pathFolder !== undefined) {
 		for (const child of pathFolder.GetChildren()) {
@@ -463,13 +465,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 							return;
 						}
 						const player = hitInfo.player;
-						let playerSet = reachedCheckpoints.get(player);
-						if (playerSet === undefined) {
-							playerSet = new Set<string>();
-							reachedCheckpoints.set(player, playerSet);
-						}
-						if (!playerSet.has(child.Name)) {
-							playerSet.add(child.Name);
+						if (recordCheckpoint(reachedCheckpoints, player, child.Name)) {
 							options.onCheckpointReached?.(
 								player,
 								child.Name,
@@ -481,6 +477,11 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 			}
 		}
 	}
+	connections.push(
+		players.PlayerRemoving.Connect((player) => {
+			reachedCheckpoints.delete(player);
+		}),
+	);
 
 	// Finish Zone under StartFinish.FinishZone.
 	const finishZone = sfFolder?.FindFirstChild(MAP_FINISH_ZONE_NAME);
@@ -711,6 +712,11 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 export const ObstacleService = {
 	start,
 	stop,
+	getProgress: (player: Player) => progressCount(reachedCheckpoints, player),
+	// Reversal hands each racer the other's checkpoint history together with the
+	// position swap so the count and the body never disagree after a swap; see
+	// swapProgress in checkpointProgress for the rejected-use bug this prevents.
+	swapProgress: (a: Player, b: Player) => swapProgress(reachedCheckpoints, a, b),
 };
 
 export type ObstacleServiceApi = typeof ObstacleService;

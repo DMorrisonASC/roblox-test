@@ -143,11 +143,11 @@ export function MainLobbyHud(
 	});
 
 	const coinsText = Fusion.Computed(scope, (use) => {
-		const snap = getCurrencySnapshot(use(store.previewMode));
+		const snap = getCurrencySnapshot(use(store.previewMode), use(store.coins));
 		return snap.coins !== undefined ? formatIntegerWithCommas(snap.coins) : "—";
 	});
 	const gemsText = Fusion.Computed(scope, (use) => {
-		const snap = getCurrencySnapshot(use(store.previewMode));
+		const snap = getCurrencySnapshot(use(store.previewMode), use(store.coins));
 		return snap.gems !== undefined ? formatIntegerWithCommas(snap.gems) : "—";
 	});
 

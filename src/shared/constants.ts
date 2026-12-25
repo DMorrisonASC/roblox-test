@@ -7,6 +7,12 @@ export const ROUND_PHASE_ENDS_AT_ATTRIBUTE = "RoundPhaseEndsAt";
 export const ROUND_PHASE_PAUSED_ATTRIBUTE = "RoundPhasePaused";
 export const ROUND_PHASE_REMAINING_ATTRIBUTE = "RoundPhaseRemaining";
 
+// Replicated coin balance attribute on each Player. Player attributes are
+// visible to every client and are present on initial replication, so a client
+// joining after the wallet loaded sees the current balance instead of waiting
+// for a later change. Only EconomyService writes this attribute.
+export const COINS_ATTRIBUTE = "Coins";
+
 // Placeholder. CollectionService tag for any BasePart, including MeshParts
 // nested arbitrarily deep under Workspace, that should behave as a trampoline.
 // Keeping the tag here prevents the Studio tagging convention and the server
@@ -172,6 +178,9 @@ export const RESULTS_UPDATE_REMOTE_NAME = "ResultsUpdate";
 export const RETURN_TO_LOBBY_REMOTE_NAME = "ReturnToLobby";
 export const PLAYER_PROFILE_UPDATE_REMOTE_NAME = "PlayerProfileUpdate";
 export const EQUIP_COSMETIC_REMOTE_NAME = "EquipCosmetic";
+// Client intent to equip or unequip a gameplay skill from the Inventory modal.
+// Validated server-side by PowerManager against the shared POWER_IDS pool.
+export const EQUIP_SKILL_REMOTE_NAME = "EquipSkill";
 export const SET_SOUP_HAND_REMOTE_NAME = "SetSoupHand";
 export const PHYSICS_IMPULSE_REMOTE_NAME = "PhysicsImpulse";
 export const SET_TOURNAMENT_OPT_IN_REMOTE_NAME = "SetTournamentOptIn";
@@ -188,6 +197,7 @@ export const DONT_SPILL_IT_REMOTE_NAMES = [
 	RETURN_TO_LOBBY_REMOTE_NAME,
 	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
 	EQUIP_COSMETIC_REMOTE_NAME,
+	EQUIP_SKILL_REMOTE_NAME,
 	SET_SOUP_HAND_REMOTE_NAME,
 	PHYSICS_IMPULSE_REMOTE_NAME,
 	SET_TOURNAMENT_OPT_IN_REMOTE_NAME,
@@ -204,6 +214,16 @@ export const EQUIPPED_SOUP_STYLE_ATTRIBUTE = "EquippedSoupStyle";
 export const EQUIPPED_TRAIL_ATTRIBUTE = "EquippedTrail";
 export const EQUIPPED_EMOTE_ATTRIBUTE = "EquippedEmote";
 export const WINS_ATTRIBUTE = "Wins";
+// Placeholder. Persisted per-player Smite thunder volume multiplier (0-1).
+// The setting key is stored inside the profile's AudioSettings map, the
+// Player attribute is the single replicated read channel, and the server owns
+// every write. Keep all four values in this registry so a second sound setting
+// can reuse the same schema/normalization path instead of adding a new channel.
+export const SMITE_THUNDER_SETTING_KEY = "smiteThunder";
+export const SMITE_THUNDER_DEFAULT_VOLUME = 0.5;
+export const SMITE_THUNDER_VOLUME_MIN = 0;
+export const SMITE_THUNDER_VOLUME_MAX = 1;
+export const SMITE_THUNDER_VOLUME_ATTRIBUTE = "SmiteThunderVolume";
 export const IN_TOURNAMENT_ATTRIBUTE = "InTournament";
 export const AFK_ATTRIBUTE = "Afk";
 export const MOVING_ATTRIBUTE = "Moving";
@@ -215,6 +235,9 @@ export const QUALIFIED_ATTRIBUTE = "Qualified";
 export const ELIMINATED_ATTRIBUTE = "Eliminated";
 export const SOUP_HAND_ATTRIBUTE = "SoupHand";
 export const HELD_HAND_ATTRIBUTE = "HeldHand";
+// Replicated equipped skill id on each Player, or empty string when using random
+// grants. PowerManager is the sole server writer via EquipSkill.
+export const EQUIPPED_SKILL_ATTRIBUTE = "EquippedSkill";
 export const HELD_POWER_ATTRIBUTE = "HeldPower";
 export const POWER_READY_AT_ATTRIBUTE = "PowerReadyAt";
 export const SHIELD_ACTIVE_ATTRIBUTE = "ShieldActive";
@@ -263,3 +286,5 @@ export const ROOT_ATTACHMENT_NAME = "GangBeastsRootAtt";
 export const MOMENTUM_VELOCITY_NAME = "GangBeastsMomentumVel";
 export const TURN_ALIGNMENT_NAME = "GangBeastsTurnAlign";
 export const RECOVERY_ALIGNMENT_NAME = "GangBeastsRecoverAlign";
+
+export const ADMIN_POWER_ACTION_REMOTE_NAME = "AdminPowerAction";

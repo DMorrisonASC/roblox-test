@@ -366,11 +366,30 @@ export function InventorySlotCard(scope: Fusion.Scope<typeof Fusion>, props: Inv
 					Fusion.New(scope, "ImageLabel")({
 						Name: "ItemIcon",
 						AnchorPoint: new Vector2(0.5, 0.5),
-						Position: UDim2.fromScale(0.5, 0.5),
-						Size: UDim2.fromOffset(62, 62),
+						Position: new UDim2(0.5, 0, 0.44, 0),
+						Size: UDim2.fromOffset(58, 58),
 						BackgroundTransparency: 1,
 						Image: UI_ASSETS[props.item.assetKey],
 						ScaleType: Enum.ScaleType.Fit,
+					}),
+					Fusion.New(scope, "TextLabel")({
+						Name: "ItemName",
+						AnchorPoint: new Vector2(0.5, 1),
+						Position: new UDim2(0.5, 0, 1, -6),
+						Size: new UDim2(1, -12, 0, 20),
+						BackgroundTransparency: 1,
+						FontFace: FONT_FACE,
+						Text: props.item.name,
+						TextColor3: COLORS.textPrimary,
+						TextSize: TYPE.badgeLabel,
+						TextTruncate: Enum.TextTruncate.AtEnd,
+						[Fusion.Children]: [
+							Fusion.New(scope, "UIStroke")({
+								ApplyStrokeMode: Enum.ApplyStrokeMode.Contextual,
+								Color: COLORS.textOutline,
+								Thickness: STROKE.thin,
+							}),
+						],
 					}),
 					Fusion.New(scope, "Frame")({
 						Name: "EquippedBadge",

@@ -1,5 +1,7 @@
 import { CombatManager } from "server/dontSpillIt/combatManager";
 import { PhysicsCharacterManager } from "server/dontSpillIt/physicsCharacterManager";
+import { PlayerDataManager } from "server/dontSpillIt/playerDataManager";
+import { PowerManager } from "server/dontSpillIt/powerManager";
 import { setMovementBase } from "server/dontSpillIt/powerModifiers";
 import { SoupManager } from "server/dontSpillIt/soupManager";
 import {
@@ -12,7 +14,9 @@ import {
 	MAP_FALL_OUT_Y_ATTRIBUTE,
 	ROUND_WINNERS_JSON_ATTRIBUTE,
 	STEADY_MODE_ATTRIBUTE,
+	TOURNAMENT_PHASE_ATTRIBUTE,
 	TOURNAMENT_QUEUED_ATTRIBUTE,
+	TournamentPhase,
 } from "shared/constants";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { logInfo } from "shared/logger";
@@ -27,7 +31,6 @@ const replicatedStorage = game.GetService("ReplicatedStorage");
 const serverScriptService = game.GetService("ServerScriptService");
 const workspace = game.GetService("Workspace");
 
-const TOURNAMENT_PHASE_ATTRIBUTE = "TournamentPhase";
 const MAX_PODIUM_WINNERS = 3;
 const MIN_ON_DEMAND_PLAY_TIME_SECONDS = 25;
 const CONCURRENT_LOAD_WAIT_SECONDS = 2.5;
@@ -70,6 +73,16 @@ function mapTournamentPhaseToRoundPhase(tournamentPhase: unknown): RoundPhase {
 		return "PostGame";
 	}
 	return "Lobby";
+}
+
+function mapRoundPhaseToTournamentPhase(phase: RoundPhase): TournamentPhase {
+	if (phase === "Playing") {
+		return "ROUND_ACTIVE";
+	}
+	if (phase === "PostGame") {
+		return "RESULTS";
+	}
+	return "INTERMISSION";
 }
 
 function hasLivingCharacter(player: Player): boolean {
@@ -238,6 +251,10 @@ export function startMapLifecycleBridge(roundService: RoundServiceApi): MapLifec
 		SoupManager.FallZones = fallZones !== undefined && fallZones.IsA("Folder") ? fallZones : undefined;
 		SoupManager.FallReason = "Fell off the counter!";
 		CombatManager.CombatEnabled = true;
+		CombatManager.OnCombatHit = (attacker) => {
+			PlayerDataManager.awardAchievement(attacker, "SoupBrawler");
+		};
+		PowerManager.BeginRound();
 		replicatedStorage.SetAttribute(ACTIVE_MAP_THEME_ATTRIBUTE, "");
 
 		ObstacleService.start(mapModel, {
@@ -279,6 +296,8 @@ export function startMapLifecycleBridge(roundService: RoundServiceApi): MapLifec
 					return;
 				}
 				PhysicsCharacterManager.SetGameplayPhysicsActive(player, false);
+				const soupState = SoupManager.GetState(player);
+				PlayerDataManager.recordQualify(player, soupState?.soup);
 				logInfo(`[MapLifecycleBridge] ${player.Name} crossed FinishZone`);
 				if (qualifiedWinners.size() >= MAX_PODIUM_WINNERS) {
 					return;
@@ -475,6 +494,7 @@ export function startMapLifecycleBridge(roundService: RoundServiceApi): MapLifec
 			ObstacleService.stop();
 			SoupManager.RoundActive = false;
 			CombatManager.CombatEnabled = false;
+			PowerManager.EndRound();
 			MapService.unloadMap();
 		}
 	};
@@ -487,6 +507,10 @@ export function startMapLifecycleBridge(roundService: RoundServiceApi): MapLifec
 		activePhase = phase;
 		transitionToken += 1;
 		const myToken = transitionToken;
+		// Mirror RoundService phase onto TournamentPhase so PhaseMusicController
+		// and PowerManager stay aligned with RoundService when RoundService owns
+		// the authoritative phase cycle.
+		replicatedStorage.SetAttribute(TOURNAMENT_PHASE_ATTRIBUTE, mapRoundPhaseToTournamentPhase(phase));
 
 		if (phase === "Playing") {
 			startPlayingMap(myToken);
@@ -494,6 +518,7 @@ export function startMapLifecycleBridge(roundService: RoundServiceApi): MapLifec
 			ObstacleService.stop();
 			SoupManager.RoundActive = false;
 			CombatManager.CombatEnabled = false;
+			PowerManager.EndRound();
 			for (const player of players.GetPlayers()) {
 				PhysicsCharacterManager.SetGameplayPhysicsActive(player, false);
 			}
@@ -503,6 +528,7 @@ export function startMapLifecycleBridge(roundService: RoundServiceApi): MapLifec
 			ObstacleService.stop();
 			SoupManager.RoundActive = false;
 			CombatManager.CombatEnabled = false;
+			PowerManager.EndRound();
 			sendPlayersToLobby();
 			MapService.unloadMap();
 		}

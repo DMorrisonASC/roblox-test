@@ -6,10 +6,11 @@ import { RarityBadge } from "client/ui/components/RarityBadge";
 import { RarityFilterChip } from "client/ui/components/RarityFilterChip";
 import { getInventorySnapshot } from "client/ui/dataProvider";
 import { COLORS, FONT_FACE, GRADIENTS, RADIUS, SPACE, STROKE, TYPE } from "client/ui/theme";
-import type { InventoryItem } from "client/ui/types";
+import type { InventoryCategory, InventoryItem } from "client/ui/types";
 import type { RarityFilter, UiStore } from "client/ui/uiStore";
 import { UI_ASSETS } from "shared/uiAssets";
 
+const CATEGORY_OPTIONS: ReadonlyArray<InventoryCategory> = ["Skills", "Cosmetics", "Powers"];
 const FILTER_OPTIONS: ReadonlyArray<RarityFilter> = ["All", "Common", "Rare", "Epic", "Legendary"];
 
 // Screen 04 — Inventory Modal (Figma 7:285).
@@ -21,7 +22,10 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 
 	const filteredItems = Fusion.Computed(scope, (use) => {
 		const filter = use(store.inventoryFilter);
-		const all = getInventorySnapshot(use(store.previewMode));
+		const category = use(store.inventoryCategory);
+		const equippedSkill = use(store.equippedSkillId);
+		const profile = use(store.playerProfile);
+		const all = getInventorySnapshot(use(store.previewMode), category, equippedSkill, profile);
 		if (filter === "All") {
 			return all;
 		}
@@ -55,9 +59,10 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 	});
 	const previewDesc = Fusion.Computed(scope, (use) => {
 		const item = use(selectedItem);
-		return item !== undefined
-			? item.description
-			: "Inventory backend is not connected yet. Owned items will appear here.";
+		if (item === undefined) {
+			return "No items match this filter.";
+		}
+		return item.kindBadge !== undefined ? `[${item.kindBadge}] ${item.description}` : item.description;
 	});
 	const previewRarity = Fusion.Computed(scope, (use) => {
 		const item = use(selectedItem);
@@ -65,12 +70,23 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 	});
 	const hasSelection = Fusion.Computed(scope, (use) => use(selectedItem) !== undefined);
 
+	const isItemEquipped = (use: Fusion.Use, item: InventoryItem | undefined): boolean => {
+		if (item === undefined) return false;
+		if (item.powerId !== undefined) {
+			return use(store.equippedSkillId) === item.powerId;
+		}
+		if (item.cosmeticCategory !== undefined) {
+			return item.equipped;
+		}
+		return use(store.previewEquippedId) === item.id;
+	};
+
 	const equipLabel = Fusion.Computed(scope, (use) => {
 		const item = use(selectedItem);
 		if (item === undefined) {
 			return "Unavailable";
 		}
-		return use(store.previewEquippedId) === item.id ? "Unequip" : "Equip";
+		return isItemEquipped(use, item) ? "Equipped (Unequip)" : "Equip";
 	});
 	const equipDisabled = Fusion.Computed(scope, (use) => use(selectedItem) === undefined);
 
@@ -110,11 +126,42 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 							Fusion.New(scope, "UIListLayout")({
 								FillDirection: Enum.FillDirection.Vertical,
 								SortOrder: Enum.SortOrder.LayoutOrder,
-								Padding: new UDim(0, 14),
+								Padding: new UDim(0, 10),
+							}),
+							Fusion.New(scope, "Frame")({
+								Name: "CategoryTabs",
+								LayoutOrder: 1,
+								Size: new UDim2(1, 0, 0, 34),
+								BackgroundTransparency: 1,
+								[Fusion.Children]: [
+									Fusion.New(scope, "UIListLayout")({
+										FillDirection: Enum.FillDirection.Horizontal,
+										VerticalAlignment: Enum.VerticalAlignment.Center,
+										SortOrder: Enum.SortOrder.LayoutOrder,
+										Padding: new UDim(0, SPACE.sm),
+									}),
+									...CATEGORY_OPTIONS.map((cat, idx) =>
+										ChunkyButton(scope, {
+											label: cat,
+											variant: "SecondaryPurple",
+											size: new UDim2(0, 132, 0, 34),
+											layoutOrder: idx + 1,
+											selected: Fusion.Computed(
+												scope,
+												(use) => use(store.inventoryCategory) === cat,
+											),
+											uiAnimations: uiAnims,
+											onActivated: () => {
+												store.settings.playUiClick();
+												store.inventoryCategory.set(cat);
+											},
+										}),
+									),
+								],
 							}),
 							Fusion.New(scope, "Frame")({
 								Name: "RarityFilterChips",
-								LayoutOrder: 1,
+								LayoutOrder: 2,
 								Size: new UDim2(1, 0, 0, 34),
 								BackgroundTransparency: 1,
 								[Fusion.Children]: [
@@ -143,8 +190,8 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 							}),
 							Fusion.New(scope, "Frame")({
 								Name: "GridContainer",
-								LayoutOrder: 2,
-								Size: new UDim2(1, 0, 0, 396),
+								LayoutOrder: 3,
+								Size: new UDim2(1, 0, 0, 358),
 								BackgroundColor3: COLORS.slotSurface,
 								BorderSizePixel: 0,
 								ClipsDescendants: true,
@@ -191,8 +238,7 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 													),
 													equipped: Fusion.Computed(
 														innerScope,
-														(innerUse) =>
-															innerUse(store.previewEquippedId) === entry.item.id,
+														(innerUse) => isItemEquipped(innerUse, entry.item),
 													),
 													layoutOrder: entry.order,
 													uiAnimations: uiAnims,

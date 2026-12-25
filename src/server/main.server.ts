@@ -7,7 +7,10 @@
 import { DONT_SPILL_IT_REMOTE_ENSURE_RESULT } from "server/dontSpillIt/remoteBootstrap";
 import { logInfo } from "shared/logger";
 import { ActivityTracker } from "server/dontSpillIt/activityTracker";
+import { PlayerDataManager } from "server/dontSpillIt/playerDataManager";
+import { PowerManager, PowerTests } from "server/dontSpillIt/powerManager";
 import { AdminService } from "server/adminService";
+import { EconomyService } from "server/economyService";
 import { LobbyAttractionService } from "server/lobbyAttractionService";
 import { startMapLifecycleBridge } from "server/mapLifecycleBridge";
 import { RoundService } from "server/roundService";
@@ -16,9 +19,12 @@ import { TrampolineService } from "server/trampolineService";
 
 logInfo("server up");
 assert(DONT_SPILL_IT_REMOTE_ENSURE_RESULT.ensured > 0, "DontSpillIt remotes were not ensured before startup");
+PlayerDataManager.init();
+EconomyService.start();
 ActivityTracker.Start();
+PowerManager.Start();
 RoundService.start();
-AdminService.start(RoundService);
+AdminService.start(RoundService, PowerTests);
 TrampolineService.start();
 LobbyAttractionService.start();
 const mapLifecycleBridge = startMapLifecycleBridge(RoundService);

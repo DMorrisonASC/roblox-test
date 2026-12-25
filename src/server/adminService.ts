@@ -1,5 +1,6 @@
 import {
 	ADMIN_CHECK_ACCESS_REMOTE_NAME,
+	ADMIN_POWER_ACTIONS,
 	ADMIN_REMOTES_FOLDER_NAME,
 	ADMIN_SET_FLY_DIRECTION_REMOTE_NAME,
 	ADMIN_SET_FLY_REMOTE_NAME,
@@ -14,6 +15,11 @@ import {
 	MIN_FLY_SPEED,
 	MIN_WALK_SPEED,
 } from "shared/admin";
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
+import type { PowerTests } from "server/dontSpillIt/powerManager";
+import { setMovementBase } from "server/dontSpillIt/powerModifiers";
+import { ADMIN_POWER_ACTION_REMOTE_NAME } from "shared/constants";
+import { isPowerId } from "shared/dontSpillIt/powers";
 import { RoundPhase, isRoundPhase } from "shared/roundPhase";
 import { RoundServiceApi } from "server/roundService";
 
@@ -38,6 +44,7 @@ const runService = game.GetService("RunService");
 
 const playerStates = new Map<Player, AdminPlayerState>();
 let roundService: RoundServiceApi | undefined;
+let powerTests: typeof PowerTests | undefined;
 let started = false;
 
 function isAdmin(player: Player): boolean {
@@ -271,7 +278,7 @@ function setWalkSpeed(player: Player, speed: number): void {
 		return;
 	}
 
-	humanoid.WalkSpeed = math.clamp(speed, MIN_WALK_SPEED, MAX_WALK_SPEED);
+	setMovementBase(humanoid, "WalkSpeed", math.clamp(speed, MIN_WALK_SPEED, MAX_WALK_SPEED));
 }
 
 function setRoundPaused(player: Player, shouldPause: boolean): void {
@@ -320,12 +327,13 @@ function createRemoteEvent(parent: Instance, name: string): RemoteEvent {
 	return remote;
 }
 
-function start(targetRoundService?: RoundServiceApi): void {
+function start(targetRoundService?: RoundServiceApi, targetPowerTests?: typeof PowerTests): void {
 	if (started) {
 		return;
 	}
 	started = true;
 	roundService = targetRoundService;
+	powerTests = targetPowerTests;
 
 	const remotesFolder = new Instance("Folder");
 	remotesFolder.Name = ADMIN_REMOTES_FOLDER_NAME;
@@ -382,6 +390,45 @@ function start(targetRoundService?: RoundServiceApi): void {
 		if (isRoundPhase(phase)) {
 			setRoundPhase(player, phase);
 		}
+	});
+
+	// Admin tools address only the sender supplied by Roblox; a userId or target from the
+	// panel cannot redirect this privileged grant. Gameplay UsePower has no test dispatch.
+	const powerActionRemote = createRemoteEvent(remotesFolder, ADMIN_POWER_ACTION_REMOTE_NAME);
+	powerActionRemote.OnServerEvent.Connect((player, ...args) => {
+		if (!isAdmin(player)) {
+			return;
+		}
+		if (powerTests === undefined) {
+			warn("AdminService: power test actions requested without PowerTests");
+			return;
+		}
+		ActivityTracker.RecordActivity(player);
+		const action = args[0];
+		const id = args[1];
+		if (!typeIs(action, "string") || !ADMIN_POWER_ACTIONS.some((candidate) => candidate === action)) {
+			return;
+		}
+		let outcome: string | boolean = true;
+		if (action === "usePower") {
+			if (!isPowerId(id)) outcome = "Unknown power id";
+			else outcome = powerTests.usePower(player, id);
+		} else if (action === "grantPower" || action === "applyPowerBuff") {
+			if (!isPowerId(id)) outcome = "Unknown power id";
+			else if (action === "grantPower") outcome = powerTests.grantPower(player, id);
+			else {
+				const result = powerTests.applyPowerBuff(player, id);
+				outcome = result.ok || result.reason;
+			}
+		} else if (action === "resetPowerCooldown") {
+			outcome = powerTests.resetPowerCooldown(player);
+		} else if (action === "clearPowerBuffs") {
+			powerTests.clearPowerBuffs(player);
+		} else if (action === "testKnockback") {
+			const result = powerTests.testKnockback(player);
+			outcome = result.ok || result.reason;
+		}
+		print(`[AdminPower] userId=${player.UserId} action=${tostring(action)} outcome=${tostring(outcome)}`);
 	});
 
 	for (const player of players.GetPlayers()) {

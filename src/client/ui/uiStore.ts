@@ -1,10 +1,13 @@
 import Fusion from "@rbxts/fusion-3.0";
+import { onSlapTriggered, setSteadyUiInput, triggerSlap as invokeGameplaySlap, triggerUsePower as invokeGameplayUsePower } from "client/dontSpillIt/gameplayInput";
 import { getWinnersSnapshot } from "client/ui/dataProvider";
 import { createSettingsController, SettingsController } from "client/ui/settingsController";
 import type {
 	ConfirmDialogRequest,
 	FusionRecipePreview,
+	InventoryCategory,
 	InventoryItem,
+	PlayerProfileSnapshot,
 	Rarity,
 	ShopCategory,
 	ShopItem,
@@ -15,12 +18,19 @@ import type {
 	WinnerEntry,
 } from "client/ui/types";
 import {
+	COINS_ATTRIBUTE,
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
 	ELIMINATED_ATTRIBUTE,
+	EQUIP_COSMETIC_REMOTE_NAME,
+	EQUIP_SKILL_REMOTE_NAME,
+	EQUIPPED_SKILL_ATTRIBUTE,
+	HELD_POWER_ATTRIBUTE,
 	IN_KITCHEN_ATTRIBUTE,
 	LAST_SPILL_AMOUNT_ATTRIBUTE,
 	LAST_SPILL_SEQ_ATTRIBUTE,
+	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
+	POWER_READY_AT_ATTRIBUTE,
 	QUALIFIED_ATTRIBUTE,
 	REQUEST_PLAY_ENTRY_REMOTE_NAME,
 	ROUND_PHASE_ATTRIBUTE,
@@ -30,10 +40,12 @@ import {
 	ROUND_WINNERS_JSON_ATTRIBUTE,
 	SET_SOUP_HAND_REMOTE_NAME,
 	SET_TOURNAMENT_QUEUED_REMOTE_NAME,
+	SHIELD_ACTIVE_ATTRIBUTE,
 	SOUP_ATTRIBUTE,
 	SOUP_HAND_ATTRIBUTE,
 	SOUP_UPDATE_REMOTE_NAME,
 	STEADY_MODE_ATTRIBUTE,
+	SUPER_SPEED_ACTIVE_ATTRIBUTE,
 	TOURNAMENT_QUEUED_ATTRIBUTE,
 	UI_REMOTES_FOLDER_NAME,
 } from "shared/constants";
@@ -78,8 +90,20 @@ export interface UiStore {
 	readonly lastSpillDelta: Fusion.Value<number>;
 	readonly lastSpillSeq: Fusion.Value<number>;
 
+	// Live skills, powers, currency & profile state
+	readonly coins: Fusion.Value<number | undefined>;
+	readonly equippedSkillId: Fusion.Value<string>;
+	readonly heldPowerId: Fusion.Value<string>;
+	readonly powerReadyAt: Fusion.Value<number>;
+	readonly shieldActive: Fusion.Value<boolean>;
+	readonly superSpeedActive: Fusion.Value<boolean>;
+	readonly slapCooldownEndsAt: Fusion.Value<number>;
+	readonly serverNowOffset: Fusion.Value<number>;
+	readonly playerProfile: Fusion.Value<PlayerProfileSnapshot | undefined>;
+
 	// Modal UI selection state
 	readonly shopCategory: Fusion.Value<ShopCategory>;
+	readonly inventoryCategory: Fusion.Value<InventoryCategory>;
 	readonly inventoryFilter: Fusion.Value<RarityFilter>;
 	readonly selectedInventoryId: Fusion.Value<string | undefined>;
 	readonly previewEquippedId: Fusion.Value<string | undefined>;
@@ -102,6 +126,9 @@ export interface UiStore {
 	readonly closeConfirm: () => void;
 	readonly setTournamentQueued: (queued: boolean) => void;
 	readonly selectSoupHand: (hand: "Left" | "Right") => void;
+	readonly triggerSlap: () => void;
+	readonly setSteady: (active: boolean) => void;
+	readonly triggerUsePower: () => void;
 	readonly handleShopPurchaseClick: (item: ShopItem) => void;
 	readonly handleEquipInventoryClick: (item: InventoryItem) => void;
 	readonly handleFuseClick: (recipe: FusionRecipePreview | undefined) => void;
@@ -159,9 +186,24 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	const lastSpillDelta = Fusion.Value<number>(scope, typeIs(initialSpillAmtAttr, "number") ? initialSpillAmtAttr : 0);
 	const lastSpillSeq = Fusion.Value<number>(scope, typeIs(initialSpillSeqAttr, "number") ? initialSpillSeqAttr : 0);
 
+	const initialCoinsAttr = localPlayer.GetAttribute(COINS_ATTRIBUTE);
+	const initialEquippedSkillAttr = localPlayer.GetAttribute(EQUIPPED_SKILL_ATTRIBUTE);
+	const initialHeldPowerAttr = localPlayer.GetAttribute(HELD_POWER_ATTRIBUTE);
+	const initialPowerReadyAttr = localPlayer.GetAttribute(POWER_READY_AT_ATTRIBUTE);
+	const coins = Fusion.Value<number | undefined>(scope, typeIs(initialCoinsAttr, "number") ? initialCoinsAttr : undefined);
+	const equippedSkillId = Fusion.Value<string>(scope, typeIs(initialEquippedSkillAttr, "string") ? initialEquippedSkillAttr : "");
+	const heldPowerId = Fusion.Value<string>(scope, typeIs(initialHeldPowerAttr, "string") ? initialHeldPowerAttr : "");
+	const powerReadyAt = Fusion.Value<number>(scope, typeIs(initialPowerReadyAttr, "number") ? initialPowerReadyAttr : 0);
+	const shieldActive = Fusion.Value<boolean>(scope, localPlayer.GetAttribute(SHIELD_ACTIVE_ATTRIBUTE) === true);
+	const superSpeedActive = Fusion.Value<boolean>(scope, localPlayer.GetAttribute(SUPER_SPEED_ACTIVE_ATTRIBUTE) === true);
+	const slapCooldownEndsAt = Fusion.Value<number>(scope, 0);
+	const serverNowOffset = Fusion.Value<number>(scope, game.GetService("Workspace").GetServerTimeNow());
+	const playerProfile = Fusion.Value<PlayerProfileSnapshot | undefined>(scope, undefined);
+
 	const shopCategory = Fusion.Value<ShopCategory>(scope, "Chests");
+	const inventoryCategory = Fusion.Value<InventoryCategory>(scope, "Skills");
 	const inventoryFilter = Fusion.Value<RarityFilter>(scope, "All");
-	const selectedInventoryId = Fusion.Value<string | undefined>(scope, "inv_ice_blast");
+	const selectedInventoryId = Fusion.Value<string | undefined>(scope, "skill_shield");
 	const previewEquippedId = Fusion.Value<string | undefined>(scope, undefined);
 	const fusionSlot1Id = Fusion.Value<string | undefined>(scope, "inv_lightning");
 	const fusionSlot2Id = Fusion.Value<string | undefined>(scope, "inv_fire");
@@ -170,6 +212,8 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	let setQueuedRemote: RemoteEvent | undefined;
 	let requestPlayEntryRemote: RemoteFunction | undefined;
 	let setSoupHandRemote: RemoteEvent | undefined;
+	let equipSkillRemote: RemoteEvent | undefined;
+	let equipCosmeticRemote: RemoteEvent | undefined;
 	let qaIndex = 0;
 
 	const restorePlayerControls = (): void => {
@@ -196,6 +240,23 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		const handRemote = dsiRemotes?.WaitForChild(SET_SOUP_HAND_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
 		if (handRemote !== undefined && handRemote.IsA("RemoteEvent")) {
 			setSoupHandRemote = handRemote;
+		}
+		const skillRemote = dsiRemotes?.WaitForChild(EQUIP_SKILL_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (skillRemote !== undefined && skillRemote.IsA("RemoteEvent")) {
+			equipSkillRemote = skillRemote;
+		}
+		const cosmeticRemote = dsiRemotes?.WaitForChild(EQUIP_COSMETIC_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (cosmeticRemote !== undefined && cosmeticRemote.IsA("RemoteEvent")) {
+			equipCosmeticRemote = cosmeticRemote;
+		}
+		const profileRemote = dsiRemotes?.WaitForChild(PLAYER_PROFILE_UPDATE_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (profileRemote !== undefined && profileRemote.IsA("RemoteEvent")) {
+			const profConn = profileRemote.OnClientEvent.Connect((payload?: unknown) => {
+				if (typeIs(payload, "table")) {
+					playerProfile.set(payload as PlayerProfileSnapshot);
+				}
+			});
+			scope.push(profConn);
 		}
 		const soupRemote = dsiRemotes?.WaitForChild(SOUP_UPDATE_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
 		if (soupRemote !== undefined && soupRemote.IsA("RemoteEvent")) {
@@ -352,6 +413,28 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 				lastSpillSeq.set(seq);
 			}
 		}),
+		localPlayer.GetAttributeChangedSignal(COINS_ATTRIBUTE).Connect(() => {
+			const val = localPlayer.GetAttribute(COINS_ATTRIBUTE);
+			coins.set(typeIs(val, "number") ? val : undefined);
+		}),
+		localPlayer.GetAttributeChangedSignal(EQUIPPED_SKILL_ATTRIBUTE).Connect(() => {
+			const val = localPlayer.GetAttribute(EQUIPPED_SKILL_ATTRIBUTE);
+			equippedSkillId.set(typeIs(val, "string") ? val : "");
+		}),
+		localPlayer.GetAttributeChangedSignal(HELD_POWER_ATTRIBUTE).Connect(() => {
+			const val = localPlayer.GetAttribute(HELD_POWER_ATTRIBUTE);
+			heldPowerId.set(typeIs(val, "string") ? val : "");
+		}),
+		localPlayer.GetAttributeChangedSignal(POWER_READY_AT_ATTRIBUTE).Connect(() => {
+			const val = localPlayer.GetAttribute(POWER_READY_AT_ATTRIBUTE);
+			powerReadyAt.set(typeIs(val, "number") ? val : 0);
+		}),
+		localPlayer.GetAttributeChangedSignal(SHIELD_ACTIVE_ATTRIBUTE).Connect(() => {
+			shieldActive.set(localPlayer.GetAttribute(SHIELD_ACTIVE_ATTRIBUTE) === true);
+		}),
+		localPlayer.GetAttributeChangedSignal(SUPER_SPEED_ACTIVE_ATTRIBUTE).Connect(() => {
+			superSpeedActive.set(localPlayer.GetAttribute(SUPER_SPEED_ACTIVE_ATTRIBUTE) === true);
+		}),
 		players.PlayerAdded.Connect(() => playerCount.set(players.GetPlayers().size())),
 		players.PlayerRemoving.Connect(() => {
 			// Defer one heartbeat so Removing player is excluded from GetPlayers().
@@ -364,9 +447,11 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	}
 
 	let alive = true;
+	const ws = game.GetService("Workspace");
 	const timerThread = task.spawn(() => {
 		while (alive) {
 			syncRoundSnapshot();
+			serverNowOffset.set(ws.GetServerTimeNow());
 			task.wait(0.2);
 		}
 	});
@@ -374,6 +459,11 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		alive = false;
 		task.cancel(timerThread);
 	});
+	scope.push(
+		onSlapTriggered((cooldownSeconds) => {
+			slapCooldownEndsAt.set(os.clock() + cooldownSeconds);
+		}),
+	);
 
 	// Support Escape / Gamepad B to close confirmation popup or active modal cleanly.
 	const backConn = userInputService.InputBegan.Connect((input, processed) => {
@@ -539,6 +629,18 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		}
 	};
 
+	const triggerSlap = (): void => {
+		invokeGameplaySlap();
+	};
+
+	const setSteady = (active: boolean): void => {
+		setSteadyUiInput(active);
+	};
+
+	const triggerUsePower = (): void => {
+		invokeGameplayUsePower();
+	};
+
 	const notifyBackendUnavailable = (featureName: string): void => {
 		settings.playUiClick();
 		pushToast("Warning", `${featureName} Unavailable`, "Server progression backend is not implemented yet.");
@@ -566,6 +668,31 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 
 	const handleEquipInventoryClick = (item: InventoryItem): void => {
 		settings.playUiClick();
+		if (item.powerId !== undefined) {
+			if (equipSkillRemote === undefined) {
+				pushToast("Warning", "Skills Unavailable", "Server skill equip remote is not ready yet.");
+				return;
+			}
+			const alreadyEquipped = Fusion.peek(equippedSkillId) === item.powerId;
+			equipSkillRemote.FireServer(alreadyEquipped ? "" : item.powerId);
+			pushToast(
+				alreadyEquipped ? "Info" : "Success",
+				alreadyEquipped ? `Unequipped ${item.name}` : `Equipped ${item.name}!`,
+				alreadyEquipped
+					? "Your race skill slot will roll randomly."
+					: "This skill will be granted when you enter a race!",
+			);
+			return;
+		}
+		if (item.cosmeticCategory !== undefined) {
+			if (equipCosmeticRemote === undefined) {
+				pushToast("Warning", "Cosmetics Unavailable", "Server cosmetic equip remote is not ready yet.");
+				return;
+			}
+			equipCosmeticRemote.FireServer(item.cosmeticCategory, item.id);
+			pushToast("Success", `Equipped ${item.name}!`, `${item.cosmeticCategory} cosmetic updated.`);
+			return;
+		}
 		if (Fusion.peek(previewMode)) {
 			const alreadyEquipped = Fusion.peek(previewEquippedId) === item.id;
 			previewEquippedId.set(alreadyEquipped ? undefined : item.id);
@@ -728,7 +855,17 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		steadyActive,
 		lastSpillDelta,
 		lastSpillSeq,
+		coins,
+		equippedSkillId,
+		heldPowerId,
+		powerReadyAt,
+		shieldActive,
+		superSpeedActive,
+		slapCooldownEndsAt,
+		serverNowOffset,
+		playerProfile,
 		shopCategory,
+		inventoryCategory,
 		inventoryFilter,
 		selectedInventoryId,
 		previewEquippedId,
@@ -747,6 +884,9 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		closeConfirm,
 		setTournamentQueued,
 		selectSoupHand,
+		triggerSlap,
+		setSteady,
+		triggerUsePower,
 		handleShopPurchaseClick,
 		handleEquipInventoryClick,
 		handleFuseClick,

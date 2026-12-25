@@ -3,11 +3,17 @@
 // components from whether live server backends or Admin QA preview fixtures
 // supply the values.
 
+import type { PowerId } from "shared/dontSpillIt/powers";
+
 export type UiScreenId = "LobbyHud" | "GameplayHud" | "WinnersPodium";
 
 export type UiModalId = "None" | "MainMenu" | "Shop" | "Inventory" | "Fusion" | "Settings";
 
 export type Rarity = "Common" | "Rare" | "Epic" | "Legendary";
+
+export type InventoryCategory = "Skills" | "Cosmetics" | "Powers";
+
+export type CosmeticEquipCategory = "Bowl" | "Soup" | "Trail" | "Emote";
 
 export type ShopCategory = "Chests" | "Powers" | "Cosmetics" | "Gamepasses";
 
@@ -41,6 +47,23 @@ export interface InventoryItem {
 	readonly description: string;
 	readonly equipped: boolean;
 	readonly quantity: number;
+	readonly category?: InventoryCategory;
+	readonly powerId?: PowerId;
+	readonly cosmeticCategory?: CosmeticEquipCategory;
+	readonly kindBadge?: string;
+}
+
+export interface PlayerProfileSnapshot {
+	readonly EquippedBowlSkin?: string;
+	readonly EquippedSoupStyle?: string;
+	readonly EquippedTrail?: string;
+	readonly EquippedEmote?: string;
+	readonly UnlockedBowls?: Record<string, boolean>;
+	readonly UnlockedSoups?: Record<string, boolean>;
+	readonly UnlockedTrails?: Record<string, boolean>;
+	readonly UnlockedEmotes?: Record<string, boolean>;
+	readonly Wins?: number;
+	readonly Qualifications?: number;
 }
 
 export interface FusionRecipePreview {

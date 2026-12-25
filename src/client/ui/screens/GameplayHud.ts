@@ -1,8 +1,10 @@
 import Fusion from "@rbxts/fusion-3.0";
 import { StatusPill } from "client/ui/components/StatusPill";
+import { getSkillDisplayInfo } from "client/ui/dataProvider";
 import { attachFullBleedHudScale } from "client/ui/fitScale";
 import { COLORS, FONT_FACE, GRADIENTS, RADIUS, SHADOW, STROKE, TYPE, verticalGradient } from "client/ui/theme";
 import type { UiStore } from "client/ui/uiStore";
+import { isPowerId } from "shared/dontSpillIt/powers";
 import { UI_ASSETS } from "shared/uiAssets";
 
 const SOUP_GRADIENT_HEALTHY = verticalGradient("#7CF533", "#27B814");
@@ -111,6 +113,60 @@ export function GameplayHud(
 	const playersText = Fusion.Computed(scope, (use) => {
 		const count = use(store.playerCount);
 		return count === 1 ? "1 Player" : `${count} Players`;
+	});
+
+	const heldPowerInfo = Fusion.Computed(scope, (use) => {
+		const id = use(store.heldPowerId);
+		return isPowerId(id) ? getSkillDisplayInfo(id) : undefined;
+	});
+
+	const skillButtonTitle = Fusion.Computed(scope, (use) => {
+		const held = use(heldPowerInfo);
+		if (held !== undefined) {
+			return held.name;
+		}
+		const readyAt = use(store.powerReadyAt);
+		const nowServer = use(store.serverNowOffset);
+		if (readyAt > nowServer) {
+			const remaining = math.ceil(readyAt - nowServer);
+			return `Charging ${remaining}s`;
+		}
+		const equipped = use(store.equippedSkillId);
+		if (isPowerId(equipped)) {
+			return getSkillDisplayInfo(equipped).name;
+		}
+		return "Skill";
+	});
+
+	const skillButtonIcon = Fusion.Computed(scope, (use) => {
+		const held = use(heldPowerInfo);
+		if (held !== undefined) {
+			return UI_ASSETS[held.assetKey];
+		}
+		const equipped = use(store.equippedSkillId);
+		if (isPowerId(equipped)) {
+			return UI_ASSETS[getSkillDisplayInfo(equipped).assetKey];
+		}
+		return UI_ASSETS.powers;
+	});
+
+	const skillButtonReady = Fusion.Computed(scope, (use) => use(heldPowerInfo) !== undefined);
+	const skillButtonStroke = Fusion.Computed(scope, (use) => {
+		if (use(store.shieldActive) || use(store.superSpeedActive)) {
+			return COLORS.accentCyan;
+		}
+		return use(skillButtonReady) ? COLORS.ctaYellow : COLORS.outlineHeavy;
+	});
+
+	const slapReadyLabel = Fusion.Computed(scope, (use) => {
+		const endsAt = use(store.slapCooldownEndsAt);
+		const remaining = endsAt - os.clock();
+		// serverNowOffset updates every 0.2s so this Computed ticks while cooling down.
+		void use(store.serverNowOffset);
+		if (remaining > 0.05) {
+			return string.format("SLAP %.1fs", remaining);
+		}
+		return "SLAP [F]";
 	});
 
 	const root = Fusion.New(scope, "Frame")({
@@ -405,12 +461,17 @@ export function GameplayHud(
 											}),
 										],
 									}),
-									Fusion.New(scope, "Frame")({
+									Fusion.New(scope, "TextButton")({
 										Name: "SteadyChip",
 										LayoutOrder: 2,
-										Size: UDim2.fromOffset(96, 20),
+										Size: UDim2.fromOffset(108, 22),
 										BackgroundColor3: steadyChipBg,
 										BorderSizePixel: 0,
+										Text: "",
+										AutoButtonColor: false,
+										[Fusion.OnEvent("MouseButton1Down")]: () => store.setSteady(true),
+										[Fusion.OnEvent("MouseButton1Up")]: () => store.setSteady(false),
+										[Fusion.OnEvent("MouseLeave")]: () => store.setSteady(false),
 										[Fusion.Children]: [
 											Fusion.New(scope, "UICorner")({
 												CornerRadius: new UDim(0, RADIUS.pill),
@@ -424,7 +485,7 @@ export function GameplayHud(
 												Size: UDim2.fromScale(1, 1),
 												BackgroundTransparency: 1,
 												FontFace: FONT_FACE,
-												Text: "STEADY [SHF]",
+												Text: "STEADY [SHF/G]",
 												TextColor3: steadyChipTextCol,
 												TextSize: TYPE.badgeLabel,
 											}),
@@ -511,6 +572,117 @@ export function GameplayHud(
 										ApplyStrokeMode: Enum.ApplyStrokeMode.Contextual,
 										Color: COLORS.textOutline,
 										Thickness: STROKE.textOutline,
+									}),
+								],
+							}),
+						],
+					}),
+				],
+			}),
+			// Bottom-right Action Dock: [F] Slap + [E] Skill
+			Fusion.New(scope, "Frame")({
+				Name: "ActionDock",
+				AnchorPoint: new Vector2(1, 1),
+				Position: new UDim2(1, -24, 1, -18),
+				Size: UDim2.fromScale(0, 0),
+				AutomaticSize: Enum.AutomaticSize.XY,
+				BackgroundTransparency: 1,
+				[Fusion.Children]: [
+					Fusion.New(scope, "UIListLayout")({
+						FillDirection: Enum.FillDirection.Horizontal,
+						VerticalAlignment: Enum.VerticalAlignment.Center,
+						SortOrder: Enum.SortOrder.LayoutOrder,
+						Padding: new UDim(0, 12),
+					}),
+					Fusion.New(scope, "TextButton")({
+						Name: "SlapActionButton",
+						LayoutOrder: 1,
+						Size: UDim2.fromOffset(116, 74),
+						BackgroundColor3: COLORS.panelBase,
+						BorderSizePixel: 0,
+						Text: "",
+						AutoButtonColor: false,
+						[Fusion.OnEvent("Activated")]: () => store.triggerSlap(),
+						[Fusion.Children]: [
+							Fusion.New(scope, "UICorner")({
+								CornerRadius: new UDim(0, RADIUS.card),
+							}),
+							Fusion.New(scope, "UIStroke")({
+								ApplyStrokeMode: Enum.ApplyStrokeMode.Border,
+								Color: COLORS.outlineHeavy,
+								Thickness: STROKE.heavy,
+							}),
+							Fusion.New(scope, "UIGradient")({
+								Color: GRADIENTS.modalPanel,
+								Rotation: 90,
+							}),
+							Fusion.New(scope, "TextLabel")({
+								AnchorPoint: new Vector2(0.5, 0.5),
+								Position: UDim2.fromScale(0.5, 0.5),
+								Size: new UDim2(1, -12, 0, 32),
+								BackgroundTransparency: 1,
+								FontFace: FONT_FACE,
+								Text: slapReadyLabel,
+								TextColor3: COLORS.ctaYellow,
+								TextSize: TYPE.bodyDefault,
+								[Fusion.Children]: [
+									Fusion.New(scope, "UIStroke")({
+										ApplyStrokeMode: Enum.ApplyStrokeMode.Contextual,
+										Color: COLORS.textOutline,
+										Thickness: STROKE.textOutline,
+									}),
+								],
+							}),
+						],
+					}),
+					Fusion.New(scope, "TextButton")({
+						Name: "SkillActionButton",
+						LayoutOrder: 2,
+						Size: UDim2.fromOffset(138, 74),
+						BackgroundColor3: COLORS.panelBase,
+						BorderSizePixel: 0,
+						Text: "",
+						AutoButtonColor: false,
+						[Fusion.OnEvent("Activated")]: () => store.triggerUsePower(),
+						[Fusion.Children]: [
+							Fusion.New(scope, "UICorner")({
+								CornerRadius: new UDim(0, RADIUS.card),
+							}),
+							Fusion.New(scope, "UIStroke")({
+								ApplyStrokeMode: Enum.ApplyStrokeMode.Border,
+								Color: skillButtonStroke,
+								Thickness: STROKE.heavy,
+							}),
+							Fusion.New(scope, "UIGradient")({
+								Color: GRADIENTS.modalPanel,
+								Rotation: 90,
+							}),
+							Fusion.New(scope, "ImageLabel")({
+								AnchorPoint: new Vector2(0.5, 0),
+								Position: new UDim2(0.5, 0, 0, 8),
+								Size: UDim2.fromOffset(32, 32),
+								BackgroundTransparency: 1,
+								Image: skillButtonIcon,
+								ImageTransparency: Fusion.Computed(scope, (use) =>
+									use(skillButtonReady) ? 0 : 0.45,
+								),
+								ScaleType: Enum.ScaleType.Fit,
+							}),
+							Fusion.New(scope, "TextLabel")({
+								AnchorPoint: new Vector2(0.5, 1),
+								Position: new UDim2(0.5, 0, 1, -6),
+								Size: new UDim2(1, -12, 0, 22),
+								BackgroundTransparency: 1,
+								FontFace: FONT_FACE,
+								Text: Fusion.Computed(scope, (use) => `[E] ${use(skillButtonTitle)}`),
+								TextColor3: COLORS.textPrimary,
+								TextSize: TYPE.badgeLabel,
+								TextTruncate: Enum.TextTruncate.AtEnd,
+								[Fusion.Children]: [
+									Fusion.New(scope, "UIStroke")({
+										ApplyStrokeMode: Enum.ApplyStrokeMode.Contextual,
+										Color: COLORS.textOutline,
+										Thickness: STROKE.thin,
 									}),
 								],
 							}),

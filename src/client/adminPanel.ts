@@ -1,5 +1,6 @@
 import {
 	ADMIN_CHECK_ACCESS_REMOTE_NAME,
+	ADMIN_POWER_ACTIONS,
 	ADMIN_REMOTES_FOLDER_NAME,
 	ADMIN_SET_FLY_DIRECTION_REMOTE_NAME,
 	ADMIN_SET_FLY_REMOTE_NAME,
@@ -7,11 +8,13 @@ import {
 	ADMIN_SET_ROUND_PAUSED_REMOTE_NAME,
 	ADMIN_SET_ROUND_PHASE_REMOTE_NAME,
 	ADMIN_SET_WALK_SPEED_REMOTE_NAME,
+	AdminPowerAction,
 	DEFAULT_FLY_SPEED,
 	DEFAULT_WALK_SPEED,
 } from "shared/admin";
 import { getUiStore } from "client/ui";
-import { ROUND_PHASE_ATTRIBUTE, ROUND_PHASE_PAUSED_ATTRIBUTE } from "shared/constants";
+import { ADMIN_POWER_ACTION_REMOTE_NAME, ROUND_PHASE_ATTRIBUTE, ROUND_PHASE_PAUSED_ATTRIBUTE } from "shared/constants";
+import { POWER_IDS, POWER_METADATA } from "shared/dontSpillIt/powers";
 import { getReplicatedRoundPhaseSnapshot, isRoundPhase, RoundPhase } from "shared/roundPhase";
 
 // Placeholder. These panel dimensions, margins, and control heights are
@@ -19,7 +22,7 @@ import { getReplicatedRoundPhaseSnapshot, isRoundPhase, RoundPhase } from "share
 const PANEL_WIDTH_SCALE = 0.26;
 const PANEL_MIN_WIDTH = 220;
 const PANEL_MAX_WIDTH = 320;
-const PANEL_MAX_HEIGHT = 420;
+const PANEL_MAX_HEIGHT = 600;
 const PANEL_EDGE_MARGIN = 12;
 const PANEL_PADDING = 10;
 const CONTROL_HEIGHT = 32;
@@ -158,6 +161,7 @@ export function startAdminPanel(): void {
 	const setWalkSpeedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_WALK_SPEED_REMOTE_NAME);
 	const setRoundPausedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PAUSED_REMOTE_NAME);
 	const setRoundPhaseRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_ROUND_PHASE_REMOTE_NAME);
+	const powerActionRemote = waitForRemoteEvent(remotesFolder, ADMIN_POWER_ACTION_REMOTE_NAME);
 
 	if (
 		checkAccess === undefined ||
@@ -437,6 +441,37 @@ export function startAdminPanel(): void {
 	qaCycleButton.LayoutOrder = 7;
 	qaCycleButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
 	qaCycleButton.Parent = controls;
+
+	if (powerActionRemote !== undefined) {
+		let selectedPowerIdx = 0;
+		const selectorText = (): string => `Skill: ${POWER_METADATA[POWER_IDS[selectedPowerIdx]].displayName} >`;
+		const selectorButton = createButton(selectorText(), () => {
+			selectedPowerIdx = (selectedPowerIdx + 1) % POWER_IDS.size();
+			selectorButton.Text = selectorText();
+		});
+		selectorButton.Name = "PowerSelector";
+		selectorButton.LayoutOrder = 8;
+		selectorButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+		selectorButton.Parent = controls;
+
+		const powerActionLabels: Record<AdminPowerAction, string> = {
+			usePower: "Use selected",
+			grantPower: "Grant selected",
+			resetPowerCooldown: "Reset cooldown",
+			clearPowerBuffs: "Clear buffs",
+			applyPowerBuff: "Apply buff (passive)",
+			testKnockback: "Test knockback",
+		};
+		ADMIN_POWER_ACTIONS.forEach((action, index) => {
+			const btn = createButton(powerActionLabels[action], () => {
+				powerActionRemote.FireServer(action, POWER_IDS[selectedPowerIdx]);
+			});
+			btn.Name = `AdminPower_${action}`;
+			btn.LayoutOrder = 9 + index;
+			btn.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+			btn.Parent = controls;
+		});
+	}
 
 	const refreshRoundState = (): void => {
 		const snapshot = getReplicatedRoundPhaseSnapshot();

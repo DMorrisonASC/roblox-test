@@ -1,12 +1,18 @@
 import type {
 	FusionRecipePreview,
+	InventoryCategory,
 	InventoryItem,
 	PlayerCurrencySnapshot,
+	PlayerProfileSnapshot,
 	PlayerXpSnapshot,
+	Rarity,
 	ShopItem,
 	WinnerEntry,
 } from "client/ui/types";
 import { ROUND_WINNERS_JSON_ATTRIBUTE } from "shared/constants";
+import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
+import { POWER_IDS, POWER_METADATA, PowerId } from "shared/dontSpillIt/powers";
+import type { UiAssetKey } from "shared/uiAssets";
 
 const httpService = game.GetService("HttpService");
 const players = game.GetService("Players");
@@ -278,8 +284,163 @@ export function formatIntegerWithCommas(value: number): string {
 	return formatted;
 }
 
-export function getCurrencySnapshot(previewMode: boolean): PlayerCurrencySnapshot {
-	return previewMode ? PREVIEW_CURRENCIES : {};
+interface SkillDisplaySpec {
+	readonly rarity: Rarity;
+	readonly assetKey: UiAssetKey;
+	readonly description: string;
+}
+
+const SKILL_DISPLAY_SPECS: Record<PowerId, SkillDisplaySpec> = {
+	shield: {
+		rarity: "Rare",
+		assetKey: "itemBubble",
+		description: "Protective aura for 10s that blocks spills, slaps, bombs, and smites.",
+	},
+	super_speed: {
+		rarity: "Common",
+		assetKey: "itemWater",
+		description: "Boosts walk speed for 10s with a speeding wind trail.",
+	},
+	super_jump: {
+		rarity: "Common",
+		assetKey: "itemCrystal",
+		description: "Increases jump boost for 10s with wind bursts on every jump.",
+	},
+	reversal: {
+		rarity: "Epic",
+		assetKey: "itemIce",
+		description: "Opens twin portals to swap positions and checkpoint progress with a racer ahead.",
+	},
+	bomb: {
+		rarity: "Rare",
+		assetKey: "itemBomb",
+		description: "Launches a homing TimeBomb at the nearest racer to blast them off course.",
+	},
+	smite: {
+		rarity: "Legendary",
+		assetKey: "itemStormBurst",
+		description: "Calls down thunderous lightning strikes that ragdoll unshielded rivals.",
+	},
+};
+
+export function getSkillDisplayInfo(powerId: PowerId): {
+	readonly name: string;
+	readonly assetKey: UiAssetKey;
+	readonly rarity: Rarity;
+	readonly kindBadge: string;
+} {
+	const meta = POWER_METADATA[powerId];
+	const spec = SKILL_DISPLAY_SPECS[powerId];
+	return {
+		name: meta.displayName,
+		assetKey: spec.assetKey,
+		rarity: spec.rarity,
+		kindBadge: meta.kind === "passive" ? `Passive • ${meta.durationSeconds}s` : "Active",
+	};
+}
+
+export function getSkillInventoryItems(equippedSkillId: string): ReadonlyArray<InventoryItem> {
+	return POWER_IDS.map((id) => {
+		const meta = POWER_METADATA[id];
+		const spec = SKILL_DISPLAY_SPECS[id];
+		return {
+			id: `skill_${id}`,
+			name: meta.displayName,
+			rarity: spec.rarity,
+			assetKey: spec.assetKey,
+			description: spec.description,
+			equipped: equippedSkillId === id,
+			quantity: 1,
+			category: "Skills",
+			powerId: id,
+			kindBadge: meta.kind === "passive" ? `Passive • ${meta.durationSeconds}s` : "Active",
+		};
+	});
+}
+
+export function getCosmeticInventoryItems(profile: PlayerProfileSnapshot | undefined): ReadonlyArray<InventoryItem> {
+	const items = new Array<InventoryItem>();
+	const eqBowl = profile?.EquippedBowlSkin ?? "ClassicCeramic";
+	const eqSoup = profile?.EquippedSoupStyle ?? "ClassicTomato";
+	const eqTrail = profile?.EquippedTrail ?? "None";
+	const eqEmote = profile?.EquippedEmote ?? "Wave";
+
+	for (const [id, spec] of CosmeticsCatalog.BowlSkins) {
+		const unlocked = profile?.UnlockedBowls !== undefined ? profile.UnlockedBowls[id] === true : spec.DefaultUnlocked;
+		if (!unlocked) continue;
+		items.push({
+			id,
+			name: spec.Name,
+			rarity: spec.DefaultUnlocked ? "Common" : "Rare",
+			assetKey: "cosmetics",
+			description: `Bowl Skin — ${spec.UnlockHint}`,
+			equipped: eqBowl === id,
+			quantity: 1,
+			category: "Cosmetics",
+			cosmeticCategory: "Bowl",
+			kindBadge: "Bowl Skin",
+		});
+	}
+
+	for (const [id, spec] of CosmeticsCatalog.SoupStyles) {
+		const unlocked = profile?.UnlockedSoups !== undefined ? profile.UnlockedSoups[id] === true : spec.DefaultUnlocked;
+		if (!unlocked) continue;
+		items.push({
+			id,
+			name: spec.Name,
+			rarity: spec.DefaultUnlocked ? "Common" : "Epic",
+			assetKey: "itemWater",
+			description: `Soup Style — ${spec.UnlockHint}`,
+			equipped: eqSoup === id,
+			quantity: 1,
+			category: "Cosmetics",
+			cosmeticCategory: "Soup",
+			kindBadge: "Soup Style",
+		});
+	}
+
+	for (const [id, spec] of CosmeticsCatalog.Trails) {
+		const unlocked = profile?.UnlockedTrails !== undefined ? profile.UnlockedTrails[id] === true : spec.DefaultUnlocked;
+		if (!unlocked) continue;
+		items.push({
+			id,
+			name: spec.Name,
+			rarity: spec.DefaultUnlocked ? "Common" : "Rare",
+			assetKey: "itemBubble",
+			description: `Trail — ${spec.UnlockHint}`,
+			equipped: eqTrail === id,
+			quantity: 1,
+			category: "Cosmetics",
+			cosmeticCategory: "Trail",
+			kindBadge: "Trail",
+		});
+	}
+
+	for (const [id, spec] of CosmeticsCatalog.Emotes) {
+		const unlocked = profile?.UnlockedEmotes !== undefined ? profile.UnlockedEmotes[id] === true : spec.DefaultUnlocked;
+		if (!unlocked) continue;
+		items.push({
+			id,
+			name: spec.Name,
+			rarity: spec.DefaultUnlocked ? "Common" : "Rare",
+			assetKey: "crown",
+			description: `Emote — ${spec.UnlockHint}`,
+			equipped: eqEmote === id,
+			quantity: 1,
+			category: "Cosmetics",
+			cosmeticCategory: "Emote",
+			kindBadge: "Emote",
+		});
+	}
+
+	return items;
+}
+
+export function getCurrencySnapshot(previewMode: boolean, liveCoins?: number): PlayerCurrencySnapshot {
+	if (previewMode) {
+		return PREVIEW_CURRENCIES;
+	}
+	return liveCoins !== undefined ? { coins: liveCoins } : {};
 }
 
 export function getXpSnapshot(previewMode: boolean): PlayerXpSnapshot {
@@ -290,8 +451,19 @@ export function getShopCatalog(previewMode: boolean): ReadonlyArray<ShopItem> {
 	return previewMode ? PREVIEW_SHOP_ITEMS : [];
 }
 
-export function getInventorySnapshot(previewMode: boolean): ReadonlyArray<InventoryItem> {
-	return previewMode ? PREVIEW_INVENTORY_ITEMS : [];
+export function getInventorySnapshot(
+	previewMode: boolean,
+	category: InventoryCategory = "Skills",
+	equippedSkillId = "",
+	profile?: PlayerProfileSnapshot,
+): ReadonlyArray<InventoryItem> {
+	if (category === "Skills") {
+		return getSkillInventoryItems(equippedSkillId);
+	}
+	if (category === "Cosmetics") {
+		return getCosmeticInventoryItems(profile);
+	}
+	return previewMode ? PREVIEW_INVENTORY_ITEMS : getSkillInventoryItems(equippedSkillId);
 }
 
 export function getFusionRecipes(previewMode: boolean): ReadonlyArray<FusionRecipePreview> {

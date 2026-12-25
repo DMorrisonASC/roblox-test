@@ -28,6 +28,7 @@ const players = game.GetService("Players");
 const runService = game.GetService("RunService");
 
 interface CarryAnimState {
+	slapStart: number;
 	phase: number;
 	gaitSeed: number;
 	blendBowl: number;
@@ -68,6 +69,7 @@ function getOrInit(player: Player): CarryAnimState {
 	}
 
 	const d: CarryAnimState = {
+		slapStart: -10,
 		phase: math.random() * 6.28,
 		gaitSeed: math.random() * 50,
 		blendBowl: 0,
@@ -95,6 +97,25 @@ function getOrInit(player: Player): CarryAnimState {
 	};
 	animData.set(player, d);
 	return d;
+}
+
+const SLAP_SWING_DURATION = 0.26;
+
+function computeSlapOffsets(alpha: number): [number, number, number] {
+	if (alpha < 0.42) {
+		const t = math.sin((alpha / 0.42) * math.pi * 0.5);
+		return [math.rad(96 * t), math.rad(-10 * t), math.rad(12 * (1 - t))];
+	}
+	const t = (alpha - 0.42) / 0.58;
+	return [math.rad(96 * (1 - t)), math.rad(-10 * (1 - t)), 0];
+}
+
+// Client-only presentation trigger: plays the free-arm swing curve when the
+// local player initiates a slap or when the server broadcasts SlapSwing for a
+// remote attacker. Writes no gameplay state and never touches the bowl arm.
+function TriggerSlapSwing(player: Player): void {
+	const d = getOrInit(player);
+	d.slapStart = os.clock();
 }
 
 function stepSpring(val: number, vel: number, target: number, k: number, damp: number, dt: number): [number, number] {
@@ -466,12 +487,16 @@ function Start(): void {
 			const bowlIsLeft = soupHand === "Left";
 			const freeIsLeft = !bowlIsLeft;
 
+			const slapElapsed = os.clock() - d.slapStart;
+			const slapActive = slapElapsed >= 0 && slapElapsed < SLAP_SWING_DURATION;
+
 			// Free arm reacts independently to lean, turns, jumps, and directional stumbles!
 			const wantFlail =
-				isStumbling || airborne || math.abs(d.leanRoll) > math.rad(8) || math.abs(d.armLagP) > math.rad(10);
+				!slapActive &&
+				(isStumbling || airborne || math.abs(d.leanRoll) > math.rad(8) || math.abs(d.armLagP) > math.rad(10));
 
 			const targetBowlBlend = hasBowl ? (isRecovering ? 0.65 : 1) : 0;
-			const targetFreeBlend = wantFlail ? 1 : 0;
+			const targetFreeBlend = slapActive || wantFlail ? 1 : 0;
 			const blendRate = 1 - math.exp(-14 * safeDt);
 			d.blendBowl += (targetBowlBlend - d.blendBowl) * blendRate;
 			d.blendFree += (targetFreeBlend - d.blendFree) * blendRate;
@@ -511,11 +536,17 @@ function Start(): void {
 				bowlPitchOffset = math.sin(d.phase * 2.1) * math.rad(1.4);
 			}
 
-			// Free arm: Gang Beasts balance flail when needed; otherwise rest pose.
+			// Free arm: Slap swing takes visual priority over balance flail while active.
 			let freePitch = 0;
 			let freeSplay = math.rad(6);
 			let freeElbow = math.rad(18);
-			if (wantFlail) {
+			if (slapActive) {
+				const alpha = math.clamp(slapElapsed / SLAP_SWING_DURATION, 0, 1);
+				const [ap, ay, ae] = computeSlapOffsets(alpha);
+				freePitch = ap;
+				freeSplay = math.rad(6) + ay;
+				freeElbow = ae;
+			} else if (wantFlail) {
 				// Delayed independent balance arm reaction (reaches opposite lean / flails directionally on stumble!)
 				const flailWave = math.sin(d.phase * 11.5 - 0.4);
 				if (isStumbling) {
@@ -570,4 +601,5 @@ function Start(): void {
 
 export const CharacterCarryAnimator = {
 	Start,
+	TriggerSlapSwing,
 };
