@@ -1,13 +1,25 @@
+// Keep this import first: requiring remoteBootstrap executes
+// ensureDontSpillItRemotes() before any DontSpillIt manager modules are
+// required (via mapLifecycleBridge -> SoupManager / PhysicsCharacterManager /
+// CombatManager), because those managers call WaitForChild on their remotes at
+// top level. Importing anything that reaches a manager before remoteBootstrap
+// would hang on a fresh place before remotes exist.
+import { DONT_SPILL_IT_REMOTE_ENSURE_RESULT } from "server/dontSpillIt/remoteBootstrap";
 import { logInfo } from "shared/logger";
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { AdminService } from "server/adminService";
 import { LobbyAttractionService } from "server/lobbyAttractionService";
 import { startMapLifecycleBridge } from "server/mapLifecycleBridge";
 import { RoundService } from "server/roundService";
+import { TournamentQueueService } from "server/tournamentQueueService";
 import { TrampolineService } from "server/trampolineService";
 
 logInfo("server up");
+assert(DONT_SPILL_IT_REMOTE_ENSURE_RESULT.ensured > 0, "DontSpillIt remotes were not ensured before startup");
+ActivityTracker.Start();
 RoundService.start();
 AdminService.start(RoundService);
 TrampolineService.start();
 LobbyAttractionService.start();
-startMapLifecycleBridge(RoundService);
+const mapLifecycleBridge = startMapLifecycleBridge(RoundService);
+TournamentQueueService.start(mapLifecycleBridge);

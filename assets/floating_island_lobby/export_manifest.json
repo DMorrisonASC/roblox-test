@@ -1,0 +1,232 @@
+{
+  "project": "DontSpillIt_FloatingIslandLobby_Minigames_v2",
+  "blender_version": "5.3.1",
+  "target_roblox_footprint_studs": {
+    "width": 280,
+    "depth": 220
+  },
+  "target_blender_footprint_m": {
+    "width": 78.4,
+    "depth": 61.6
+  },
+  "scale_conversion": "1 Blender meter = 3.5714 Roblox studs",
+  "master_blend": "C:\\Users\\camm5\\Documents\\roblox_git\\roblox-test\\assets\\floating_island_lobby\\DontSpillIt_FloatingIslandLobby_Minigames_v2.blend",
+  "master_blend_size_bytes": 1495466,
+  "modules": [
+    {
+      "file": "01_Island_Terrain_And_Base.glb",
+      "format": "GLB",
+      "size_kb": 648.41,
+      "objects": 73,
+      "meshes": 69,
+      "triangles": 23764
+    },
+    {
+      "file": "02_Plaza_Fountain_Paths.glb",
+      "format": "GLB",
+      "size_kb": 545.51,
+      "objects": 33,
+      "meshes": 30,
+      "triangles": 12660
+    },
+    {
+      "file": "03_MainTree_And_Landmarks.glb",
+      "format": "GLB",
+      "size_kb": 1325.69,
+      "objects": 221,
+      "meshes": 206,
+      "triangles": 42516
+    },
+    {
+      "file": "04_Landscaping_And_Props.glb",
+      "format": "GLB",
+      "size_kb": 489.21,
+      "objects": 176,
+      "meshes": 146,
+      "triangles": 17588
+    },
+    {
+      "file": "05_Minigames_Entrance_Pavilion.glb",
+      "format": "GLB",
+      "size_kb": 447.09,
+      "objects": 73,
+      "meshes": 62,
+      "triangles": 13204
+    },
+    {
+      "file": "06_Minigame_Obstacle_Dash.glb",
+      "format": "GLB",
+      "size_kb": 43.0,
+      "objects": 15,
+      "meshes": 14,
+      "triangles": 728
+    },
+    {
+      "file": "07_Minigame_Plate_Climb.glb",
+      "format": "GLB",
+      "size_kb": 24.16,
+      "objects": 9,
+      "meshes": 8,
+      "triangles": 464
+    },
+    {
+      "file": "08_Minigame_Survival_Platforms.glb",
+      "format": "GLB",
+      "size_kb": 25.53,
+      "objects": 17,
+      "meshes": 16,
+      "triangles": 336
+    },
+    {
+      "file": "09_Minigame_Speed_Run.glb",
+      "format": "GLB",
+      "size_kb": 22.55,
+      "objects": 10,
+      "meshes": 9,
+      "triangles": 380
+    },
+    {
+      "file": "10_Collision_Proxies.glb",
+      "format": "GLB",
+      "size_kb": 75.81,
+      "objects": 48,
+      "meshes": 48,
+      "triangles": 1008
+    },
+    {
+      "file": "11_Roblox_Anchors.fbx",
+      "format": "FBX",
+      "size_kb": 16.32,
+      "objects": 9,
+      "meshes": 0,
+      "triangles": 0
+    }
+  ],
+  "anchors": [
+    {
+      "name": "LobbySpawn",
+      "location_m": [
+        -3.0,
+        -6.5,
+        0.25
+      ],
+      "location_studs": [
+        -10.71,
+        -23.21,
+        0.89
+      ]
+    },
+    {
+      "name": "MainQueueInteraction",
+      "location_m": [
+        13.2,
+        13.2,
+        0.85
+      ],
+      "location_studs": [
+        47.14,
+        47.14,
+        3.04
+      ]
+    },
+    {
+      "name": "ShopInteraction",
+      "location_m": [
+        -22.8,
+        6.2,
+        0.45
+      ],
+      "location_studs": [
+        -81.43,
+        22.14,
+        1.61
+      ]
+    },
+    {
+      "name": "LeaderboardPosition",
+      "location_m": [
+        1.8,
+        17.2,
+        0.45
+      ],
+      "location_studs": [
+        6.43,
+        61.43,
+        1.61
+      ]
+    },
+    {
+      "name": "MinigamesEntrance",
+      "location_m": [
+        15.2,
+        -5.0,
+        1.7
+      ],
+      "location_studs": [
+        54.29,
+        -17.86,
+        6.07
+      ]
+    },
+    {
+      "name": "MinigameObstacleDash",
+      "location_m": [
+        27.8,
+        7.2,
+        1.8
+      ],
+      "location_studs": [
+        99.29,
+        25.71,
+        6.43
+      ]
+    },
+    {
+      "name": "MinigamePlateClimb",
+      "location_m": [
+        33.8,
+        -3.5,
+        2.35
+      ],
+      "location_studs": [
+        120.71,
+        -12.5,
+        8.39
+      ]
+    },
+    {
+      "name": "MinigameSurvivalPlatforms",
+      "location_m": [
+        27.8,
+        -16.2,
+        2.0
+      ],
+      "location_studs": [
+        99.29,
+        -57.86,
+        7.14
+      ]
+    },
+    {
+      "name": "MinigameSpeedRun",
+      "location_m": [
+        12.8,
+        -17.6,
+        1.55
+      ],
+      "location_studs": [
+        45.71,
+        -62.86,
+        5.54
+      ]
+    }
+  ],
+  "qa_summary": {
+    "total_visual_meshes": 560,
+    "total_visual_triangles": 111640,
+    "collision_proxies": 48,
+    "roblox_anchors": 9,
+    "materials": 39,
+    "default_named_objects": []
+  }
+}

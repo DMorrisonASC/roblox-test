@@ -10,6 +10,7 @@ import {
 	DEFAULT_FLY_SPEED,
 	DEFAULT_WALK_SPEED,
 } from "shared/admin";
+import { getUiStore } from "client/ui";
 import { ROUND_PHASE_ATTRIBUTE, ROUND_PHASE_PAUSED_ATTRIBUTE } from "shared/constants";
 import { getReplicatedRoundPhaseSnapshot, isRoundPhase, RoundPhase } from "shared/roundPhase";
 
@@ -408,6 +409,34 @@ export function startAdminPanel(): void {
 		phaseButton.Parent = phaseRow;
 	});
 	phaseRow.Parent = controls;
+
+	// Admin-only UI QA controls for toggling Figma preview fixtures and
+	// stepping through all 9 screens in Studio without affecting live players.
+	const uiPreviewButton = createButton("UI Preview: Off", () => {
+		const store = getUiStore();
+		if (store === undefined) {
+			return;
+		}
+		const enabled = store.togglePreviewMode();
+		uiPreviewButton.Text = enabled ? "UI Preview: On" : "UI Preview: Off";
+	});
+	uiPreviewButton.Name = "UiPreviewToggle";
+	uiPreviewButton.LayoutOrder = 6;
+	uiPreviewButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+	uiPreviewButton.Parent = controls;
+
+	const qaCycleButton = createButton("QA Screen: Next", () => {
+		const store = getUiStore();
+		if (store === undefined) {
+			return;
+		}
+		const screenLabel = store.cycleQaScreen();
+		qaCycleButton.Text = `QA: ${screenLabel}`;
+	});
+	qaCycleButton.Name = "UiQaCycle";
+	qaCycleButton.LayoutOrder = 7;
+	qaCycleButton.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+	qaCycleButton.Parent = controls;
 
 	const refreshRoundState = (): void => {
 		const snapshot = getReplicatedRoundPhaseSnapshot();

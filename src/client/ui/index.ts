@@ -1,0 +1,58 @@
+import Fusion from "@rbxts/fusion-3.0";
+import { createUiLayers } from "client/ui/layers";
+import { FusionModal } from "client/ui/screens/FusionModal";
+import { GameplayHud } from "client/ui/screens/GameplayHud";
+import { InventoryModal } from "client/ui/screens/InventoryModal";
+import { MainLobbyHud } from "client/ui/screens/MainLobbyHud";
+import { MainMenuScreen } from "client/ui/screens/MainMenuScreen";
+import { NotificationsOverlay } from "client/ui/screens/NotificationsOverlay";
+import { SettingsModal } from "client/ui/screens/SettingsModal";
+import { ShopModal } from "client/ui/screens/ShopModal";
+import { WinnersPodiumScreen } from "client/ui/screens/WinnersPodiumScreen";
+import { createUiStore, UiStore } from "client/ui/uiStore";
+
+const players = game.GetService("Players");
+
+let activeStore: UiStore | undefined;
+let started = false;
+
+export function getUiStore(): UiStore | undefined {
+	return activeStore;
+}
+
+// Mounts all 9 Figma UI screens + Confirmation Popup into centralized
+// ScreenGui layers under LocalPlayer.PlayerGui using a single Fusion 3 scope.
+export function startGameUi(): UiStore {
+	if (started && activeStore !== undefined) {
+		return activeStore;
+	}
+	started = true;
+
+	const playerGui = players.LocalPlayer.WaitForChild("PlayerGui") as PlayerGui;
+	const layers = createUiLayers(playerGui);
+	const scope = Fusion.scoped(Fusion);
+	const store = createUiStore(scope);
+	activeStore = store;
+
+	// HUD layer (Main Lobby HUD + Gameplay HUD)
+	MainLobbyHud(scope, store, layers.hudGui).Parent = layers.hudGui;
+	GameplayHud(scope, store, layers.hudGui).Parent = layers.hudGui;
+
+	// Full-screen layer (Winners Podium)
+	WinnersPodiumScreen(scope, store).Parent = layers.screenGui;
+
+	// Overlay layer (Main Menu overlay, Shop, Inventory, Fusion, Settings modals + Toasts & Confirm Popup)
+	MainMenuScreen(scope, store).Parent = layers.overlayGui;
+	ShopModal(scope, store).Parent = layers.overlayGui;
+	InventoryModal(scope, store).Parent = layers.overlayGui;
+	FusionModal(scope, store).Parent = layers.overlayGui;
+	SettingsModal(scope, store).Parent = layers.overlayGui;
+	NotificationsOverlay(scope, store).Parent = layers.overlayGui;
+
+	// Clean up the Fusion reactive graph if any ScreenGui is destroyed.
+	layers.hudGui.Destroying.Connect(() => {
+		Fusion.doCleanup(scope);
+	});
+
+	return store;
+}

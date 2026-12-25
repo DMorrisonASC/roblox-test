@@ -95,3 +95,171 @@ export const IN_KITCHEN_ATTRIBUTE = "InKitchen";
 // folder before a shared networking layer is adopted.
 export const MAP_REMOTES_FOLDER_NAME = "MapRemotes";
 export const TRAMPOLINE_VFX_REMOTE_NAME = "TrampolineVfx";
+
+// ---------------------------------------------------------------------------
+// Lobby water animation, waterfall VFX, and swimmable pool contract.
+// Keeping every CollectionService tag and attribute name here guarantees the
+// Studio-placed water volumes/ripples and the client water/swim controller
+// agree on exact names instead of failing silently on string drift.
+// ---------------------------------------------------------------------------
+export const LOBBY_WATER_ZONE_TAG = "LobbyWaterZone";
+export const LOBBY_WATER_RIPPLE_TAG = "LobbyWaterRipple";
+export const LOBBY_WATER_FOAM_TAG = "LobbyWaterFoam";
+export const LOBBY_WATER_SHIMMER_TAG = "LobbyWaterShimmer";
+export const LOBBY_WATER_EFFECTS_FOLDER_NAME = "LobbyWaterEffects";
+export const LOBBY_WATER_STARTED_ATTRIBUTE = "LobbyWaterControllerStarted";
+
+export const WATER_SURFACE_Y_ATTRIBUTE = "WaterSurfaceY";
+export const WATER_FLOOR_Y_ATTRIBUTE = "WaterFloorY";
+export const WATER_FLOW_DIR_ATTRIBUTE = "WaterFlowDir";
+export const WATER_PERIOD_ATTRIBUTE = "AnimPeriod";
+export const WATER_PHASE_OFFSET_ATTRIBUTE = "AnimPhase";
+export const WATER_MAX_SCALE_ATTRIBUTE = "MaxScale";
+export const WATER_SWIMMING_ATTRIBUTE = "InLobbyWater";
+
+// ---------------------------------------------------------------------------
+// Player queue, round winners replica, and client UI preference attributes.
+// Keeping these names in the shared registry ensures server queue/winner
+// writers and client UI readers agree on exact attribute and remote names
+// without silent string-typo drift.
+// ---------------------------------------------------------------------------
+export const TOURNAMENT_QUEUED_ATTRIBUTE = "TournamentQueued";
+export const ROUND_WINNERS_JSON_ATTRIBUTE = "RoundWinnersJson";
+
+export const UI_REMOTES_FOLDER_NAME = "UiRemotes";
+export const SET_TOURNAMENT_QUEUED_REMOTE_NAME = "SetTournamentQueued";
+// Dedicated RemoteFunction owned by TournamentQueueService under UiRemotes
+// so the client's PLAY action can await a server-authoritative teleport/queue
+// confirmation (and surface real loading or failure feedback) without reusing
+// the fire-and-forget queue toggle RemoteEvent.
+export const REQUEST_PLAY_ENTRY_REMOTE_NAME = "RequestPlayEntry";
+
+export const SETTING_CAMERA_SHAKE_ATTRIBUTE = "SettingCameraShake";
+export const SETTING_UI_ANIMATIONS_ATTRIBUTE = "SettingUiAnimations";
+export const SETTING_GRAPHICS_QUALITY_ATTRIBUTE = "SettingGraphicsQuality";
+
+// ---------------------------------------------------------------------------
+// DontSpillIt shared contract. RemoteEvents are code-owned: the server
+// bootstrap ensures every DONT_SPILL_IT_REMOTE_NAMES entry under
+// ReplicatedStorage.DontSpillIt.Remotes before any manager WaitForChild reads
+// one, so a fresh place self-heals instead of hanging at startup. The saved
+// place must not contain these RemoteEvents. InputContext/InputActions remain
+// place-owned because they carry binding/asset data and are never created by
+// code; replicated attributes are runtime instance properties.
+// ---------------------------------------------------------------------------
+
+export const DONT_SPILL_IT_FOLDER_NAME = "DontSpillIt";
+export const DONT_SPILL_IT_REMOTES_FOLDER_NAME = "Remotes";
+export const DONT_SPILL_IT_INPUT_FOLDER_NAME = "Input";
+export const GAMEPLAY_INPUT_CONTEXT_NAME = "GameplayInput";
+export const GAMEPLAY_INPUT_SLAP_ACTION_NAME = "SlapAction";
+export const GAMEPLAY_INPUT_BALANCE_ACTION_NAME = "BalanceAction";
+export const GAMEPLAY_INPUT_SWITCH_HAND_ACTION_NAME = "SwitchHandAction";
+
+export const GAME_STATE_CHANGED_REMOTE_NAME = "GameStateChanged";
+export const MAP_VOTE_UPDATE_REMOTE_NAME = "MapVoteUpdate";
+export const CAST_VOTE_REMOTE_NAME = "CastVote";
+export const SOUP_UPDATE_REMOTE_NAME = "SoupUpdate";
+export const COMBAT_ACTION_REMOTE_NAME = "CombatAction";
+export const SMITE_HIT_ACTION_NAME = "SmiteHit";
+export const SLAP_HIT_ACTION_NAME = "SlapHit";
+export const BOMB_BLAST_ACTION_NAME = "BombBlast";
+export const EMIT_COUNT_ATTRIBUTE = "EmitCount";
+export const JUMP_WIND_ACTION_NAME = "JumpWind";
+export const REVERSAL_PORTAL_ACTION_NAME = "ReversalPortal";
+export const NOTIFICATION_REMOTE_NAME = "Notification";
+export const RESULTS_UPDATE_REMOTE_NAME = "ResultsUpdate";
+export const RETURN_TO_LOBBY_REMOTE_NAME = "ReturnToLobby";
+export const PLAYER_PROFILE_UPDATE_REMOTE_NAME = "PlayerProfileUpdate";
+export const EQUIP_COSMETIC_REMOTE_NAME = "EquipCosmetic";
+export const SET_SOUP_HAND_REMOTE_NAME = "SetSoupHand";
+export const PHYSICS_IMPULSE_REMOTE_NAME = "PhysicsImpulse";
+export const SET_TOURNAMENT_OPT_IN_REMOTE_NAME = "SetTournamentOptIn";
+export const USE_POWER_REMOTE_NAME = "UsePower";
+
+export const DONT_SPILL_IT_REMOTE_NAMES = [
+	GAME_STATE_CHANGED_REMOTE_NAME,
+	MAP_VOTE_UPDATE_REMOTE_NAME,
+	CAST_VOTE_REMOTE_NAME,
+	SOUP_UPDATE_REMOTE_NAME,
+	COMBAT_ACTION_REMOTE_NAME,
+	NOTIFICATION_REMOTE_NAME,
+	RESULTS_UPDATE_REMOTE_NAME,
+	RETURN_TO_LOBBY_REMOTE_NAME,
+	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
+	EQUIP_COSMETIC_REMOTE_NAME,
+	SET_SOUP_HAND_REMOTE_NAME,
+	PHYSICS_IMPULSE_REMOTE_NAME,
+	SET_TOURNAMENT_OPT_IN_REMOTE_NAME,
+	USE_POWER_REMOTE_NAME,
+] as const;
+
+export const TOURNAMENT_PHASES = ["INTERMISSION", "MAP_VOTING", "COUNTDOWN", "ROUND_ACTIVE", "RESULTS"] as const;
+export type TournamentPhase = (typeof TOURNAMENT_PHASES)[number];
+export const TOURNAMENT_PAUSED_ATTRIBUTE = "TournamentPaused";
+export const TOURNAMENT_PHASE_ATTRIBUTE = "TournamentPhase";
+export const ACTIVE_MAP_THEME_ATTRIBUTE = "ActiveMapTheme";
+export const EQUIPPED_BOWL_SKIN_ATTRIBUTE = "EquippedBowlSkin";
+export const EQUIPPED_SOUP_STYLE_ATTRIBUTE = "EquippedSoupStyle";
+export const EQUIPPED_TRAIL_ATTRIBUTE = "EquippedTrail";
+export const EQUIPPED_EMOTE_ATTRIBUTE = "EquippedEmote";
+export const WINS_ATTRIBUTE = "Wins";
+export const IN_TOURNAMENT_ATTRIBUTE = "InTournament";
+export const AFK_ATTRIBUTE = "Afk";
+export const MOVING_ATTRIBUTE = "Moving";
+export const PARTICIPATION_STATUS_ATTRIBUTE = "ParticipationStatus";
+export const SOUP_ATTRIBUTE = "Soup";
+export const LAST_SPILL_AMOUNT_ATTRIBUTE = "LastSpillAmount";
+export const LAST_SPILL_SEQ_ATTRIBUTE = "LastSpillSeq";
+export const QUALIFIED_ATTRIBUTE = "Qualified";
+export const ELIMINATED_ATTRIBUTE = "Eliminated";
+export const SOUP_HAND_ATTRIBUTE = "SoupHand";
+export const HELD_HAND_ATTRIBUTE = "HeldHand";
+export const HELD_POWER_ATTRIBUTE = "HeldPower";
+export const POWER_READY_AT_ATTRIBUTE = "PowerReadyAt";
+export const SHIELD_ACTIVE_ATTRIBUTE = "ShieldActive";
+export const SUPER_SPEED_ACTIVE_ATTRIBUTE = "SuperSpeedActive";
+export const STEADY_MODE_ATTRIBUTE = "SteadyMode";
+export const FROZEN_ATTRIBUTE = "Frozen";
+export const GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE = "GameplayPhysicsActive";
+export const RAGDOLL_STATE_ATTRIBUTE = "RagdollState";
+export const BALANCE_ATTRIBUTE = "Balance";
+export const STUMBLE_DIR_X_ATTRIBUTE = "StumbleDirX";
+export const STUMBLE_DIR_Z_ATTRIBUTE = "StumbleDirZ";
+export const ACTIVE_RAGDOLL_RIG_ATTRIBUTE = "ActiveRagdollRig";
+export const BASE_ANGLE_ATTRIBUTE = "BaseAngle";
+export const RAD_FRAC_ATTRIBUTE = "RadFrac";
+export const OBSTACLE_AMP_ATTRIBUTE = "Amp";
+export const OBSTACLE_SPIN_ATTRIBUTE = "Spin";
+export const OBSTACLE_SPIN_DIR_ATTRIBUTE = "SpinDir";
+export const OBSTACLE_HIT_PUSH_ATTRIBUTE = "HitPush";
+export const OBSTACLE_HIT_LIFT_ATTRIBUTE = "HitLift";
+export const OBSTACLE_HIT_SPILL_ATTRIBUTE = "HitSpill";
+export const OBSTACLE_HIT_REASON_ATTRIBUTE = "HitReason";
+
+export const OBS_LASER_GATE_PREFIX = "OBS_LaserGate";
+export const FALL_ZONES_FOLDER_NAME = "FallZones";
+
+// Character rig and Bowl hierarchy names shared by the soup authority, liquid
+// visual controller, and carry animator. These are engine/Studio hierarchy
+// contracts rather than tunables: renaming one would make the server and client
+// disagree about which attachment/part carries the authoritative bowl state.
+export const HUMANOID_ROOT_PART_NAME = "HumanoidRootPart";
+export const SOUP_BOWL_NAME = "SoupBowl";
+export const SOUP_LIQUID_VISUAL_NAME = "SoupLiquidVisual";
+export const BOWL_REF_NAME = "BowlRef";
+export const SOUP_LIQUID_RENDER_STEP_NAME = "DontSpillIt_SoupLiquid";
+export const HOLD_PART_NAMES = ["RightHand", "LeftHand", "Right Arm", "Left Arm"] as const;
+export const BOWL_PART_NAMES = ["SoupBowl", "SoupLiquidVisual", "SoupBowlModel"] as const;
+export const UPPER_TORSO_NAME = "UpperTorso";
+export const HEAD_NAME = "Head";
+export const TORSO_NAME = "Torso";
+
+// Constraint names the Gang Beasts locomotion controller creates under the
+// local HumanoidRootPart. They are also the cleanup contract used to remove
+// leftover constraints from a previous character or script reload, so they
+// must be shared by setup and teardown rather than repeated as literals.
+export const ROOT_ATTACHMENT_NAME = "GangBeastsRootAtt";
+export const MOMENTUM_VELOCITY_NAME = "GangBeastsMomentumVel";
+export const TURN_ALIGNMENT_NAME = "GangBeastsTurnAlign";
+export const RECOVERY_ALIGNMENT_NAME = "GangBeastsRecoverAlign";

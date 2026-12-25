@@ -31,6 +31,11 @@ const workspace = game.GetService("Workspace");
 const lastVfxTime = new Map<Player, number>();
 const bounceStreak = new Map<Player, number>();
 const lastPortalStep = new Map<Player, number>();
+// Track whether each player is currently standing inside the portal pad bounds
+// so opt-in fires once on entry (edge-triggered) rather than repeatedly while
+// standing on the pad. Without this, a player who toggles AFK while standing
+// near the PLAY portal would be silently re-enrolled on the next cooldown tick.
+const inPortalPadZone = new Set<Player>();
 
 let started = false;
 let portalEnteredHandler: PortalEnteredHandler | undefined;
@@ -99,6 +104,7 @@ function start(): void {
 		lastVfxTime.delete(player);
 		bounceStreak.delete(player);
 		lastPortalStep.delete(player);
+		inPortalPadZone.delete(player);
 	});
 
 	runService.Heartbeat.Connect(() => {
@@ -123,6 +129,7 @@ function start(): void {
 
 		for (const player of players.GetPlayers()) {
 			if (player.GetAttribute(IN_KITCHEN_ATTRIBUTE) === true) {
+				inPortalPadZone.delete(player);
 				continue;
 			}
 			const character = player.Character;
@@ -135,6 +142,7 @@ function start(): void {
 				rootPart === undefined ||
 				!rootPart.IsA("BasePart")
 			) {
+				inPortalPadZone.delete(player);
 				continue;
 			}
 
@@ -171,23 +179,31 @@ function start(): void {
 				}
 			}
 
-			// 2. Walk-in Tournament Portal pad proximity hook.
+			// 2. Walk-in Tournament Portal pad proximity hook (edge-triggered:
+			// fires once on zone entry, then requires stepping outside the
+			// pad before it can fire again).
 			if (portalPad !== undefined) {
 				const pdx = math.abs(pos.X - portalPad.Position.X);
 				const pdz = math.abs(pos.Z - portalPad.Position.Z);
 				const pdy = math.abs(pos.Y - portalPad.Position.Y);
-				if (pdx <= 9.2 && pdz <= 4.0 && pdy <= 4.5) {
-					const lastStep = lastPortalStep.get(player) ?? 0;
-					if (now - lastStep >= PORTAL_STEP_COOLDOWN_SECONDS) {
-						lastPortalStep.set(player, now);
-						if (portalEnteredHandler !== undefined) {
-							portalEnteredHandler(player);
-						} else {
-							logInfo(
-								`[LobbyAttractionService] player=${player.Name} stepped onto ${PORTAL_OPT_IN_PAD_NAME}`,
-							);
+				const onPad = pdx <= 9.2 && pdz <= 4.0 && pdy <= 4.5;
+				if (onPad) {
+					if (!inPortalPadZone.has(player)) {
+						inPortalPadZone.add(player);
+						const lastStep = lastPortalStep.get(player) ?? 0;
+						if (now - lastStep >= PORTAL_STEP_COOLDOWN_SECONDS) {
+							lastPortalStep.set(player, now);
+							if (portalEnteredHandler !== undefined) {
+								portalEnteredHandler(player);
+							} else {
+								logInfo(
+									`[LobbyAttractionService] player=${player.Name} stepped onto ${PORTAL_OPT_IN_PAD_NAME}`,
+								);
+							}
 						}
 					}
+				} else if (pdx > 10.5 || pdz > 5.5 || pdy > 6.0) {
+					inPortalPadZone.delete(player);
 				}
 			}
 		}
