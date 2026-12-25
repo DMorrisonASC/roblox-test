@@ -22,6 +22,7 @@ import {
 	FROZEN_ATTRIBUTE,
 	IN_KITCHEN_ATTRIBUTE,
 	RAGDOLL_STATE_ATTRIBUTE,
+	SLAP_HIT_ACTION_NAME,
 	STEADY_MODE_ATTRIBUTE,
 } from "shared/constants";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
@@ -150,7 +151,13 @@ function resolveSlapContact(attacker: Player, attackerChar: Model): void {
 		PhysicsCharacterManager.SetState(target, "Stumble", DontSpillItConfig.SLAP_STUN_DURATION);
 		const targetRoot = getRootPart(target.Character);
 		if (targetRoot !== undefined) {
-			CombatAction.FireAllClients("SlapHit", targetRoot.Position);
+			// One broadcast per slapped victim, after the server-authoritative
+			// immunity, eligibility, and hit-query checks above. The hit position
+			// stays first for the existing splash/audio consumer; victim identity
+			// follows so the body-following slapHit VFX can resolve the live
+			// character instead of guessing from a world point, and the attacker
+			// identity preserves attribution on the single shared fact.
+			CombatAction.FireAllClients(SLAP_HIT_ACTION_NAME, targetRoot.Position, target.UserId, attacker.UserId);
 		}
 		if (CombatManager.OnCombatHit !== undefined) {
 			CombatManager.OnCombatHit(attacker, target, "Slap");

@@ -131,6 +131,13 @@ export const COMBAT_ACTION_REMOTE_NAME = "CombatAction";
 // candidates see the strike visually but are filtered from the ragdoll effect
 // by IsImmune on the server. Presentation only; no gameplay authority.
 export const SMITE_HIT_ACTION_NAME = "SmiteHit";
+// Action tag on COMBAT_ACTION_REMOTE_NAME broadcast when a Slap connects.
+// Payload is (hitPosition, victimUserId, attackerUserId): the original hit
+// position stays first so the existing local splash/audio cue still reads arg1
+// as a Vector3, while victimUserId lets the body-following slapHit VFX resolve
+// the live character and attackerUserId records attribution. One broadcast per
+// slapped victim to all clients; presentation only, no gameplay authority.
+export const SLAP_HIT_ACTION_NAME = "SlapHit";
 // Bomb contact carries victim first and caster second. Each client reads the
 // authored particle count locally so the fact stays independent of the artwork.
 export const BOMB_BLAST_ACTION_NAME = "BombBlast";
@@ -183,6 +190,9 @@ export const DONT_SPILL_IT_REMOTE_NAMES = [
 	USE_POWER_REMOTE_NAME,
 ] as const;
 
+export const TOURNAMENT_PHASES = ["INTERMISSION", "MAP_VOTING", "COUNTDOWN", "ROUND_ACTIVE", "RESULTS"] as const;
+export type TournamentPhase = (typeof TOURNAMENT_PHASES)[number];
+export const TOURNAMENT_PAUSED_ATTRIBUTE = "TournamentPaused";
 export const TOURNAMENT_PHASE_ATTRIBUTE = "TournamentPhase";
 export const ACTIVE_MAP_THEME_ATTRIBUTE = "ActiveMapTheme";
 export const EQUIPPED_BOWL_SKIN_ATTRIBUTE = "EquippedBowlSkin";

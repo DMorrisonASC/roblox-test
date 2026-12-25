@@ -432,14 +432,23 @@ export const PowerManager: PowerManagerApi = {
 // Only AdminService calls these after checking the authenticated sender. Do not add a
 // bypass flag to the gameplay remote: it would let a normal client opt itself out of the
 // round, eligibility and rate checks. A test grant does not enroll anyone in a round.
+function grantTestPower(player: Player, id: PowerId): boolean {
+	const st = playerStates.get(player);
+	if (!st) return false;
+	grantPower(player, st, os.clock(), currentPhaseLabel(), id);
+	st.ready = true;
+	player.SetAttribute(POWER_READY_AT_ATTRIBUTE, workspace.GetServerTimeNow());
+	return true;
+}
+
 export const PowerTests = {
-	grantPower(player: Player, id: PowerId) {
-		const st = playerStates.get(player);
-		if (!st) return false;
-		grantPower(player, st, os.clock(), currentPhaseLabel(), id);
-		st.ready = true;
-		player.SetAttribute(POWER_READY_AT_ATTRIBUTE, workspace.GetServerTimeNow());
-		return true;
+	grantPower: grantTestPower,
+	// Admin one-click test: stage the selected id into the held slot and consume
+	// it through the same adminTest path. If activation fails (for example a
+	// shielded Bomb target), the selected power stays held just as it did after
+	// the old Grant -> Use sequence, so the admin can retry without re-staging.
+	usePower(player: Player, id: PowerId): boolean {
+		return grantTestPower(player, id) && consumeHeldPower(player, true);
 	},
 	useHeldPower: (player: Player) => consumeHeldPower(player, true),
 	resetPowerCooldown(player: Player) {
