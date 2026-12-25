@@ -3,7 +3,7 @@
 // Ported from the Studio-only `StarterPlayerScripts.DontSpillIt.ClientController`
 // LocalScript. This module preserves the source startup order (audio, soup
 // visuals, carry animation, Gang Beasts locomotion, camera, lobby water, then
-// the HUD and Locker UI) and keeps the exact remote names, payloads, attribute
+// the Fusion HUD and overlays) and keeps the exact remote names, payloads, attribute
 // reads, InputContext action bindings, UserInputService fallback keys, splash
 // VFX, portal status text, and lobby ambience. The pickup prompt billboard and
 // the pickup/throw/drop free-hand controls were removed with those systems;
@@ -36,8 +36,6 @@ import { CharacterCarryAnimator } from "client/dontSpillIt/characterCarryAnimato
 import { GangBeastsController } from "client/dontSpillIt/gangBeastsController";
 import { JumpWindVfxController } from "client/dontSpillIt/jumpWindVfxController";
 import { LobbyWaterController } from "client/dontSpillIt/lobbyWaterController";
-import { LockerUI } from "client/dontSpillIt/lockerUi";
-import type { LockerApi } from "client/dontSpillIt/lockerUi";
 import { ReversalVfxController } from "client/dontSpillIt/reversalVfxController";
 import { ShieldVfxController } from "client/dontSpillIt/shieldVfxController";
 import { SlapHitVfxController } from "client/dontSpillIt/slapHitVfxController";
@@ -45,17 +43,16 @@ import { BombVfxController } from "client/dontSpillIt/bombVfxController";
 import { SmiteVfxController } from "client/dontSpillIt/smiteVfxController";
 import { SoupVisualController } from "client/dontSpillIt/soupVisualController";
 import { SuperSpeedVfxController } from "client/dontSpillIt/superSpeedVfxController";
-import { UIController } from "client/dontSpillIt/uiController";
-import type {
-	GameStateData,
-	LeaderboardEntry,
-	ResultsPayload,
-	UIControllerApi,
-	UIProfileData,
-	VoteCounts,
-} from "client/dontSpillIt/uiController";
+import { startGameUi, type UiStore } from "client/ui";
+import type { GameStateData, ResultsPayload, VoteCounts } from "client/dontSpillIt/uiController";
+import type { LeaderboardRowEntry, PlayerProfileSnapshot } from "client/ui/types";
 import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import {
+	CAST_VOTE_REMOTE_NAME,
+	EQUIP_COSMETIC_REMOTE_NAME,
+	RETURN_TO_LOBBY_REMOTE_NAME,
+	SET_TOURNAMENT_OPT_IN_REMOTE_NAME,
+	USE_POWER_REMOTE_NAME,
 	COMBAT_ACTION_REMOTE_NAME,
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_INPUT_FOLDER_NAME,
@@ -69,19 +66,18 @@ import {
 	HUMANOID_ROOT_PART_NAME,
 	IN_KITCHEN_ATTRIBUTE,
 	IN_TOURNAMENT_ATTRIBUTE,
+	PARTICIPATION_STATUS_ATTRIBUTE,
 	KITCHEN_LANDMARKS_MODEL_NAME,
 	LOBBY_MODEL_NAME,
 	LOBBY_REDESIGN_MODEL_NAME,
 	MAP_VOTE_UPDATE_REMOTE_NAME,
 	NOTIFICATION_REMOTE_NAME,
-	PARTICIPATION_STATUS_ATTRIBUTE,
 	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
 	PORTAL_CURTAIN_NAME,
 	PORTAL_MARQUEE_BOARD_NAME,
 	PORTAL_STATUS_GUI_NAME,
 	PORTAL_SUB_LABEL_NAME,
 	QUALIFIED_ATTRIBUTE,
-	RAGDOLL_STATE_ATTRIBUTE,
 	RESULTS_UPDATE_REMOTE_NAME,
 	SET_SOUP_HAND_REMOTE_NAME,
 	SLAP_HIT_ACTION_NAME,
@@ -132,6 +128,11 @@ const CombatAction = getRemoteEvent(COMBAT_ACTION_REMOTE_NAME);
 const Notification = getRemoteEvent(NOTIFICATION_REMOTE_NAME);
 const ResultsUpdate = getRemoteEvent(RESULTS_UPDATE_REMOTE_NAME);
 const PlayerProfileUpdate = getRemoteEvent(PLAYER_PROFILE_UPDATE_REMOTE_NAME);
+const CastVote = getRemoteEvent(CAST_VOTE_REMOTE_NAME);
+const EquipCosmetic = getRemoteEvent(EQUIP_COSMETIC_REMOTE_NAME);
+const ReturnToLobby = getRemoteEvent(RETURN_TO_LOBBY_REMOTE_NAME);
+const SetTournamentOptIn = getRemoteEvent(SET_TOURNAMENT_OPT_IN_REMOTE_NAME);
+const UsePower = getRemoteEvent(USE_POWER_REMOTE_NAME);
 const SetSoupHand = getRemoteEvent(SET_SOUP_HAND_REMOTE_NAME);
 
 let started = false;
@@ -177,7 +178,10 @@ export function startDontSpillItClient(): void {
 	const localPlayer = players.LocalPlayer;
 	let localSlapReady = 0;
 	let steadyHeld = false;
-	let ui: UIControllerApi | undefined = undefined;
+	let hudSteadyHeld = false;
+	let steadySent = false;
+	let steadyCoolingDown = false;
+	let ui: UiStore | undefined = undefined;
 	let spawnSplashVFX: SplashVfxFn | undefined = undefined;
 
 	const doSelectHand = (handSide: string): void => {
@@ -212,75 +216,60 @@ export function startDontSpillItClient(): void {
 				3.0,
 			);
 		}
-		if (ui !== undefined) ui.StartCooldown("Slap", DontSpillItConfig.SLAP_COOLDOWN);
+		ui?.slapCooldownEndsAt.set(localSlapReady);
 	};
 
+	// CombatManager throttles Steady transitions, including releases. Sending a
+	// release immediately after a quick tap can leave the server slowing the
+	// character until the next press. Send the leading edge immediately and
+	// coalesce any further changes into the latest intent after its throttle.
+	// The HUD still lights up only from the server's SteadyMode attribute.
+	const flushSteady = (): void => {
+		const desired = steadyHeld || hudSteadyHeld;
+		if (steadyCoolingDown || desired === steadySent) return;
+		steadySent = desired;
+		steadyCoolingDown = true;
+		CombatAction.FireServer("Steady", desired);
+		task.delay(0.1, () => {
+			steadyCoolingDown = false;
+			flushSteady();
+		});
+	};
 	const setSteady = (active: boolean): void => {
-		if (steadyHeld === active) return;
 		steadyHeld = active;
-		CombatAction.FireServer("Steady", active);
-		if (ui !== undefined) ui.SetSteadyVisual(active);
+		flushSteady();
 	};
-
-	let locker: LockerApi | undefined = undefined;
-
-	// Build returns the HUD API; `ui` stays in the closure for the input
-	// callbacks above, while post-build handlers use the non-optional `uiApi`
-	// directly so every source `if ui then` guard stays unnecessary only where
-	// the HUD is guaranteed to exist.
-	const uiApi = UIController.Build({
-		OnSlap: doSlap,
-		OnSteady: setSteady,
-		OnSelectHand: doSelectHand,
-		OnOpenCosmetics: () => {
-			if (locker !== undefined) locker.Open();
-		},
-		OnToggleMute: (muted) => {
-			AudioController.setMuted(muted);
-		},
-		OnUIClick: () => {
-			AudioController.play("VoteClick");
-		},
-	});
-	ui = uiApi;
-	locker = LockerUI.Build();
-
-	localPlayer.GetAttributeChangedSignal(RAGDOLL_STATE_ATTRIBUTE).Connect(() => {
-		uiApi.SetRagdollState(readStringAttribute(localPlayer, RAGDOLL_STATE_ATTRIBUTE, "Disabled"));
-	});
-
-	// Keep Top-Center Tournament Opt-In / AFK bar & 3D Portal Marquee in live sync!
-	const onParticipationChanged = (): void => {
-		uiApi.RefreshParticipation(true);
-		if (localPlayer.GetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE) === true) {
-			AudioController.play("QueueConfirm");
-		}
+	const releaseSteady = (): void => {
+		hudSteadyHeld = false;
+		setSteady(false);
 	};
-	localPlayer.GetAttributeChangedSignal(TOURNAMENT_QUEUED_ATTRIBUTE).Connect(onParticipationChanged);
-	localPlayer.GetAttributeChangedSignal(IN_TOURNAMENT_ATTRIBUTE).Connect(() => {
-		uiApi.RefreshParticipation(false);
-	});
-	localPlayer.GetAttributeChangedSignal(IN_KITCHEN_ATTRIBUTE).Connect(() => {
-		uiApi.RefreshParticipation(false);
-	});
-	localPlayer.GetAttributeChangedSignal(PARTICIPATION_STATUS_ATTRIBUTE).Connect(() => {
-		uiApi.RefreshParticipation(false);
-	});
+	userInputService.WindowFocusReleased.Connect(releaseSteady);
 
-	const syncHandUI = (): void => {
-		const hand = readStringAttribute(localPlayer, SOUP_HAND_ATTRIBUTE, "Right");
-		uiApi.SetHandState(hand);
+	// Both E and the on-screen button express the same intent. Only the server
+	// can consume a held power, pick a target or advance the grant timer. In
+	// particular a rejected use must leave the icon and cooldown untouched.
+	const doUsePower = (): void => {
+		UsePower.FireServer();
 	};
-	syncHandUI();
-	localPlayer.GetAttributeChangedSignal(SOUP_HAND_ATTRIBUTE).Connect(() => {
-		AudioController.play("VoteClick", 1.15);
-		syncHandUI();
+	const hud = startGameUi({
+		triggerSlap: doSlap,
+		setSteady: (active) => {
+			hudSteadyHeld = active;
+			flushSteady();
+		},
+		selectSoupHand: doSelectHand,
+		triggerUsePower: doUsePower,
+		setOptIn: (enabled) => SetTournamentOptIn.FireServer(enabled),
+		vote: (id) => CastVote.FireServer(id),
+		returnToLobby: () => ReturnToLobby.FireServer(),
+		equipCosmetic: (category, id) => EquipCosmetic.FireServer(category, id),
 	});
+	ui = hud;
 
-	uiApi.SetInputHints(userInputService.PreferredInput);
-	userInputService.GetPropertyChangedSignal("PreferredInput").Connect(() => {
-		uiApi.SetInputHints(userInputService.PreferredInput);
+	localPlayer.GetAttributeChangedSignal(TOURNAMENT_QUEUED_ATTRIBUTE).Connect(() => {
+		if (localPlayer.GetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE) === true) AudioController.play("QueueConfirm");
 	});
+	localPlayer.GetAttributeChangedSignal(SOUP_HAND_ATTRIBUTE).Connect(() => AudioController.play("VoteClick", 1.15));
 
 	const inputFolder = dsiFolder.FindFirstChild(DONT_SPILL_IT_INPUT_FOLDER_NAME);
 	const gameplayCtx = inputFolder?.FindFirstChild(GAMEPLAY_INPUT_CONTEXT_NAME);
@@ -301,6 +290,8 @@ export function startDontSpillItClient(): void {
 		if (gp) return;
 		if (input.KeyCode === Enum.KeyCode.F || input.KeyCode === Enum.KeyCode.ButtonX) {
 			doSlap();
+		} else if (input.KeyCode === Enum.KeyCode.E) {
+			doUsePower();
 		} else if (input.KeyCode === Enum.KeyCode.H) {
 			doToggleHand();
 		} else if (input.KeyCode === Enum.KeyCode.LeftShift || input.KeyCode === Enum.KeyCode.ButtonL2) {
@@ -313,22 +304,29 @@ export function startDontSpillItClient(): void {
 		}
 	});
 
+	let lastLeaders: ReadonlyArray<LeaderboardRowEntry> = [];
 	let lbAccum = 0;
 	runService.Heartbeat.Connect((dt) => {
 		lbAccum += dt;
 		if (lbAccum < 0.25) return;
 		lbAccum = 0;
-		const list: Array<LeaderboardEntry> = [];
+		if (localPlayer.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true) return;
+		hud.serverNow.set(workspace.GetServerTimeNow());
+		const list: Array<LeaderboardRowEntry> = [];
 		for (const plr of players.GetPlayers()) {
+			if (plr.GetAttribute(IN_TOURNAMENT_ATTRIBUTE) !== true) continue;
 			const soupAttr = plr.GetAttribute(SOUP_ATTRIBUTE);
-			const soup = typeIs(soupAttr, "number") ? soupAttr : 100;
+			const soup = typeIs(soupAttr, "number") ? soupAttr : DontSpillItConfig.MAX_SOUP;
 			list.push({
-				UserId: plr.UserId,
-				Name: plr.DisplayName,
-				Soup: math.floor(soup + 0.5),
-				Qualified: plr.GetAttribute(QUALIFIED_ATTRIBUTE) === true,
-				Eliminated: plr.GetAttribute(ELIMINATED_ATTRIBUTE) === true,
-				IsLocal: plr === localPlayer,
+				userId: plr.UserId,
+				name: plr.DisplayName,
+				soup: math.floor(soup + 0.5),
+				qualified: plr.GetAttribute(QUALIFIED_ATTRIBUTE) === true,
+				// Sending someone back to the lobby clears their bowl and restores
+				// full soup. Their roster membership survives for the next round.
+				eliminated:
+					plr.GetAttribute(ELIMINATED_ATTRIBUTE) === true ||
+					plr.GetAttribute(PARTICIPATION_STATUS_ATTRIBUTE) === "ELIMINATED",
 			});
 		}
 		// roblox-ts maps Array.sort to Lua's table.sort comparator, which
@@ -336,12 +334,31 @@ export function startDontSpillItClient(): void {
 		// negative/positive number, so the Studio comparator carries over
 		// verbatim instead of being rewritten into subtraction math.
 		list.sort((a, b) => {
-			if (a.Qualified !== b.Qualified) return a.Qualified;
-			if (a.Eliminated !== b.Eliminated) return !a.Eliminated;
-			if (a.Soup !== b.Soup) return a.Soup > b.Soup;
-			return a.Name < b.Name;
+			if (a.qualified !== b.qualified) return a.qualified;
+			if (a.eliminated !== b.eliminated) return !a.eliminated;
+			if (a.soup !== b.soup) return a.soup > b.soup;
+			return a.name < b.name;
 		});
-		uiApi.UpdateLeaderboard(list);
+		// Only the three visible rows belong in the Fusion graph. Replacing
+		// the array on every clock tick would rebuild the same frames while
+		// nothing changed, and a full roster would cover the soup controls.
+		const leaders = list.filter((_, index) => index < 3);
+		if (
+			leaders.size() === lastLeaders.size() &&
+			leaders.every((row, i) => {
+				const old = lastLeaders[i];
+				return (
+					old.userId === row.userId &&
+					old.name === row.name &&
+					old.soup === row.soup &&
+					old.qualified === row.qualified &&
+					old.eliminated === row.eliminated
+				);
+			})
+		)
+			return;
+		lastLeaders = leaders;
+		hud.leaderboard.set(leaders);
 	});
 	let activeSplashCount = 0;
 	const splashVfx: SplashVfxFn = (pos, color, scale) => {
@@ -390,13 +407,7 @@ export function startDontSpillItClient(): void {
 
 	let lastCountdownNum: number | undefined = -1;
 	GameStateChanged.OnClientEvent.Connect((state: GameStateData) => {
-		uiApi.UpdateState(state);
-		if (locker !== undefined) {
-			// LockerUI's ported SetPhase takes a string; the Studio script could
-			// pass nil, which behaves like a non-lobby phase. Empty string keeps
-			// that same close behaviour under strict typing.
-			locker.SetPhase(state.Phase ?? "");
-		}
+		hud.updateState(state);
 		if (
 			state.Phase === "COUNTDOWN" &&
 			localPlayer.GetAttribute(IN_KITCHEN_ATTRIBUTE) === true &&
@@ -412,8 +423,8 @@ export function startDontSpillItClient(): void {
 			lastCountdownNum = -1;
 			AudioController.play("RoundStart");
 		}
-		if (state.Phase !== "ROUND_ACTIVE" && steadyHeld) {
-			setSteady(false);
+		if (state.Phase !== "ROUND_ACTIVE" && (steadyHeld || hudSteadyHeld)) {
+			releaseSteady();
 		}
 		// Update 3D Lobby Tournament Portal Marquee text live!
 		const lobby = workspace.FindFirstChild(LOBBY_MODEL_NAME);
@@ -434,42 +445,46 @@ export function startDontSpillItClient(): void {
 			} else if ((state.Timer ?? 0) > 0) {
 				subLbl.Text = string.format("QUEUED: %d  •  STARTS IN %ds!", q, state.Timer ?? 0);
 			} else {
-				subLbl.Text = string.format("QUEUED: %d  •  STEP ON PAD OR CLICK TOP BAR!", q);
+				subLbl.Text = string.format("QUEUED: %d  •  USE THE AFK TOGGLE BELOW", q);
 			}
 		}
 	});
 
 	MapVoteUpdate.OnClientEvent.Connect((counts: VoteCounts) => {
-		uiApi.UpdateVotes(counts);
+		hud.mapVotes.set(counts);
 	});
-	PlayerProfileUpdate.OnClientEvent.Connect((prof: UIProfileData) => {
-		if (locker !== undefined) locker.SetProfile(prof);
-		uiApi.SetProfile(prof);
+	PlayerProfileUpdate.OnClientEvent.Connect((prof: PlayerProfileSnapshot) => {
+		hud.playerProfile.set(prof);
 	});
 
-	SoupUpdate.OnClientEvent.Connect((pct?: number, spillDelta?: number, eliminated?: boolean, qualified?: boolean) => {
-		uiApi.UpdateSoup(pct, spillDelta, eliminated, qualified);
-		if (qualified) {
-			AudioController.play("Qualify");
-			uiApi.ShowMilestoneBanner("QUALIFIED!", Color3.fromRGB(88, 244, 102));
-		} else if (eliminated) {
-			AudioController.play("Eliminated");
-			uiApi.ShowMilestoneBanner("SPILLED OUT!", Color3.fromRGB(255, 86, 58));
-		} else if (spillDelta !== undefined && spillDelta >= 2) {
-			AudioController.play("SoupSpill");
-		}
-	});
+	SoupUpdate.OnClientEvent.Connect(
+		(_pct?: number, spillDelta?: number, eliminated?: boolean, qualified?: boolean) => {
+			// SoupManager also publishes rounded soup and outcome attributes. The
+			// HUD subscribes there so delayed audio events cannot rewind the meter.
+			if (qualified) {
+				AudioController.play("Qualify");
+				hud.pushToast("Success", "Qualified!", "You made it to the finish.");
+			} else if (eliminated) {
+				AudioController.play("Eliminated");
+				hud.pushToast("Warning", "Spilled out!", "Your bowl is empty.");
+			} else if (spillDelta !== undefined && spillDelta >= 2) {
+				AudioController.play("SoupSpill");
+			}
+		},
+	);
 
 	Notification.OnClientEvent.Connect((msg: string, kind?: string) => {
-		uiApi.PushToast(msg, kind);
-		if (kind === "Checkpoint") {
-			AudioController.play("Checkpoint");
-			uiApi.ShowMilestoneBanner("CHECKPOINT REACHED!", Color3.fromRGB(255, 224, 56));
-		}
+		const success = kind === "Qualified" || kind === "Checkpoint";
+		hud.pushToast(
+			success ? "Success" : kind === "Eliminated" || kind === "Warning" ? "Warning" : "Info",
+			kind ?? "Info",
+			msg,
+		);
+		if (kind === "Checkpoint") AudioController.play("Checkpoint");
 	});
 
 	ResultsUpdate.OnClientEvent.Connect((payload: ResultsPayload) => {
-		uiApi.ShowResults(payload);
+		hud.showResults(payload);
 		if (payload.IsTournamentEnd) {
 			AudioController.play("TournamentWin");
 		}

@@ -8,8 +8,9 @@
 // (case-insensitive) anywhere under ReplicatedStorage, following the same
 // template contract as SmiteVfx's thunder sound. The template owns SoundId,
 // RollOffMode, PlaybackSpeed, Volume and every other authored property; code
-// only clones it, parents it under SoundService for 2D playback, and controls
-// Play, Stop and TimePosition. No Color3, Texture, Size, Lifetime or fallback
+// only adjusts the runtime clone by the listener's volume preference, parents
+// it under SoundService for 2D playback, and controls Play, Stop and TimePosition.
+// No Color3, Texture, Size, Lifetime or fallback
 // asset is invented here. Missing templates warn once per name and leave the
 // game running without that track.
 //
@@ -59,6 +60,17 @@ let racingSound: Sound | undefined;
 let lastPhase: TournamentPhase | undefined;
 let timedCountdownSeen = false;
 let started = false;
+
+// Only one phase track can be live. Capture its authored gain at clone time
+// so reopening settings or moving the slider back up after muting cannot
+// multiply an already attenuated value and leave the next race silent.
+let volumeScale = 1;
+let trackVolume = 0;
+function setVolume(volume: number): void {
+	volumeScale = math.clamp(volume, 0, 1);
+	const track = lobbySound ?? racingSound;
+	if (track !== undefined) track.Volume = trackVolume * volumeScale;
+}
 
 function findSoundTemplate(templateName: string): Sound | undefined {
 	const wantedName = string.lower(templateName);
@@ -127,6 +139,8 @@ function startLobbyMusic(phaseLabel: string, reason: string): void {
 	if (template === undefined) return;
 
 	const sound = template.Clone();
+	trackVolume = template.Volume;
+	sound.Volume = trackVolume * volumeScale;
 	sound.Parent = soundService;
 	lobbySound = sound;
 	sound.Play();
@@ -155,6 +169,8 @@ function startRacingMusic(reason: string, restartFromBeginning: boolean): void {
 	if (template === undefined) return;
 
 	const sound = template.Clone();
+	trackVolume = template.Volume;
+	sound.Volume = trackVolume * volumeScale;
 	sound.Parent = soundService;
 	racingSound = sound;
 	sound.Play();
@@ -245,4 +261,4 @@ function Start(): void {
 	GameStateChanged.OnClientEvent.Connect(handleGameStateChanged);
 }
 
-export const PhaseMusicController = { Start };
+export const PhaseMusicController = { Start, setVolume };

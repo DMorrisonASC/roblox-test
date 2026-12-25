@@ -7,6 +7,7 @@
 // TournamentManager); otherwise roblox-ts emits that manager's require first
 // and its top-level WaitForChild blocks before this file can run the ensure.
 import { DONT_SPILL_IT_REMOTE_ENSURE_RESULT } from "server/dontSpillIt/remoteBootstrap";
+import { MapPreviewService } from "server/mapPreviewService";
 import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { CombatManager } from "server/dontSpillIt/combatManager";
 import { LobbyAttractionManager } from "server/dontSpillIt/lobbyAttractionManager";
@@ -65,4 +66,8 @@ export function startDontSpillItServer(): void {
 	// purpose: every manager it calls during its first pass must already have
 	// its event connections and lifecycle hooks in place.
 	TournamentManager.StartLoop();
+
+	// Preview preparation is optional and reads only ServerStorage templates.
+	// A malformed model must never prevent the tournament loop from starting.
+	task.defer(() => MapPreviewService.start());
 }

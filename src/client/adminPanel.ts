@@ -591,7 +591,7 @@ export function startAdminPanel(): void {
 
 		// Placement computes the root's top-left, which is the same coordinate
 		// the drag gesture writes. Until the player drags, the panel rests one
-		// margin inside the right edge and is centred vertically; afterwards
+		// margin inside the right edge and above the event tiles. Afterwards
 		// its chosen top-left is kept and only clamped into the viewport. The
 		// resolved width/height are used so the collapsed chip, expanded
 		// drawer, narrow screen, and short viewport all stay within margins.
@@ -617,9 +617,9 @@ export function startAdminPanel(): void {
 		} else {
 			const desiredLeft = screenSize.X - PANEL_EDGE_MARGIN - resolvedWidth;
 			left = math.clamp(desiredLeft, PANEL_EDGE_MARGIN, maxLeft);
-			// Keep the resting chip between the action dock and hand selector.
+			// The collapsed chip sits below the coin pill and above Daily Rewards.
 			// The full drawer recentres until the player supplies a drag position.
-			top = math.clamp(screenSize.Y * (expanded ? 0.5 : 0.64) - resolvedHeight / 2, PANEL_EDGE_MARGIN, maxTop);
+			top = math.clamp(screenSize.Y * (expanded ? 0.5 : 0.25) - resolvedHeight / 2, PANEL_EDGE_MARGIN, maxTop);
 		}
 
 		root.Position = UDim2.fromOffset(math.floor(left), math.floor(top));

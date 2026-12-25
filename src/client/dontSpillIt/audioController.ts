@@ -18,7 +18,7 @@ const playersByKey = new Map<string, AudioPlayer>();
 const baseVolumes = new Map<string, number>();
 const lastPlayed = new Map<string, number>();
 let initialized = false;
-let isMuted = false;
+let volumeScale = 1;
 
 function init(): void {
 	if (initialized) return;
@@ -41,7 +41,7 @@ function init(): void {
 		ap.Name = `AP_${key}`;
 		const vol = spec.Volume ?? 0.65;
 		baseVolumes.set(key, vol);
-		ap.Volume = isMuted ? 0 : vol;
+		ap.Volume = volumeScale * vol;
 		if (typeIs(spec.Asset, "string") && spec.Asset !== "") {
 			ap.Asset = spec.Asset;
 		}
@@ -57,18 +57,18 @@ function init(): void {
 	}
 }
 
-function setMuted(muted: boolean): void {
-	isMuted = muted === true;
+function setVolume(volume: number): void {
+	volumeScale = math.clamp(volume, 0, 1);
 	for (const [key, ap] of playersByKey) {
 		if (ap.Parent !== undefined) {
-			ap.Volume = isMuted ? 0 : (baseVolumes.get(key) ?? 0.65);
+			ap.Volume = volumeScale * (baseVolumes.get(key) ?? 0.65);
 		}
 	}
 }
 
 function play(key: string, pitchOverride?: number): void {
 	if (!initialized) init();
-	if (isMuted) return;
+	if (volumeScale === 0) return;
 	const ap = playersByKey.get(key);
 	if (ap === undefined || ap.Asset === "") return;
 	const spec = SoundConfig.get(key);
@@ -91,6 +91,6 @@ function play(key: string, pitchOverride?: number): void {
 
 export const AudioController = {
 	init,
-	setMuted,
+	setVolume,
 	play,
 };

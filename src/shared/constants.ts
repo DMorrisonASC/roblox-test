@@ -31,6 +31,11 @@ export const TRAMPOLINE_TAG = "Trampoline";
 
 // ServerStorage / Workspace map lifecycle folders and default template model.
 export const MAPS_STORAGE_FOLDER_NAME = "Maps";
+// Read-only display copies live outside Workspace so the course manager never
+// discovers them as live obstacles. The count lets clients wait for all parts
+// to replicate before taking the single static copy for a ballot.
+export const MAP_PREVIEWS_FOLDER_NAME = "MapPreviews";
+export const PREVIEW_PART_COUNT_ATTRIBUTE = "PreviewPartCount";
 export const ACTIVE_MAP_FOLDER_NAME = "ActiveMap";
 export const DEFAULT_MAP_MODEL_NAME = "GiantKitchen";
 export const MAP_FALL_OUT_Y_ATTRIBUTE = "FallOutY";
