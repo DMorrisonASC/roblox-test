@@ -130,7 +130,13 @@ export function ShopChestCard(scope: Fusion.Scope<typeof Fusion>, props: ShopChe
 						Size: UDim2.fromOffset(144, 144),
 						BackgroundTransparency: 1,
 						Image: UI_ASSETS[props.item.assetKey],
+						ResampleMode: Enum.ResamplerMode.Default,
 						ScaleType: Enum.ScaleType.Fit,
+						[Fusion.Children]: [
+							Fusion.New(scope, "UIAspectRatioConstraint")({
+								AspectRatio: 1,
+							}),
+						],
 					}),
 					Fusion.New(scope, "Frame")({
 						Name: "QtyBadge",
@@ -370,7 +376,13 @@ export function InventorySlotCard(scope: Fusion.Scope<typeof Fusion>, props: Inv
 						Size: UDim2.fromOffset(58, 58),
 						BackgroundTransparency: 1,
 						Image: UI_ASSETS[props.item.assetKey],
+						ResampleMode: Enum.ResamplerMode.Default,
 						ScaleType: Enum.ScaleType.Fit,
+						[Fusion.Children]: [
+							Fusion.New(scope, "UIAspectRatioConstraint")({
+								AspectRatio: 1,
+							}),
+						],
 					}),
 					Fusion.New(scope, "TextLabel")({
 						Name: "ItemName",
@@ -542,7 +554,13 @@ export function FusionSlotCard(scope: Fusion.Scope<typeof Fusion>, props: Fusion
 						BackgroundTransparency: 1,
 						Image: iconImage,
 						Visible: iconVisible,
+						ResampleMode: Enum.ResamplerMode.Default,
 						ScaleType: Enum.ScaleType.Fit,
+						[Fusion.Children]: [
+							Fusion.New(scope, "UIAspectRatioConstraint")({
+								AspectRatio: 1,
+							}),
+						],
 					}),
 					Fusion.New(scope, "TextLabel")({
 						Name: "ItemName",

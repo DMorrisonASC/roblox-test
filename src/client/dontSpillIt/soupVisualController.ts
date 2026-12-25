@@ -29,6 +29,7 @@ const players = game.GetService("Players");
 const runService = game.GetService("RunService");
 
 interface SoupVisualState {
+	liqModelRef?: Model;
 	displaySoup: number;
 	lastSpillSeq: number;
 	prevBowlPos?: Vector3;
@@ -128,28 +129,42 @@ function Start(): void {
 				const st = getOrInit(player);
 				const targetSoupAttr = player.GetAttribute(SOUP_ATTRIBUTE);
 				const targetSoup = typeIs(targetSoupAttr, "number") ? targetSoupAttr : 100;
+				const spillSeqAttr = player.GetAttribute(LAST_SPILL_SEQ_ATTRIBUTE);
+				const spillSeq = typeIs(spillSeqAttr, "number") ? spillSeqAttr : 0;
 
-				// Smooth real-time liquid volume interpolation
-				const alpha = 1 - math.exp(-10 * safeDt);
+				// Reset visual tracking cleanly if a new SoupLiquidVisual instance
+				// was attached (respawn, round reset, or mid-round cosmetic swap)
+				// so stale percentages or spill sequences never flash or replay.
+				if (st.liqModelRef !== liqModel) {
+					st.liqModelRef = liqModel;
+					st.displaySoup = targetSoup;
+					st.lastSpillSeq = spillSeq;
+					st.prevBowlPos = undefined;
+				} else if (targetSoup >= 99.5 && st.displaySoup < 5) {
+					st.displaySoup = targetSoup;
+				}
+
+				// Smooth liquid level animation (downward loss glides smoothly so
+				// every spill reads clearly without abrupt jumps).
+				const levelRate = targetSoup < st.displaySoup ? 6.5 : 10.0;
+				const alpha = 1 - math.exp(-levelRate * safeDt);
 				st.displaySoup = st.displaySoup + (targetSoup - st.displaySoup) * alpha;
 				if (math.abs(targetSoup - st.displaySoup) < 0.08) {
 					st.displaySoup = targetSoup;
 				}
 
-				// Detect authoritative server spill event -> strong slosh shockwave + golden droplets!
-				const spillSeqAttr = player.GetAttribute(LAST_SPILL_SEQ_ATTRIBUTE);
-				const spillSeq = typeIs(spillSeqAttr, "number") ? spillSeqAttr : 0;
+				// Detect authoritative server spill event -> strong slosh shockwave + droplets + splash!
 				if (spillSeq !== st.lastSpillSeq) {
 					st.lastSpillSeq = spillSeq;
 					const spillAmtAttr = player.GetAttribute(LAST_SPILL_AMOUNT_ATTRIBUTE);
 					const spillAmt = typeIs(spillAmtAttr, "number") ? spillAmtAttr : 4;
-					const impulse = math.clamp(0.65 + spillAmt * 0.08, 0.65, 2.8);
+					const impulse = math.clamp(0.7 + spillAmt * 0.085, 0.7, 2.9);
 					st.pitchVel += (math.random() > 0.5 ? 1 : -1) * impulse;
 					st.rollVel += (math.random() > 0.5 ? 1 : -1) * impulse;
-					st.offXVel += (math.random() > 0.5 ? 1 : -1) * (0.28 + spillAmt * 0.03);
-					st.offZVel += (math.random() > 0.5 ? 1 : -1) * (0.28 + spillAmt * 0.03);
-					st.bobVel -= math.clamp(0.24 + spillAmt * 0.025, 0.24, 0.72);
-					st.energy = math.min(1.5, st.energy + 0.55 + spillAmt * 0.04);
+					st.offXVel += (math.random() > 0.5 ? 1 : -1) * (0.3 + spillAmt * 0.032);
+					st.offZVel += (math.random() > 0.5 ? 1 : -1) * (0.3 + spillAmt * 0.032);
+					st.bobVel -= math.clamp(0.28 + spillAmt * 0.03, 0.28, 0.78);
+					st.energy = math.min(1.5, st.energy + 0.6 + spillAmt * 0.045);
 					emitSpill(liqModel, spillAmt);
 				}
 

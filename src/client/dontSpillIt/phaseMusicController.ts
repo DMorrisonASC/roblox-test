@@ -30,12 +30,14 @@ import {
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
 	GAME_STATE_CHANGED_REMOTE_NAME,
+	SETTING_MUSIC_VOLUME_ATTRIBUTE,
 	TOURNAMENT_PHASE_ATTRIBUTE,
 	TOURNAMENT_PHASES,
 	TournamentPhase,
 } from "shared/constants";
 import { logInfo } from "shared/logger";
 
+const players = game.GetService("Players");
 const replicatedStorage = game.GetService("ReplicatedStorage");
 const soundService = game.GetService("SoundService");
 
@@ -55,10 +57,27 @@ interface PhaseStatePayload {
 
 const warnedMissingTemplateNames = new Set<string>();
 let lobbySound: Sound | undefined;
+let lobbyBaseVolume = 0.5;
 let racingSound: Sound | undefined;
+let racingBaseVolume = 0.5;
 let lastPhase: TournamentPhase | undefined;
 let timedCountdownSeen = false;
 let started = false;
+
+function readMusicVolumeScale(): number {
+	const raw = players.LocalPlayer?.GetAttribute(SETTING_MUSIC_VOLUME_ATTRIBUTE);
+	return typeIs(raw, "number") ? math.clamp(raw, 0, 1) : 0.65;
+}
+
+function applyMusicVolumeScale(): void {
+	const scale = readMusicVolumeScale();
+	if (lobbySound !== undefined && lobbySound.Parent !== undefined) {
+		lobbySound.Volume = lobbyBaseVolume * scale;
+	}
+	if (racingSound !== undefined && racingSound.Parent !== undefined) {
+		racingSound.Volume = racingBaseVolume * scale;
+	}
+}
 
 function findSoundTemplate(templateName: string): Sound | undefined {
 	const wantedName = string.lower(templateName);
@@ -127,6 +146,8 @@ function startLobbyMusic(phaseLabel: string, reason: string): void {
 	if (template === undefined) return;
 
 	const sound = template.Clone();
+	lobbyBaseVolume = template.Volume;
+	sound.Volume = lobbyBaseVolume * readMusicVolumeScale();
 	sound.Parent = soundService;
 	lobbySound = sound;
 	sound.Play();
@@ -155,6 +176,8 @@ function startRacingMusic(reason: string, restartFromBeginning: boolean): void {
 	if (template === undefined) return;
 
 	const sound = template.Clone();
+	racingBaseVolume = template.Volume;
+	sound.Volume = racingBaseVolume * readMusicVolumeScale();
 	sound.Parent = soundService;
 	racingSound = sound;
 	sound.Play();
@@ -248,6 +271,8 @@ function Start(): void {
 		);
 		if (nextPhase !== undefined) applyPhase(nextPhase, undefined);
 	});
+
+	players.LocalPlayer?.GetAttributeChangedSignal(SETTING_MUSIC_VOLUME_ATTRIBUTE).Connect(applyMusicVolumeScale);
 
 	GameStateChanged.OnClientEvent.Connect(handleGameStateChanged);
 }

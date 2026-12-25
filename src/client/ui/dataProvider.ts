@@ -12,6 +12,7 @@ import type {
 import { ROUND_WINNERS_JSON_ATTRIBUTE } from "shared/constants";
 import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
 import { POWER_IDS, POWER_METADATA, PowerId } from "shared/dontSpillIt/powers";
+import { FUSION_TABLE, POWER_TOKEN_SPECS, SHOP_CATALOG, ShopItemRarity } from "shared/shopCatalog";
 import type { UiAssetKey } from "shared/uiAssets";
 
 const httpService = game.GetService("HttpService");
@@ -361,78 +362,99 @@ export function getSkillInventoryItems(equippedSkillId: string): ReadonlyArray<I
 export function getCosmeticInventoryItems(profile: PlayerProfileSnapshot | undefined): ReadonlyArray<InventoryItem> {
 	const items = new Array<InventoryItem>();
 	const eqBowl = profile?.EquippedBowlSkin ?? "ClassicCeramic";
-	const eqSoup = profile?.EquippedSoupStyle ?? "ClassicTomato";
-	const eqTrail = profile?.EquippedTrail ?? "None";
-	const eqEmote = profile?.EquippedEmote ?? "Wave";
+	const eqSoup = profile?.EquippedSoupStyle ?? "TomatoClassic";
+	const eqTrail = profile?.EquippedTrail ?? "SteamRibbon";
+	const eqEmote = profile?.EquippedEmote ?? "ChefWave";
 
 	for (const [id, spec] of CosmeticsCatalog.BowlSkins) {
 		const unlocked = profile?.UnlockedBowls !== undefined ? profile.UnlockedBowls[id] === true : spec.DefaultUnlocked;
-		if (!unlocked) continue;
 		items.push({
 			id,
 			name: spec.Name,
-			rarity: spec.DefaultUnlocked ? "Common" : "Rare",
+			rarity: spec.Order >= 4 ? "Epic" : spec.DefaultUnlocked ? "Common" : "Rare",
 			assetKey: "cosmetics",
-			description: `Bowl Skin — ${spec.UnlockHint}`,
-			equipped: eqBowl === id,
-			quantity: 1,
+			description: unlocked ? `Bowl Skin — ${spec.UnlockHint}` : `LOCKED — ${spec.UnlockHint} or buy in Shop.`,
+			equipped: unlocked && eqBowl === id,
+			quantity: unlocked ? 1 : 0,
 			category: "Cosmetics",
 			cosmeticCategory: "Bowl",
-			kindBadge: "Bowl Skin",
+			kindBadge: unlocked ? "Bowl Skin" : "Locked Bowl",
 		});
 	}
 
 	for (const [id, spec] of CosmeticsCatalog.SoupStyles) {
 		const unlocked = profile?.UnlockedSoups !== undefined ? profile.UnlockedSoups[id] === true : spec.DefaultUnlocked;
-		if (!unlocked) continue;
 		items.push({
 			id,
 			name: spec.Name,
-			rarity: spec.DefaultUnlocked ? "Common" : "Epic",
+			rarity: spec.Order >= 4 ? "Legendary" : spec.DefaultUnlocked ? "Common" : "Epic",
 			assetKey: "itemWater",
-			description: `Soup Style — ${spec.UnlockHint}`,
-			equipped: eqSoup === id,
-			quantity: 1,
+			description: unlocked ? `Soup Style — ${spec.UnlockHint}` : `LOCKED — ${spec.UnlockHint} or buy in Shop.`,
+			equipped: unlocked && eqSoup === id,
+			quantity: unlocked ? 1 : 0,
 			category: "Cosmetics",
 			cosmeticCategory: "Soup",
-			kindBadge: "Soup Style",
+			kindBadge: unlocked ? "Soup Style" : "Locked Soup",
 		});
 	}
 
 	for (const [id, spec] of CosmeticsCatalog.Trails) {
 		const unlocked = profile?.UnlockedTrails !== undefined ? profile.UnlockedTrails[id] === true : spec.DefaultUnlocked;
-		if (!unlocked) continue;
 		items.push({
 			id,
 			name: spec.Name,
-			rarity: spec.DefaultUnlocked ? "Common" : "Rare",
+			rarity: spec.Order >= 4 ? "Legendary" : spec.DefaultUnlocked ? "Common" : "Rare",
 			assetKey: "itemBubble",
-			description: `Trail — ${spec.UnlockHint}`,
-			equipped: eqTrail === id,
-			quantity: 1,
+			description: unlocked ? `Trail — ${spec.UnlockHint}` : `LOCKED — ${spec.UnlockHint} or buy in Shop.`,
+			equipped: unlocked && eqTrail === id,
+			quantity: unlocked ? 1 : 0,
 			category: "Cosmetics",
 			cosmeticCategory: "Trail",
-			kindBadge: "Trail",
+			kindBadge: unlocked ? "Trail" : "Locked Trail",
 		});
 	}
 
 	for (const [id, spec] of CosmeticsCatalog.Emotes) {
 		const unlocked = profile?.UnlockedEmotes !== undefined ? profile.UnlockedEmotes[id] === true : spec.DefaultUnlocked;
-		if (!unlocked) continue;
 		items.push({
 			id,
 			name: spec.Name,
 			rarity: spec.DefaultUnlocked ? "Common" : "Rare",
 			assetKey: "crown",
-			description: `Emote — ${spec.UnlockHint}`,
-			equipped: eqEmote === id,
-			quantity: 1,
+			description: unlocked ? `Emote — ${spec.UnlockHint}` : `LOCKED — ${spec.UnlockHint}`,
+			equipped: unlocked && eqEmote === id,
+			quantity: unlocked ? 1 : 0,
 			category: "Cosmetics",
 			cosmeticCategory: "Emote",
-			kindBadge: "Emote",
+			kindBadge: unlocked ? "Emote" : "Locked Emote",
 		});
 	}
 
+	return items;
+}
+
+export function getPowerTokenInventoryItems(
+	tokens: Readonly<Record<string, number>> | undefined,
+	equippedSkillId: string,
+): ReadonlyArray<InventoryItem> {
+	const items = new Array<InventoryItem>();
+	for (const spec of POWER_TOKEN_SPECS) {
+		const count = tokens?.[spec.id] ?? 0;
+		if (count <= 0) continue;
+		items.push({
+			id: spec.id,
+			name: `${spec.name} (x${count})`,
+			rarity: spec.rarity,
+			assetKey: spec.assetKey,
+			description: spec.description,
+			equipped: equippedSkillId === spec.linkedPowerId,
+			quantity: count,
+			category: "Powers",
+			powerId: spec.linkedPowerId,
+			tokenId: spec.id,
+			kindBadge: `Token x${count}`,
+		});
+	}
 	return items;
 }
 
@@ -443,12 +465,39 @@ export function getCurrencySnapshot(previewMode: boolean, liveCoins?: number): P
 	return liveCoins !== undefined ? { coins: liveCoins } : {};
 }
 
-export function getXpSnapshot(previewMode: boolean): PlayerXpSnapshot {
-	return previewMode ? PREVIEW_XP : {};
+export function getXpSnapshot(previewMode: boolean, profile?: PlayerProfileSnapshot): PlayerXpSnapshot {
+	if (previewMode) {
+		return PREVIEW_XP;
+	}
+	const wins = profile?.Wins ?? 0;
+	const quals = profile?.Qualifications ?? 0;
+	const rounds = profile?.TournamentsCompleted ?? 0;
+	const totalRankXp = wins * 250 + quals * 100 + rounds * 50;
+	const level = 1 + math.floor(totalRankXp / 300);
+	const currentXp = totalRankXp % 300;
+	return {
+		level,
+		currentXp,
+		nextLevelXp: 300,
+	};
 }
 
 export function getShopCatalog(previewMode: boolean): ReadonlyArray<ShopItem> {
-	return previewMode ? PREVIEW_SHOP_ITEMS : [];
+	if (previewMode) {
+		return PREVIEW_SHOP_ITEMS;
+	}
+	return SHOP_CATALOG.map((entry) => ({
+		id: entry.id,
+		name: entry.name,
+		category: entry.category,
+		rarity: entry.rarity,
+		assetKey: entry.assetKey,
+		price: entry.price,
+		currency: entry.currency,
+		quantityLabel: entry.quantityLabel,
+		description: entry.description,
+		comingSoon: entry.comingSoon,
+	}));
 }
 
 export function getInventorySnapshot(
@@ -456,6 +505,7 @@ export function getInventorySnapshot(
 	category: InventoryCategory = "Skills",
 	equippedSkillId = "",
 	profile?: PlayerProfileSnapshot,
+	shopTokens?: Readonly<Record<string, number>>,
 ): ReadonlyArray<InventoryItem> {
 	if (category === "Skills") {
 		return getSkillInventoryItems(equippedSkillId);
@@ -463,11 +513,50 @@ export function getInventorySnapshot(
 	if (category === "Cosmetics") {
 		return getCosmeticInventoryItems(profile);
 	}
+	if (category === "Powers") {
+		const live = getPowerTokenInventoryItems(shopTokens, equippedSkillId);
+		if (!live.isEmpty()) {
+			return live;
+		}
+		return previewMode ? PREVIEW_INVENTORY_ITEMS : [];
+	}
 	return previewMode ? PREVIEW_INVENTORY_ITEMS : getSkillInventoryItems(equippedSkillId);
 }
 
-export function getFusionRecipes(previewMode: boolean): ReadonlyArray<FusionRecipePreview> {
-	return previewMode ? PREVIEW_FUSION_RECIPES : [];
+export function getFusionRecipes(
+	previewMode: boolean,
+	shopTokens?: Readonly<Record<string, number>>,
+): ReadonlyArray<FusionRecipePreview> {
+	if (previewMode) {
+		return PREVIEW_FUSION_RECIPES;
+	}
+	const recipes = new Array<FusionRecipePreview>();
+	const byRarity = new Map<ShopItemRarity, Array<(typeof POWER_TOKEN_SPECS)[number]>>();
+	for (const spec of POWER_TOKEN_SPECS) {
+		const count = shopTokens?.[spec.id] ?? 0;
+		if (count <= 0 || FUSION_TABLE[spec.rarity] === undefined) continue;
+		const list = byRarity.get(spec.rarity) ?? [];
+		list.push(spec);
+		if (count >= 2) {
+			list.push(spec);
+		}
+		byRarity.set(spec.rarity, list);
+	}
+	for (const [rarity, list] of byRarity) {
+		const rule = FUSION_TABLE[rarity];
+		if (rule === undefined || list.size() < 2) continue;
+		const outSpec = POWER_TOKEN_SPECS.find((s) => s.rarity === rule.nextRarity);
+		if (outSpec === undefined) continue;
+		recipes.push({
+			input1Id: list[0].id,
+			input2Id: list[1].id,
+			outputName: `${rule.nextRarity} Token (${rule.successPercent}%)`,
+			outputRarity: rule.nextRarity,
+			outputAssetKey: outSpec.assetKey,
+			successPercent: rule.successPercent,
+		});
+	}
+	return recipes;
 }
 
 interface RawWinnerRecord {

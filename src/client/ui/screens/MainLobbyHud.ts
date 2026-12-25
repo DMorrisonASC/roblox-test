@@ -6,6 +6,7 @@ import { formatIntegerWithCommas, getCurrencySnapshot, getXpSnapshot } from "cli
 import { attachFullBleedHudScale } from "client/ui/fitScale";
 import { COLORS, FONT_FACE, GRADIENTS, RADIUS, SHADOW, SPACE, STROKE, TYPE } from "client/ui/theme";
 import type { UiStore } from "client/ui/uiStore";
+import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
 import { UI_ASSETS, UiAssetKey } from "shared/uiAssets";
 
 const players = game.GetService("Players");
@@ -152,23 +153,32 @@ export function MainLobbyHud(
 	});
 
 	const xpLevelText = Fusion.Computed(scope, (use) => {
-		const xp = getXpSnapshot(use(store.previewMode));
-		return xp.level !== undefined ? `Lv. ${xp.level}` : "Lv. —";
+		const xp = getXpSnapshot(use(store.previewMode), use(store.playerProfile));
+		return xp.level !== undefined ? `Chef Lv. ${xp.level}` : "Chef Lv. 1";
 	});
 	const xpProgressText = Fusion.Computed(scope, (use) => {
-		const xp = getXpSnapshot(use(store.previewMode));
+		const xp = getXpSnapshot(use(store.previewMode), use(store.playerProfile));
 		if (xp.currentXp !== undefined && xp.nextLevelXp !== undefined) {
-			return `${formatIntegerWithCommas(xp.currentXp)} / ${formatIntegerWithCommas(xp.nextLevelXp)} XP`;
+			return `${formatIntegerWithCommas(xp.currentXp)} / ${formatIntegerWithCommas(xp.nextLevelXp)} Rank XP`;
 		}
-		return "XP Unavailable";
+		return "0 / 300 Rank XP";
 	});
 	const xpFillScale = Fusion.Computed(scope, (use) => {
-		const xp = getXpSnapshot(use(store.previewMode));
+		const xp = getXpSnapshot(use(store.previewMode), use(store.playerProfile));
 		if (xp.currentXp === undefined || xp.nextLevelXp === undefined || xp.nextLevelXp <= 0) {
 			return UDim2.fromScale(0, 1);
 		}
 		return UDim2.fromScale(math.clamp(xp.currentXp / xp.nextLevelXp, 0, 1), 1);
 	});
+	const hasIncompleteQuests = Fusion.Computed(scope, (use) => {
+		if (use(store.previewMode)) return true;
+		const achs = use(store.playerProfile)?.Achievements;
+		for (const [id] of CosmeticsCatalog.Achievements) {
+			if (achs?.[id] !== true) return true;
+		}
+		return false;
+	});
+	const dailyAlertVisible = Fusion.Computed(scope, (use) => use(store.previewMode) || !use(store.dailyClaimed));
 
 	const populationText = Fusion.Computed(
 		scope,
@@ -180,6 +190,9 @@ export function MainLobbyHud(
 			return "PAUSED";
 		}
 		const phase = use(store.roundPhase);
+		if (phase === "Voting") {
+			return "MAP VOTING";
+		}
 		if (phase === "Playing") {
 			return "IN PROGRESS";
 		}
@@ -189,9 +202,13 @@ export function MainLobbyHud(
 		return "INTERMISSION";
 	});
 
-	const phaseSubLabel = Fusion.Computed(scope, (use) =>
-		use(store.roundPhase) === "Playing" ? "Round Ends In:" : "Next Round Starts In:",
-	);
+	const phaseSubLabel = Fusion.Computed(scope, (use) => {
+		const phase = use(store.roundPhase);
+		if (phase === "Voting") {
+			return "Voting Ends In:";
+		}
+		return phase === "Playing" ? "Round Ends In:" : "Next Round Starts In:";
+	});
 
 	const queueLabel = Fusion.Computed(scope, (use) =>
 		use(store.tournamentQueued) ? "QUEUED FOR NEXT ROUND" : "PLAY — JOIN QUEUE",
@@ -209,7 +226,13 @@ export function MainLobbyHud(
 				Size: UDim2.fromOffset(264, 96),
 				BackgroundTransparency: 1,
 				Image: UI_ASSETS.brandLogo,
+				ResampleMode: Enum.ResamplerMode.Default,
 				ScaleType: Enum.ScaleType.Fit,
+				[Fusion.Children]: [
+					Fusion.New(scope, "UIAspectRatioConstraint")({
+						AspectRatio: 1024 / 374,
+					}),
+				],
 			}),
 
 			// Top-Center: Server Status Panel (Players + Intermission + Countdown)
@@ -499,13 +522,13 @@ export function MainLobbyHud(
 						onActivated: () => store.openModal("Fusion"),
 					}),
 					ChunkyButton(scope, {
-						label: "Rewards",
+						label: "Quests",
 						variant: "SecondaryPurple",
 						assetKey: "rewards",
 						size: UDim2.fromOffset(214, 60),
 						layoutOrder: 4,
 						uiAnimations: uiAnims,
-						onActivated: () => store.notifyBackendUnavailable("Rewards"),
+						onActivated: () => store.openModal("Quests"),
 					}),
 				],
 			}),
@@ -529,19 +552,19 @@ export function MainLobbyHud(
 						name: "DailyRewardsTile",
 						label: "Daily Rewards",
 						assetKey: "rewards",
-						showAlert: store.previewMode,
+						showAlert: dailyAlertVisible,
 						layoutOrder: 1,
 						uiAnimations: uiAnims,
-						onActivated: () => store.notifyBackendUnavailable("Daily Rewards"),
+						onActivated: () => store.claimDailyReward(),
 					}),
 					QuickActionTile(scope, {
 						name: "QuestsTile",
 						label: "Quests",
 						assetKey: "quests",
-						showAlert: store.previewMode,
+						showAlert: hasIncompleteQuests,
 						layoutOrder: 2,
 						uiAnimations: uiAnims,
-						onActivated: () => store.notifyBackendUnavailable("Quests"),
+						onActivated: () => store.openModal("Quests"),
 					}),
 					Fusion.New(scope, "TextButton")({
 						Name: "BattlePassTile",

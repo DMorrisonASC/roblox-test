@@ -25,7 +25,8 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 		const category = use(store.inventoryCategory);
 		const equippedSkill = use(store.equippedSkillId);
 		const profile = use(store.playerProfile);
-		const all = getInventorySnapshot(use(store.previewMode), category, equippedSkill, profile);
+		const tokens = use(store.shopTokens);
+		const all = getInventorySnapshot(use(store.previewMode), category, equippedSkill, profile, tokens);
 		if (filter === "All") {
 			return all;
 		}
@@ -86,9 +87,18 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 		if (item === undefined) {
 			return "Unavailable";
 		}
+		if (item.cosmeticCategory !== undefined && item.quantity <= 0) {
+			return "Locked";
+		}
+		if (item.tokenId !== undefined && item.powerId !== undefined) {
+			return isItemEquipped(use, item) ? "Skill Equipped" : "Equip Linked Skill";
+		}
 		return isItemEquipped(use, item) ? "Equipped (Unequip)" : "Equip";
 	});
-	const equipDisabled = Fusion.Computed(scope, (use) => use(selectedItem) === undefined);
+	const equipDisabled = Fusion.Computed(scope, (use) => {
+		const item = use(selectedItem);
+		return item === undefined || (item.cosmeticCategory !== undefined && item.quantity <= 0);
+	});
 
 	return ModalShell(scope, {
 		name: "InventoryModal",
@@ -349,7 +359,13 @@ export function InventoryModal(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 										Size: UDim2.fromOffset(124, 124),
 										BackgroundTransparency: 1,
 										Image: previewIcon,
+										ResampleMode: Enum.ResamplerMode.Default,
 										ScaleType: Enum.ScaleType.Fit,
+										[Fusion.Children]: [
+											Fusion.New(scope, "UIAspectRatioConstraint")({
+												AspectRatio: 1,
+											}),
+										],
 									}),
 								],
 							}),

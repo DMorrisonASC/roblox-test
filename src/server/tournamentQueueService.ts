@@ -65,11 +65,13 @@ function setPlayerQueued(player: Player, queued: boolean): void {
 }
 
 // Server-authoritative owner for player tournament queue opt-in state and
-// immediate PLAY entry requests. Initializing joining players to false keeps
+// Menu PLAY queue requests. Initializing joining players to false keeps
 // players in the 3D multiplayer lobby by default, while exposing both the
-// fire-and-forget queue RemoteEvent ("Join Queue", "Play Again", "Lobby", and
-// physical Lobby PLAY portal pad) and the RequestPlayEntry RemoteFunction
-// (main menu PLAY button) through one validated server boundary.
+// fire-and-forget queue RemoteEvent ("PLAY — JOIN QUEUE", "Play Again",
+// "Lobby", and physical Lobby PLAY portal pad) and the RequestPlayEntry
+// RemoteFunction (main menu PLAY button) through one validated server
+// boundary. Neither entry path teleports players early: queued players remain
+// in the lobby until the server starts the Playing phase after Map Voting.
 function start(mapLifecycleBridge?: MapLifecycleBridgeApi): void {
 	if (started) {
 		return;

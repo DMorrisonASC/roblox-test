@@ -4,46 +4,52 @@ import { FusionSlotCard } from "client/ui/components/ItemSlotCard";
 import { ModalShell } from "client/ui/components/ModalShell";
 import { getFusionRecipes, getInventorySnapshot } from "client/ui/dataProvider";
 import type { UiStore } from "client/ui/uiStore";
+import { POWER_TOKEN_SPECS } from "shared/shopCatalog";
 import { UI_ASSETS } from "shared/uiAssets";
 
 // Screen 05 — Fusion Modal (Figma 7:503).
 // Displays Input Slot 1 + Input Slot 2 -> Output Preview Slot + Fuse action.
-// In Preview Mode clicking the input slots cycles available recipes so QA can
-// verify dynamic slot updates; in Real Mode slots display empty unavailable
-// states without inventing fusion recipes.
+// Reads real owned Power Tokens from UiStore.shopTokens in live gameplay (and
+// preview fixtures in QA Preview Mode), letting players cycle fusable pairs
+// and submit server-authoritative fusion requests.
 export function FusionModal(scope: Fusion.Scope<typeof Fusion>, store: UiStore): Frame {
 	const visible = Fusion.Computed(scope, (use) => use(store.activeModal) === "Fusion");
 	const uiAnims = store.settings.uiAnimations;
 	const recipeIndex = Fusion.Value(scope, 0);
 
 	const activeRecipe = Fusion.Computed(scope, (use) => {
-		const recipes = getFusionRecipes(use(store.previewMode));
+		const recipes = getFusionRecipes(use(store.previewMode), use(store.shopTokens));
 		if (recipes.isEmpty()) {
 			return undefined;
 		}
 		return recipes[use(recipeIndex) % recipes.size()];
 	});
 
-	const input1Item = Fusion.Computed(scope, (use) => {
-		const recipe = use(activeRecipe);
-		if (recipe === undefined) {
-			return undefined;
+	const resolveTokenDisplay = (
+		use: Fusion.Use,
+		id: string | undefined,
+	): { name: string; rarity: import("client/ui/types").Rarity; assetKey: import("shared/uiAssets").UiAssetKey } | undefined => {
+		if (id === undefined) return undefined;
+		const previewMatch = getInventorySnapshot(use(store.previewMode), "Powers", "", undefined, use(store.shopTokens)).find(
+			(i) => i.id === id,
+		);
+		if (previewMatch !== undefined) {
+			return previewMatch;
 		}
-		return getInventorySnapshot(use(store.previewMode)).find((i) => i.id === recipe.input1Id);
-	});
+		const spec = POWER_TOKEN_SPECS.find((s) => s.id === id);
+		if (spec !== undefined) {
+			return { name: spec.name, rarity: spec.rarity, assetKey: spec.assetKey };
+		}
+		return undefined;
+	};
 
-	const input2Item = Fusion.Computed(scope, (use) => {
-		const recipe = use(activeRecipe);
-		if (recipe === undefined) {
-			return undefined;
-		}
-		return getInventorySnapshot(use(store.previewMode)).find((i) => i.id === recipe.input2Id);
-	});
+	const input1Item = Fusion.Computed(scope, (use) => resolveTokenDisplay(use, use(activeRecipe)?.input1Id));
+	const input2Item = Fusion.Computed(scope, (use) => resolveTokenDisplay(use, use(activeRecipe)?.input2Id));
 
 	const cycleRecipe = (): void => {
-		const recipes = getFusionRecipes(Fusion.peek(store.previewMode));
+		const recipes = getFusionRecipes(Fusion.peek(store.previewMode), Fusion.peek(store.shopTokens));
 		if (recipes.isEmpty()) {
-			store.notifyBackendUnavailable("Fusion");
+			store.pushToast("Info", "Need 2 Matching Tokens", "Open Chests or buy tokens in Shop to fuse!");
 			return;
 		}
 		store.settings.playUiClick();
@@ -93,6 +99,7 @@ export function FusionModal(scope: Fusion.Scope<typeof Fusion>, store: UiStore):
 						Size: UDim2.fromOffset(42, 42),
 						BackgroundTransparency: 1,
 						Image: UI_ASSETS.fusionPlus,
+						ResampleMode: Enum.ResamplerMode.Default,
 						ScaleType: Enum.ScaleType.Fit,
 					}),
 					FusionSlotCard(scope, {
@@ -110,6 +117,7 @@ export function FusionModal(scope: Fusion.Scope<typeof Fusion>, store: UiStore):
 						Size: UDim2.fromOffset(64, 44),
 						BackgroundTransparency: 1,
 						Image: UI_ASSETS.fusionArrow,
+						ResampleMode: Enum.ResamplerMode.Default,
 						ScaleType: Enum.ScaleType.Fit,
 					}),
 					FusionSlotCard(scope, {
@@ -125,7 +133,7 @@ export function FusionModal(scope: Fusion.Scope<typeof Fusion>, store: UiStore):
 			}),
 			ChunkyButton(scope, {
 				label: Fusion.Computed(scope, (use) =>
-					use(activeRecipe) !== undefined ? "Fuse" : "Fusion Unavailable",
+					use(activeRecipe) !== undefined ? "Fuse" : "Need 2 Matching Tokens",
 				),
 				variant: "SuccessGreen",
 				size: UDim2.fromOffset(260, 60),

@@ -1,59 +1,60 @@
 // Central registry of uploaded Roblox image asset IDs exported from the approved
-// "DON'T SPILL IT!" Figma design system. Keeping every rbxassetid:// string
-// in one typed table ensures UI components never embed temporary Figma CDN URLs
-// or duplicate asset IDs across screens.
+// "DON'T SPILL IT!" Chunky Arcade design system. Every icon is authored as a
+// crisp high-resolution vector asset (256x256 for UI/item icons, 512x512 for
+// chest art, 1024x374 for the brand logo) so ImageLabels stay sharp across
+// 1920x1080, 1280x720, and HiDPI mobile screens without raster upscaling blur.
 
 export const UI_ASSETS = {
-	// Brand
-	brandLogo: "rbxassetid://125562972041980",
+	// Brand (1024x374)
+	brandLogo: "rbxassetid://81360147296523",
 
-	// UI Icons
-	play: "rbxassetid://131341256455343",
-	inventory: "rbxassetid://125399234514429",
-	shop: "rbxassetid://134121699676053",
-	fusion: "rbxassetid://115709330900597",
-	rewards: "rbxassetid://137334655858292",
-	quests: "rbxassetid://90217939264267",
-	crown: "rbxassetid://113192048871581",
-	settings: "rbxassetid://95529524258779",
-	close: "rbxassetid://99169660737546",
-	coin: "rbxassetid://126978495976002",
-	gem: "rbxassetid://85211473485130",
-	plus: "rbxassetid://119072001059500",
-	check: "rbxassetid://90481336339971",
-	alert: "rbxassetid://107026213799519",
-	info: "rbxassetid://136778160216679",
-	speaker: "rbxassetid://91700944379343",
-	chevronLeft: "rbxassetid://86431661463186",
-	chevronRight: "rbxassetid://76741867548761",
-	chest: "rbxassetid://74683829314852",
-	powers: "rbxassetid://135291996185645",
-	cosmetics: "rbxassetid://102953297743369",
-	gamepasses: "rbxassetid://133671501930312",
-	players: "rbxassetid://74298095571215",
-	lobbyPlayers: "rbxassetid://118781972300634",
-	trophy: "rbxassetid://114065988975385",
-	social: "rbxassetid://70975027911184",
-	more: "rbxassetid://131045676484846",
+	// UI Icons (256x256 unless noted)
+	play: "rbxassetid://85071730508332",
+	inventory: "rbxassetid://106064687500437",
+	shop: "rbxassetid://128763710544405",
+	fusion: "rbxassetid://103062800343506",
+	rewards: "rbxassetid://113080693921507",
+	quests: "rbxassetid://87496079118048",
+	crown: "rbxassetid://129878084847665",
+	settings: "rbxassetid://91717691201878",
+	close: "rbxassetid://124377024797614",
+	coin: "rbxassetid://77436301562029",
+	gem: "rbxassetid://87341058505533",
+	plus: "rbxassetid://126609428439662",
+	check: "rbxassetid://107070107823453",
+	alert: "rbxassetid://107951487844748",
+	info: "rbxassetid://133850987921910",
+	speaker: "rbxassetid://140724786700797",
+	chevronLeft: "rbxassetid://124072668483184",
+	chevronRight: "rbxassetid://107562612628437",
+	chest: "rbxassetid://117458692629436",
+	powers: "rbxassetid://71870435133967",
+	cosmetics: "rbxassetid://106529232638563",
+	gamepasses: "rbxassetid://78306262598550",
+	players: "rbxassetid://107160175314483",
+	lobbyPlayers: "rbxassetid://103552243512699", // 256x214
+	trophy: "rbxassetid://79622321862508",
+	social: "rbxassetid://74369260576643",
+	more: "rbxassetid://95886643456462",
 
 	// Fusion stage connectors
-	fusionPlus: "rbxassetid://122163306687256",
-	fusionArrow: "rbxassetid://135292089990013",
+	fusionPlus: "rbxassetid://106432889764602",
+	fusionArrow: "rbxassetid://70977075373910", // 256x176
 
-	// Item artwork
-	itemIce: "rbxassetid://75511967340582",
-	itemFire: "rbxassetid://135702748770576",
-	itemLightning: "rbxassetid://133667380860708",
-	itemWater: "rbxassetid://113496311622979",
-	itemBomb: "rbxassetid://87278172296398",
-	itemBubble: "rbxassetid://131027560255016",
-	itemCrystal: "rbxassetid://84325574375227",
-	itemStormBurst: "rbxassetid://98590603289793",
+	// Item artwork (256x256)
+	itemIce: "rbxassetid://76152754201629",
+	itemFire: "rbxassetid://70702252828152",
+	itemLightning: "rbxassetid://111605365187423",
+	itemWater: "rbxassetid://91064192529136",
+	itemBomb: "rbxassetid://129757342039654",
+	itemBubble: "rbxassetid://85339446136940",
+	itemCrystal: "rbxassetid://85025062841213",
+	itemStormBurst: "rbxassetid://129919816343029",
 
-	// Chest artwork
-	chestBasic: "rbxassetid://109807836864503",
-	chestEpic: "rbxassetid://120119155082633",
-	chestLegendary: "rbxassetid://130774929688348",
+	// Chest artwork (512x512)
+	chestBasic: "rbxassetid://115242898308838",
+	chestEpic: "rbxassetid://79810100929481",
+	chestLegendary: "rbxassetid://71523665579462",
 } as const;
 
 export type UiAssetKey = keyof typeof UI_ASSETS;

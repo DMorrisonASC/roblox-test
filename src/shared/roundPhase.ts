@@ -5,7 +5,7 @@ import {
 	ROUND_PHASE_REMAINING_ATTRIBUTE,
 } from "shared/constants";
 
-export type RoundPhase = "Lobby" | "Playing" | "PostGame";
+export type RoundPhase = "Lobby" | "Voting" | "Playing" | "PostGame";
 
 export type PlayEntryStatus = "teleported" | "queued" | "already_in_game" | "duplicate" | "failed";
 
@@ -22,8 +22,61 @@ export interface RoundPhaseSnapshot {
 	readonly paused: boolean;
 }
 
+export interface MapVoteOptionState {
+	readonly id: string;
+	readonly available: boolean;
+	readonly votes: number;
+}
+
+export interface MapVoteSnapshot {
+	readonly active: boolean;
+	readonly options: ReadonlyArray<MapVoteOptionState>;
+	readonly winningMapId?: string;
+	readonly tieBroken: boolean;
+}
+
 export function isRoundPhase(value: unknown): value is RoundPhase {
-	return value === "Lobby" || value === "Playing" || value === "PostGame";
+	return value === "Lobby" || value === "Voting" || value === "Playing" || value === "PostGame";
+}
+
+export function parseMapVoteSnapshot(raw: unknown): MapVoteSnapshot | undefined {
+	if (!typeIs(raw, "string") || raw === "") {
+		return undefined;
+	}
+	const httpService = game.GetService("HttpService");
+	const [ok, decoded] = pcall(() => httpService.JSONDecode(raw));
+	if (!ok || !typeIs(decoded, "table")) {
+		return undefined;
+	}
+	const record = decoded as {
+		active?: unknown;
+		options?: unknown;
+		winningMapId?: unknown;
+		tieBroken?: unknown;
+	};
+	if (!typeIs(record.active, "boolean") || !typeIs(record.options, "table")) {
+		return undefined;
+	}
+	const options: MapVoteOptionState[] = [];
+	for (const entry of record.options as unknown[]) {
+		if (!typeIs(entry, "table")) {
+			continue;
+		}
+		const item = entry as { id?: unknown; available?: unknown; votes?: unknown };
+		if (typeIs(item.id, "string") && typeIs(item.available, "boolean") && typeIs(item.votes, "number")) {
+			options.push({
+				id: item.id,
+				available: item.available,
+				votes: math.max(0, math.floor(item.votes)),
+			});
+		}
+	}
+	return {
+		active: record.active,
+		options,
+		winningMapId: typeIs(record.winningMapId, "string") && record.winningMapId !== "" ? record.winningMapId : undefined,
+		tieBroken: record.tieBroken === true,
+	};
 }
 
 export function isPlayEntryStatus(value: unknown): value is PlayEntryStatus {

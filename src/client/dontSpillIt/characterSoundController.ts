@@ -46,6 +46,7 @@ import {
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
 	HUMANOID_ROOT_PART_NAME,
+	SETTING_SFX_VOLUME_ATTRIBUTE,
 	SLAP_HIT_ACTION_NAME,
 } from "shared/constants";
 import { logInfo } from "shared/logger";
@@ -96,10 +97,16 @@ interface FootstepState {
 	readonly root: BasePart;
 	readonly humanoid: Humanoid;
 	readonly sound: Sound;
+	readonly baseVolume: number;
 	readonly diedConnection: RBXScriptConnection;
 	readonly destroyingConnection: RBXScriptConnection;
 	distance: number;
 	lastPosition: Vector3;
+}
+
+function readSfxScale(): number {
+	const raw = players.LocalPlayer?.GetAttribute(SETTING_SFX_VOLUME_ATTRIBUTE);
+	return typeIs(raw, "number") ? math.clamp(raw, 0, 1) : 0.65;
 }
 
 interface PlayerConnections {
@@ -235,12 +242,15 @@ function buildFootstepState(player: Player, character: Model, humanoid: Humanoid
 	if (template === undefined) return;
 
 	const sound = template.Clone();
+	const baseVolume = template.Volume;
+	sound.Volume = baseVolume * readSfxScale();
 	sound.Parent = root;
 	const state: FootstepState = {
 		character,
 		root,
 		humanoid,
 		sound,
+		baseVolume,
 		diedConnection: humanoid.Died.Connect(() => detachCharacter(player, "died")),
 		destroyingConnection: character.Destroying.Connect(() => detachCharacter(player, "destroyed")),
 		distance: 0,
@@ -312,6 +322,7 @@ function untrackPlayer(player: Player): void {
 
 function playFootstep(state: FootstepState): void {
 	if (state.sound.Parent === undefined) return;
+	state.sound.Volume = state.baseVolume * readSfxScale();
 	if (state.sound.IsPlaying) {
 		state.sound.Stop();
 	}
@@ -357,6 +368,7 @@ function playSlapSound(hitPosition: Vector3): void {
 	if (template === undefined) return;
 
 	const sound = template.Clone();
+	sound.Volume = template.Volume * readSfxScale();
 	// The slap fact carries the single authoritative hit point. Keep the sound
 	// on its own anchored world carrier so it stays 3D-positional at that point
 	// even if the victim is ragdolled away or respawns, and let Debris clean up

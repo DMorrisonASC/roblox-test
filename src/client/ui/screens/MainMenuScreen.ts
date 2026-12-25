@@ -56,7 +56,12 @@ export function MainMenuScreen(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 			: new TweenInfo(0),
 	);
 
-	const playLabel = Fusion.Computed(scope, (use) => (use(store.playEntryPending) ? "ENTERING..." : "PLAY"));
+	const playLabel = Fusion.Computed(scope, (use) => {
+		if (use(store.playEntryPending)) {
+			return "JOINING...";
+		}
+		return use(store.tournamentQueued) ? "QUEUED ✓" : "PLAY";
+	});
 	const statusVisible = Fusion.Computed(
 		scope,
 		(use) => use(store.playEntryPending) || use(store.playEntryStatusText) !== undefined,
@@ -155,10 +160,16 @@ export function MainMenuScreen(scope: Fusion.Scope<typeof Fusion>, store: UiStor
 					Fusion.New(scope, "ImageLabel")({
 						Name: "BrandLogo",
 						LayoutOrder: 2,
-						Size: UDim2.fromOffset(340, 122),
+						Size: UDim2.fromOffset(340, 124),
 						BackgroundTransparency: 1,
 						Image: UI_ASSETS.brandLogo,
+						ResampleMode: Enum.ResamplerMode.Default,
 						ScaleType: Enum.ScaleType.Fit,
+						[Fusion.Children]: [
+							Fusion.New(scope, "UIAspectRatioConstraint")({
+								AspectRatio: 1024 / 374,
+							}),
+						],
 					}),
 					ChunkyButton(scope, {
 						name: "PlayButton",

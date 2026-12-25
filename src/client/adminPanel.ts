@@ -398,6 +398,7 @@ export function startAdminPanel(): void {
 	phaseRow.Name = "PhaseSelector";
 	const phaseButtons: Array<[RoundPhase, string]> = [
 		["Lobby", "Lobby"],
+		["Voting", "Voting"],
 		["Playing", "Playing"],
 		["PostGame", "PostGame"],
 	];
@@ -409,7 +410,7 @@ export function startAdminPanel(): void {
 		});
 		phaseButton.Name = `Phase${phase}`;
 		phaseButton.LayoutOrder = index + 1;
-		phaseButton.Size = UDim2.fromScale(0.32, 1);
+		phaseButton.Size = UDim2.fromScale(0.24, 1);
 		phaseButton.Parent = phaseRow;
 	});
 	phaseRow.Parent = controls;
@@ -461,6 +462,8 @@ export function startAdminPanel(): void {
 			clearPowerBuffs: "Clear buffs",
 			applyPowerBuff: "Apply buff (passive)",
 			testKnockback: "Test knockback",
+			grantTestCoins: "Grant +500 Coins",
+			testSpill: "Test Spill (-18%)",
 		};
 		ADMIN_POWER_ACTIONS.forEach((action, index) => {
 			const btn = createButton(powerActionLabels[action], () => {

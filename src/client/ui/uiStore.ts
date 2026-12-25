@@ -7,6 +7,7 @@ import type {
 	FusionRecipePreview,
 	InventoryCategory,
 	InventoryItem,
+	LeaderboardRowEntry,
 	PlayerProfileSnapshot,
 	Rarity,
 	ShopCategory,
@@ -18,6 +19,8 @@ import type {
 	WinnerEntry,
 } from "client/ui/types";
 import {
+	CAST_VOTE_REMOTE_NAME,
+	CLAIM_DAILY_REWARD_REMOTE_NAME,
 	COINS_ATTRIBUTE,
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
@@ -25,22 +28,34 @@ import {
 	EQUIP_COSMETIC_REMOTE_NAME,
 	EQUIP_SKILL_REMOTE_NAME,
 	EQUIPPED_SKILL_ATTRIBUTE,
+	FUSE_ITEMS_REMOTE_NAME,
+	GET_SHOP_INVENTORY_REMOTE_NAME,
 	HELD_POWER_ATTRIBUTE,
 	IN_KITCHEN_ATTRIBUTE,
 	LAST_SPILL_AMOUNT_ATTRIBUTE,
 	LAST_SPILL_SEQ_ATTRIBUTE,
+	MAP_VOTE_STATE_JSON_ATTRIBUTE,
+	MAP_VOTE_UPDATE_REMOTE_NAME,
+	NOTIFICATION_REMOTE_NAME,
 	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
+	PLAYER_VOTED_MAP_ATTRIBUTE,
 	POWER_READY_AT_ATTRIBUTE,
 	QUALIFIED_ATTRIBUTE,
+	RAGDOLL_STATE_ATTRIBUTE,
 	REQUEST_PLAY_ENTRY_REMOTE_NAME,
+	RETURN_TO_LOBBY_REMOTE_NAME,
 	ROUND_PHASE_ATTRIBUTE,
 	ROUND_PHASE_ENDS_AT_ATTRIBUTE,
 	ROUND_PHASE_PAUSED_ATTRIBUTE,
 	ROUND_PHASE_REMAINING_ATTRIBUTE,
 	ROUND_WINNERS_JSON_ATTRIBUTE,
+	SELECTED_MAP_ID_ATTRIBUTE,
+	SELECTED_MAP_TITLE_ATTRIBUTE,
 	SET_SOUP_HAND_REMOTE_NAME,
 	SET_TOURNAMENT_QUEUED_REMOTE_NAME,
 	SHIELD_ACTIVE_ATTRIBUTE,
+	SHOP_INVENTORY_UPDATED_REMOTE_NAME,
+	SHOP_PURCHASE_REMOTE_NAME,
 	SOUP_ATTRIBUTE,
 	SOUP_HAND_ATTRIBUTE,
 	SOUP_UPDATE_REMOTE_NAME,
@@ -49,7 +64,8 @@ import {
 	TOURNAMENT_QUEUED_ATTRIBUTE,
 	UI_REMOTES_FOLDER_NAME,
 } from "shared/constants";
-import { getReplicatedRoundPhaseSnapshot, isPlayEntryResult, RoundPhase } from "shared/roundPhase";
+import { DontSpillItConfig } from "shared/dontSpillIt/config";
+import { getReplicatedRoundPhaseSnapshot, isPlayEntryResult, parseMapVoteSnapshot, RoundPhase } from "shared/roundPhase";
 
 const guiService = game.GetService("GuiService");
 const players = game.GetService("Players");
@@ -81,17 +97,30 @@ export interface UiStore {
 	readonly playEntryStatusText: Fusion.Value<string | undefined>;
 	readonly winners: Fusion.Value<ReadonlyArray<WinnerEntry>>;
 
+	// Map voting state (server-authoritative via MapVoteUpdate & replicated attributes)
+	readonly mapVotes: Fusion.Value<Readonly<Record<string, number>>>;
+	readonly mapAvailability: Fusion.Value<Readonly<Record<string, boolean>>>;
+	readonly selectedVoteMapId: Fusion.Value<string | undefined>;
+	readonly winningMapId: Fusion.Value<string | undefined>;
+	readonly winningMapTitle: Fusion.Value<string | undefined>;
+	readonly voteTieBroken: Fusion.Value<boolean>;
+	readonly qaMapVotingOpen: Fusion.Value<boolean>;
+
 	// Live soup & carry state (server-authoritative via SoupUpdate + Player attributes)
 	readonly soupPercent: Fusion.Value<number>;
 	readonly soupEliminated: Fusion.Value<boolean>;
 	readonly soupQualified: Fusion.Value<boolean>;
 	readonly soupHand: Fusion.Value<"Left" | "Right">;
 	readonly steadyActive: Fusion.Value<boolean>;
+	readonly ragdollState: Fusion.Value<string>;
 	readonly lastSpillDelta: Fusion.Value<number>;
 	readonly lastSpillSeq: Fusion.Value<number>;
+	readonly leaderboard: Fusion.Value<ReadonlyArray<LeaderboardRowEntry>>;
 
 	// Live skills, powers, currency & profile state
 	readonly coins: Fusion.Value<number | undefined>;
+	readonly shopTokens: Fusion.Value<Readonly<Record<string, number>>>;
+	readonly dailyClaimed: Fusion.Value<boolean>;
 	readonly equippedSkillId: Fusion.Value<string>;
 	readonly heldPowerId: Fusion.Value<string>;
 	readonly powerReadyAt: Fusion.Value<number>;
@@ -125,6 +154,8 @@ export interface UiStore {
 	readonly openConfirm: (request: ConfirmDialogRequest) => void;
 	readonly closeConfirm: () => void;
 	readonly setTournamentQueued: (queued: boolean) => void;
+	readonly castMapVote: (mapId: string) => void;
+	readonly returnToLobby: () => void;
 	readonly selectSoupHand: (hand: "Left" | "Right") => void;
 	readonly triggerSlap: () => void;
 	readonly setSteady: (active: boolean) => void;
@@ -132,6 +163,7 @@ export interface UiStore {
 	readonly handleShopPurchaseClick: (item: ShopItem) => void;
 	readonly handleEquipInventoryClick: (item: InventoryItem) => void;
 	readonly handleFuseClick: (recipe: FusionRecipePreview | undefined) => void;
+	readonly claimDailyReward: () => void;
 	readonly notifyBackendUnavailable: (featureName: string) => void;
 	readonly cycleQaScreen: () => string;
 }
@@ -174,6 +206,32 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	const playEntryStatusText = Fusion.Value<string | undefined>(scope, undefined);
 	const winners = Fusion.Value<ReadonlyArray<WinnerEntry>>(scope, getWinnersSnapshot(false));
 
+	const initialVotes: Record<string, number> = {};
+	const initialAvailability: Record<string, boolean> = {};
+	for (const opt of DontSpillItConfig.MAP_OPTIONS) {
+		initialVotes[opt.Id] = 0;
+		initialAvailability[opt.Id] = opt.Available;
+	}
+	const mapVotes = Fusion.Value<Readonly<Record<string, number>>>(scope, initialVotes);
+	const mapAvailability = Fusion.Value<Readonly<Record<string, boolean>>>(scope, initialAvailability);
+	const initialVotedAttr = localPlayer.GetAttribute(PLAYER_VOTED_MAP_ATTRIBUTE);
+	const selectedVoteMapId = Fusion.Value<string | undefined>(
+		scope,
+		typeIs(initialVotedAttr, "string") && initialVotedAttr !== "" ? initialVotedAttr : undefined,
+	);
+	const initialSelectedMapId = replicatedStorage.GetAttribute(SELECTED_MAP_ID_ATTRIBUTE);
+	const initialSelectedMapTitle = replicatedStorage.GetAttribute(SELECTED_MAP_TITLE_ATTRIBUTE);
+	const winningMapId = Fusion.Value<string | undefined>(
+		scope,
+		typeIs(initialSelectedMapId, "string") && initialSelectedMapId !== "" ? initialSelectedMapId : undefined,
+	);
+	const winningMapTitle = Fusion.Value<string | undefined>(
+		scope,
+		typeIs(initialSelectedMapTitle, "string") && initialSelectedMapTitle !== "" ? initialSelectedMapTitle : undefined,
+	);
+	const voteTieBroken = Fusion.Value<boolean>(scope, false);
+	const qaMapVotingOpen = Fusion.Value<boolean>(scope, false);
+
 	const initialSoupAttr = localPlayer.GetAttribute(SOUP_ATTRIBUTE);
 	const initialHandAttr = localPlayer.GetAttribute(SOUP_HAND_ATTRIBUTE);
 	const initialSpillAmtAttr = localPlayer.GetAttribute(LAST_SPILL_AMOUNT_ATTRIBUTE);
@@ -183,14 +241,22 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	const soupQualified = Fusion.Value<boolean>(scope, localPlayer.GetAttribute(QUALIFIED_ATTRIBUTE) === true);
 	const soupHand = Fusion.Value<"Left" | "Right">(scope, initialHandAttr === "Left" ? "Left" : "Right");
 	const steadyActive = Fusion.Value<boolean>(scope, localPlayer.GetAttribute(STEADY_MODE_ATTRIBUTE) === true);
+	const initialRagdollAttr = localPlayer.GetAttribute(RAGDOLL_STATE_ATTRIBUTE);
+	const ragdollState = Fusion.Value<string>(
+		scope,
+		typeIs(initialRagdollAttr, "string") ? initialRagdollAttr : "Disabled",
+	);
 	const lastSpillDelta = Fusion.Value<number>(scope, typeIs(initialSpillAmtAttr, "number") ? initialSpillAmtAttr : 0);
 	const lastSpillSeq = Fusion.Value<number>(scope, typeIs(initialSpillSeqAttr, "number") ? initialSpillSeqAttr : 0);
+	const leaderboard = Fusion.Value<ReadonlyArray<LeaderboardRowEntry>>(scope, []);
 
 	const initialCoinsAttr = localPlayer.GetAttribute(COINS_ATTRIBUTE);
 	const initialEquippedSkillAttr = localPlayer.GetAttribute(EQUIPPED_SKILL_ATTRIBUTE);
 	const initialHeldPowerAttr = localPlayer.GetAttribute(HELD_POWER_ATTRIBUTE);
 	const initialPowerReadyAttr = localPlayer.GetAttribute(POWER_READY_AT_ATTRIBUTE);
 	const coins = Fusion.Value<number | undefined>(scope, typeIs(initialCoinsAttr, "number") ? initialCoinsAttr : undefined);
+	const shopTokens = Fusion.Value<Readonly<Record<string, number>>>(scope, {});
+	const dailyClaimed = Fusion.Value<boolean>(scope, false);
 	const equippedSkillId = Fusion.Value<string>(scope, typeIs(initialEquippedSkillAttr, "string") ? initialEquippedSkillAttr : "");
 	const heldPowerId = Fusion.Value<string>(scope, typeIs(initialHeldPowerAttr, "string") ? initialHeldPowerAttr : "");
 	const powerReadyAt = Fusion.Value<number>(scope, typeIs(initialPowerReadyAttr, "number") ? initialPowerReadyAttr : 0);
@@ -211,10 +277,27 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	let nextToastId = 0;
 	let setQueuedRemote: RemoteEvent | undefined;
 	let requestPlayEntryRemote: RemoteFunction | undefined;
+	let shopPurchaseRemote: RemoteFunction | undefined;
+	let fuseItemsRemote: RemoteFunction | undefined;
+	let claimDailyRewardRemote: RemoteFunction | undefined;
+	let getShopInventoryRemote: RemoteFunction | undefined;
 	let setSoupHandRemote: RemoteEvent | undefined;
 	let equipSkillRemote: RemoteEvent | undefined;
 	let equipCosmeticRemote: RemoteEvent | undefined;
+	let castVoteRemote: RemoteEvent | undefined;
+	let returnToLobbyRemote: RemoteEvent | undefined;
 	let qaIndex = 0;
+
+	const applyShopInventoryPayload = (raw: unknown): void => {
+		if (!typeIs(raw, "table")) return;
+		const tbl = raw as { tokens?: unknown; dailyClaimed?: unknown };
+		if (typeIs(tbl.tokens, "table")) {
+			shopTokens.set(tbl.tokens as Readonly<Record<string, number>>);
+		}
+		if (typeIs(tbl.dailyClaimed, "boolean")) {
+			dailyClaimed.set(tbl.dailyClaimed);
+		}
+	};
 
 	const restorePlayerControls = (): void => {
 		// Clear gamepad/keyboard UI focus so closing an overlay immediately
@@ -231,6 +314,33 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		const playRemote = folder?.WaitForChild(REQUEST_PLAY_ENTRY_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
 		if (playRemote !== undefined && playRemote.IsA("RemoteFunction")) {
 			requestPlayEntryRemote = playRemote;
+		}
+		const purchaseRemote = folder?.WaitForChild(SHOP_PURCHASE_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (purchaseRemote !== undefined && purchaseRemote.IsA("RemoteFunction")) {
+			shopPurchaseRemote = purchaseRemote;
+		}
+		const fuseRemote = folder?.WaitForChild(FUSE_ITEMS_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (fuseRemote !== undefined && fuseRemote.IsA("RemoteFunction")) {
+			fuseItemsRemote = fuseRemote;
+		}
+		const dailyRemote = folder?.WaitForChild(CLAIM_DAILY_REWARD_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (dailyRemote !== undefined && dailyRemote.IsA("RemoteFunction")) {
+			claimDailyRewardRemote = dailyRemote;
+		}
+		const invUpdated = folder?.WaitForChild(SHOP_INVENTORY_UPDATED_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (invUpdated !== undefined && invUpdated.IsA("RemoteEvent")) {
+			const conn = invUpdated.OnClientEvent.Connect((payload?: unknown) => {
+				applyShopInventoryPayload(payload);
+			});
+			scope.push(conn);
+		}
+		const getInvRemote = folder?.WaitForChild(GET_SHOP_INVENTORY_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (getInvRemote !== undefined && getInvRemote.IsA("RemoteFunction")) {
+			getShopInventoryRemote = getInvRemote;
+			const [ok, invPayload] = pcall(() => getInvRemote.InvokeServer());
+			if (ok) {
+				applyShopInventoryPayload(invPayload);
+			}
 		}
 	});
 
@@ -249,6 +359,29 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		if (cosmeticRemote !== undefined && cosmeticRemote.IsA("RemoteEvent")) {
 			equipCosmeticRemote = cosmeticRemote;
 		}
+		const voteRemote = dsiRemotes?.WaitForChild(CAST_VOTE_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (voteRemote !== undefined && voteRemote.IsA("RemoteEvent")) {
+			castVoteRemote = voteRemote;
+		}
+		const lobbyRemote = dsiRemotes?.WaitForChild(RETURN_TO_LOBBY_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (lobbyRemote !== undefined && lobbyRemote.IsA("RemoteEvent")) {
+			returnToLobbyRemote = lobbyRemote;
+		}
+		const voteUpdateRemote = dsiRemotes?.WaitForChild(MAP_VOTE_UPDATE_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (voteUpdateRemote !== undefined && voteUpdateRemote.IsA("RemoteEvent")) {
+			const voteConn = voteUpdateRemote.OnClientEvent.Connect((countsRaw?: unknown) => {
+				if (!typeIs(countsRaw, "table")) {
+					return;
+				}
+				const nextCounts: Record<string, number> = {};
+				for (const opt of DontSpillItConfig.MAP_OPTIONS) {
+					const raw = (countsRaw as Record<string, unknown>)[opt.Id];
+					nextCounts[opt.Id] = typeIs(raw, "number") ? math.max(0, math.floor(raw)) : 0;
+				}
+				mapVotes.set(nextCounts);
+			});
+			scope.push(voteConn);
+		}
 		const profileRemote = dsiRemotes?.WaitForChild(PLAYER_PROFILE_UPDATE_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
 		if (profileRemote !== undefined && profileRemote.IsA("RemoteEvent")) {
 			const profConn = profileRemote.OnClientEvent.Connect((payload?: unknown) => {
@@ -257,6 +390,28 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 				}
 			});
 			scope.push(profConn);
+		}
+		const notifRemote = dsiRemotes?.WaitForChild(NOTIFICATION_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
+		if (notifRemote !== undefined && notifRemote.IsA("RemoteEvent")) {
+			const notifConn = notifRemote.OnClientEvent.Connect((msg?: unknown, kind?: unknown) => {
+				if (!typeIs(msg, "string") || msg === "") return;
+				const toastKind: ToastKind =
+					kind === "Eliminated" || kind === "Warning"
+						? "Warning"
+						: kind === "Checkpoint"
+							? "Success"
+							: "Info";
+				const title =
+					kind === "Checkpoint"
+						? "Milestone!"
+						: kind === "Eliminated"
+							? "Spilled Out!"
+							: kind === "Warning"
+								? "Watch Out!"
+								: "Notice";
+				pushToast(toastKind, title, msg);
+			});
+			scope.push(notifConn);
 		}
 		const soupRemote = dsiRemotes?.WaitForChild(SOUP_UPDATE_REMOTE_NAME, REMOTE_WAIT_TIMEOUT_SECONDS);
 		if (soupRemote !== undefined && soupRemote.IsA("RemoteEvent")) {
@@ -311,6 +466,23 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		winners.set(getWinnersSnapshot(Fusion.peek(previewMode)));
 	};
 
+	const syncMapVoteState = (): void => {
+		const snapshot = parseMapVoteSnapshot(replicatedStorage.GetAttribute(MAP_VOTE_STATE_JSON_ATTRIBUTE));
+		if (snapshot === undefined) {
+			return;
+		}
+		const nextCounts: Record<string, number> = {};
+		const nextAvailability: Record<string, boolean> = {};
+		for (const opt of snapshot.options) {
+			nextCounts[opt.id] = opt.votes;
+			nextAvailability[opt.id] = opt.available;
+		}
+		mapVotes.set(nextCounts);
+		mapAvailability.set(nextAvailability);
+		winningMapId.set(snapshot.winningMapId);
+		voteTieBroken.set(snapshot.tieBroken);
+	};
+
 	let lastReportedPhase: RoundPhase | undefined;
 	const syncRoundSnapshot = (): void => {
 		const snapshot = getReplicatedRoundPhaseSnapshot();
@@ -329,7 +501,16 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		}
 
 		if (prevPhase !== undefined && prevPhase !== snapshot.phase) {
-			if (snapshot.phase === "Playing") {
+			if (snapshot.phase === "Voting") {
+				selectedVoteMapId.set(undefined);
+				winningMapId.set(undefined);
+				winningMapTitle.set(undefined);
+				voteTieBroken.set(false);
+				if (Fusion.peek(activeScreen) === "GameplayHud" || Fusion.peek(activeScreen) === "WinnersPodium") {
+					activeScreen.set("LobbyHud");
+				}
+				pushToast("Info", "Map Voting!", "Spin the 3D previews and vote for the next course!");
+			} else if (snapshot.phase === "Playing") {
 				// Only racers actually deployed into the kitchen switch to
 				// GameplayHud; players exploring the 3D lobby keep LobbyHud.
 				if (localPlayer.GetAttribute(IN_KITCHEN_ATTRIBUTE) === true) {
@@ -352,8 +533,12 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 					activeScreen.set("WinnersPodium");
 				}
 			} else {
+				selectedVoteMapId.set(undefined);
+				winningMapId.set(undefined);
+				winningMapTitle.set(undefined);
+				voteTieBroken.set(false);
 				if (Fusion.peek(activeScreen) === "GameplayHud" || Fusion.peek(activeScreen) === "WinnersPodium") {
-					pushToast("Info", "Intermission", "Back in the lobby — open MENU or step onto PLAY anytime!");
+					pushToast("Info", "Intermission", "Back in the lobby — join the queue anytime!");
 					activeScreen.set("LobbyHud");
 				}
 			}
@@ -368,6 +553,19 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		replicatedStorage.GetAttributeChangedSignal(ROUND_PHASE_PAUSED_ATTRIBUTE).Connect(syncRoundSnapshot),
 		replicatedStorage.GetAttributeChangedSignal(ROUND_PHASE_REMAINING_ATTRIBUTE).Connect(syncRoundSnapshot),
 		replicatedStorage.GetAttributeChangedSignal(ROUND_WINNERS_JSON_ATTRIBUTE).Connect(refreshWinners),
+		replicatedStorage.GetAttributeChangedSignal(MAP_VOTE_STATE_JSON_ATTRIBUTE).Connect(syncMapVoteState),
+		replicatedStorage.GetAttributeChangedSignal(SELECTED_MAP_ID_ATTRIBUTE).Connect(() => {
+			const val = replicatedStorage.GetAttribute(SELECTED_MAP_ID_ATTRIBUTE);
+			winningMapId.set(typeIs(val, "string") && val !== "" ? val : undefined);
+		}),
+		replicatedStorage.GetAttributeChangedSignal(SELECTED_MAP_TITLE_ATTRIBUTE).Connect(() => {
+			const val = replicatedStorage.GetAttribute(SELECTED_MAP_TITLE_ATTRIBUTE);
+			winningMapTitle.set(typeIs(val, "string") && val !== "" ? val : undefined);
+		}),
+		localPlayer.GetAttributeChangedSignal(PLAYER_VOTED_MAP_ATTRIBUTE).Connect(() => {
+			const val = localPlayer.GetAttribute(PLAYER_VOTED_MAP_ATTRIBUTE);
+			selectedVoteMapId.set(typeIs(val, "string") && val !== "" ? val : undefined);
+		}),
 		localPlayer.GetAttributeChangedSignal(TOURNAMENT_QUEUED_ATTRIBUTE).Connect(() => {
 			const queued = localPlayer.GetAttribute(TOURNAMENT_QUEUED_ATTRIBUTE) === true;
 			tournamentQueued.set(queued);
@@ -402,6 +600,10 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		}),
 		localPlayer.GetAttributeChangedSignal(STEADY_MODE_ATTRIBUTE).Connect(() => {
 			steadyActive.set(localPlayer.GetAttribute(STEADY_MODE_ATTRIBUTE) === true);
+		}),
+		localPlayer.GetAttributeChangedSignal(RAGDOLL_STATE_ATTRIBUTE).Connect(() => {
+			const raw = localPlayer.GetAttribute(RAGDOLL_STATE_ATTRIBUTE);
+			ragdollState.set(typeIs(raw, "string") ? raw : "Disabled");
 		}),
 		localPlayer.GetAttributeChangedSignal(LAST_SPILL_SEQ_ATTRIBUTE).Connect(() => {
 			const seq = localPlayer.GetAttribute(LAST_SPILL_SEQ_ATTRIBUTE);
@@ -446,12 +648,41 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		scope.push(conn);
 	}
 
+	const refreshLeaderboard = (): void => {
+		const rows: LeaderboardRowEntry[] = [];
+		for (const plr of players.GetPlayers()) {
+			if (plr.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true) continue;
+			const soupVal = plr.GetAttribute(SOUP_ATTRIBUTE);
+			rows.push({
+				userId: plr.UserId,
+				name: plr.DisplayName,
+				soup: typeIs(soupVal, "number") ? math.floor(soupVal + 0.5) : 100,
+				qualified: plr.GetAttribute(QUALIFIED_ATTRIBUTE) === true,
+				eliminated: plr.GetAttribute(ELIMINATED_ATTRIBUTE) === true,
+			});
+		}
+		rows.sort((a, b) => {
+			if (a.qualified !== b.qualified) return a.qualified;
+			if (a.eliminated !== b.eliminated) return !a.eliminated;
+			return a.soup > b.soup;
+		});
+		const top3: LeaderboardRowEntry[] = [];
+		for (let i = 0; i < math.min(3, rows.size()); i++) {
+			top3.push(rows[i]);
+		}
+		leaderboard.set(top3);
+	};
+
 	let alive = true;
 	const ws = game.GetService("Workspace");
 	const timerThread = task.spawn(() => {
 		while (alive) {
 			syncRoundSnapshot();
+	syncMapVoteState();
 			serverNowOffset.set(ws.GetServerTimeNow());
+			if (Fusion.peek(activeScreen) === "GameplayHud") {
+				refreshLeaderboard();
+			}
 			task.wait(0.2);
 		}
 	});
@@ -484,6 +715,7 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	scope.push(backConn);
 
 	syncRoundSnapshot();
+	syncMapVoteState();
 
 	const openScreen = (screen: UiScreenId): void => {
 		settings.playUiClick();
@@ -525,8 +757,7 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		}
 		settings.playUiClick();
 		playEntryPending.set(true);
-		playEntryStatusText.set("Loading Giant Kitchen and preparing your spawn...");
-		pushToast("Info", "Entering Game...", "Preparing Giant Kitchen and teleporting your character.");
+		playEntryStatusText.set("Joining the round queue...");
 
 		task.spawn(() => {
 			let remote = requestPlayEntryRemote;
@@ -541,9 +772,9 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 
 			if (remote === undefined) {
 				playEntryPending.set(false);
-				const msg = "Game entry service is not ready yet. Please try again.";
+				const msg = "Queue service is not ready yet. Please try again.";
 				playEntryStatusText.set(msg);
-				pushToast("Warning", "Teleport Failed", msg);
+				pushToast("Warning", "Queue Unavailable", msg);
 				return;
 			}
 
@@ -551,30 +782,26 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 			playEntryPending.set(false);
 
 			if (!invokeOk) {
-				const msg = "Could not reach the server to enter the game. Please try again.";
+				const msg = "Could not reach the server to join the queue. Please try again.";
 				playEntryStatusText.set(msg);
-				pushToast("Warning", "Teleport Failed", msg);
+				pushToast("Warning", "Queue Failed", msg);
 				return;
 			}
 
 			if (!isPlayEntryResult(rawResult)) {
-				const msg = "Received an invalid game-entry response from the server.";
+				const msg = "Received an invalid queue response from the server.";
 				playEntryStatusText.set(msg);
-				pushToast("Warning", "Teleport Failed", msg);
+				pushToast("Warning", "Queue Failed", msg);
 				return;
 			}
 
-			if (rawResult.status === "teleported" || rawResult.status === "already_in_game") {
+			if (rawResult.status === "already_in_game" || rawResult.status === "teleported") {
 				playEntryStatusText.set(undefined);
 				activeModal.set("None");
 				confirmDialog.set(undefined);
 				restorePlayerControls();
 				activeScreen.set("GameplayHud");
-				pushToast(
-					"Success",
-					rawResult.status === "already_in_game" ? "Already In Round" : "Entering Game!",
-					rawResult.message,
-				);
+				pushToast("Info", "Already In Round", rawResult.message);
 				return;
 			}
 
@@ -583,7 +810,7 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 				activeModal.set("None");
 				confirmDialog.set(undefined);
 				restorePlayerControls();
-				pushToast("Info", "Queued for Round!", rawResult.message);
+				pushToast("Success", "Queued for Next Round!", rawResult.message);
 				return;
 			}
 
@@ -594,7 +821,7 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 			}
 
 			playEntryStatusText.set(rawResult.message);
-			pushToast("Warning", "Teleport Failed", rawResult.message);
+			pushToast("Warning", "Queue Failed", rawResult.message);
 		});
 	};
 
@@ -613,13 +840,40 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		if (setQueuedRemote !== undefined) {
 			setQueuedRemote.FireServer(queued);
 			if (queued) {
-				pushToast("Success", "Queued for Round!", "You will spawn on the kitchen course next round.");
+				pushToast("Success", "Queued for Round!", "Wait in the lobby — map voting & round entry start soon.");
 			} else {
 				pushToast("Info", "Left Queue", "You are resting in the lobby.");
 			}
 		} else {
 			pushToast("Warning", "Queue Unavailable", "Server queue remote is not ready yet.");
 		}
+	};
+
+	const castMapVote = (mapId: string): void => {
+		settings.playUiClick();
+		if (Fusion.peek(qaMapVotingOpen) && Fusion.peek(roundPhase) !== "Voting") {
+			selectedVoteMapId.set(mapId);
+			return;
+		}
+		if (Fusion.peek(roundPhase) !== "Voting") {
+			pushToast("Info", "Voting Closed", "Map voting is only active during the Voting phase.");
+			return;
+		}
+		if (!Fusion.peek(tournamentQueued)) {
+			pushToast("Info", "Join Queue First", "Click JOIN QUEUE to vote and enter the next round.");
+			return;
+		}
+		if (castVoteRemote === undefined) {
+			pushToast("Warning", "Voting Unavailable", "Server voting remote is not ready yet.");
+			return;
+		}
+		selectedVoteMapId.set(mapId);
+		castVoteRemote.FireServer(mapId);
+	};
+
+	const returnToLobby = (): void => {
+		settings.playUiClick();
+		returnToLobbyRemote?.FireServer();
 	};
 
 	const selectSoupHand = (hand: "Left" | "Right"): void => {
@@ -647,6 +901,14 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 	};
 
 	const handleShopPurchaseClick = (item: ShopItem): void => {
+		if (item.comingSoon === true || item.currency === "Robux") {
+			pushToast(
+				"Info",
+				"Coming Soon",
+				"Gamepasses are cosmetic-only and are not yet published to Roblox.",
+			);
+			return;
+		}
 		openConfirm({
 			title: `Buy ${item.name}?`,
 			message: `Spend ${item.price} ${item.currency} to unlock ${item.name}?`,
@@ -654,20 +916,51 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 			cancelLabel: "Cancel",
 			onConfirm: () => {
 				if (Fusion.peek(previewMode)) {
-					pushToast(
-						"Warning",
-						"Preview Mode Only",
-						"Purchases require a server shop backend (not implemented yet).",
-					);
-				} else {
-					notifyBackendUnavailable("Shop Purchase");
+					pushToast("Info", "Preview Mode", "Switch off QA Preview to make live server purchases.");
+					return;
 				}
+				const remote = shopPurchaseRemote;
+				if (remote === undefined) {
+					notifyBackendUnavailable("Shop Purchase");
+					return;
+				}
+				task.spawn(() => {
+					const [ok, rawRes] = pcall(() => remote.InvokeServer(item.id));
+					if (!ok || !typeIs(rawRes, "table")) {
+						pushToast("Warning", "Purchase Failed", "Could not reach shop service.");
+						return;
+					}
+					const res = rawRes as { ok?: unknown; message?: unknown };
+					const msg = typeIs(res.message, "string") ? res.message : "Purchase processed.";
+					if (res.ok === true) {
+						pushToast("Success", item.name, msg);
+						if (getShopInventoryRemote !== undefined) {
+							const [invOk, invPayload] = pcall(() => getShopInventoryRemote!.InvokeServer());
+							if (invOk) applyShopInventoryPayload(invPayload);
+						}
+					} else {
+						pushToast("Warning", "Cannot Purchase", msg);
+					}
+				});
 			},
 		});
 	};
 
 	const handleEquipInventoryClick = (item: InventoryItem): void => {
 		settings.playUiClick();
+		if (item.cosmeticCategory !== undefined) {
+			if (item.quantity <= 0) {
+				pushToast("Info", `${item.name} Locked`, item.description);
+				return;
+			}
+			if (equipCosmeticRemote === undefined) {
+				pushToast("Warning", "Cosmetics Unavailable", "Server cosmetic equip remote is not ready yet.");
+				return;
+			}
+			equipCosmeticRemote.FireServer(item.cosmeticCategory, item.id);
+			pushToast("Success", `Equipped ${item.name}!`, `${item.cosmeticCategory} cosmetic updated.`);
+			return;
+		}
 		if (item.powerId !== undefined) {
 			if (equipSkillRemote === undefined) {
 				pushToast("Warning", "Skills Unavailable", "Server skill equip remote is not ready yet.");
@@ -684,22 +977,13 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 			);
 			return;
 		}
-		if (item.cosmeticCategory !== undefined) {
-			if (equipCosmeticRemote === undefined) {
-				pushToast("Warning", "Cosmetics Unavailable", "Server cosmetic equip remote is not ready yet.");
-				return;
-			}
-			equipCosmeticRemote.FireServer(item.cosmeticCategory, item.id);
-			pushToast("Success", `Equipped ${item.name}!`, `${item.cosmeticCategory} cosmetic updated.`);
-			return;
-		}
 		if (Fusion.peek(previewMode)) {
 			const alreadyEquipped = Fusion.peek(previewEquippedId) === item.id;
 			previewEquippedId.set(alreadyEquipped ? undefined : item.id);
 			pushToast(
 				alreadyEquipped ? "Info" : "Success",
 				alreadyEquipped ? `Unequipped ${item.name}` : `Equipped ${item.name}!`,
-				"Preview selection updated (server inventory backend not implemented yet).",
+				"Preview selection updated.",
 			);
 			return;
 		}
@@ -708,21 +992,65 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 
 	const handleFuseClick = (recipe: FusionRecipePreview | undefined): void => {
 		if (recipe === undefined) {
-			notifyBackendUnavailable("Fusion");
+			pushToast("Warning", "Cannot Fuse", "Collect 2 matching Common, Rare, or Epic tokens to fuse.");
 			return;
 		}
 		openConfirm({
 			title: "Confirm Fusion?",
-			message: `Fuse selected items into ${recipe.outputName} (${recipe.outputRarity})?`,
+			message: `Fuse 2 tokens for a chance at ${recipe.outputName} (${recipe.outputRarity})?`,
 			confirmLabel: "Confirm",
 			cancelLabel: "Cancel",
 			onConfirm: () => {
-				pushToast(
-					"Warning",
-					"Fusion Backend Unavailable",
-					"Server fusion validation & inventory mutation are not implemented yet.",
-				);
+				if (Fusion.peek(previewMode)) {
+					pushToast("Info", "Preview Mode", "Turn off QA Preview to fuse live tokens.");
+					return;
+				}
+				const remote = fuseItemsRemote;
+				if (remote === undefined) {
+					notifyBackendUnavailable("Fusion");
+					return;
+				}
+				task.spawn(() => {
+					const [ok, rawRes] = pcall(() => remote.InvokeServer(recipe.input1Id, recipe.input2Id));
+					if (!ok || !typeIs(rawRes, "table")) {
+						pushToast("Warning", "Fusion Failed", "Could not reach fusion service.");
+						return;
+					}
+					const res = rawRes as { ok?: unknown; succeeded?: unknown; message?: unknown };
+					const msg = typeIs(res.message, "string") ? res.message : "Fusion complete.";
+					pushToast(
+						res.succeeded === true ? "Success" : res.ok === true ? "Info" : "Warning",
+						res.succeeded === true ? "Fusion Success!" : "Fusion Result",
+						msg,
+					);
+				});
 			},
+		});
+	};
+
+	const claimDailyReward = (): void => {
+		settings.playUiClick();
+		if (Fusion.peek(previewMode)) {
+			pushToast("Info", "Preview Mode", "Turn off QA Preview to claim your live Daily Reward.");
+			return;
+		}
+		const remote = claimDailyRewardRemote;
+		if (remote === undefined) {
+			notifyBackendUnavailable("Daily Rewards");
+			return;
+		}
+		task.spawn(() => {
+			const [ok, rawRes] = pcall(() => remote.InvokeServer());
+			if (!ok || !typeIs(rawRes, "table")) {
+				pushToast("Warning", "Daily Reward Error", "Could not reach reward service.");
+				return;
+			}
+			const res = rawRes as { ok?: unknown; message?: unknown };
+			const msg = typeIs(res.message, "string") ? res.message : "Processed.";
+			pushToast(res.ok === true ? "Success" : "Info", "Daily Reward", msg);
+			if (res.ok === true) {
+				dailyClaimed.set(true);
+			}
 		});
 	};
 
@@ -823,11 +1151,23 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 				});
 			},
 		},
+		{
+			label: "10 Map Voting",
+			run: () => {
+				confirmDialog.set(undefined);
+				activeModal.set("None");
+				activeScreen.set("LobbyHud");
+				qaMapVotingOpen.set(true);
+			},
+		},
 	];
 
 	const cycleQaScreen = (): string => {
 		const step = qaSteps[qaIndex % qaSteps.size()];
 		qaIndex += 1;
+		if (step.label !== "10 Map Voting") {
+			qaMapVotingOpen.set(false);
+		}
 		step.run();
 		return step.label;
 	};
@@ -848,14 +1188,25 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		playEntryPending,
 		playEntryStatusText,
 		winners,
+		mapVotes,
+		mapAvailability,
+		selectedVoteMapId,
+		winningMapId,
+		winningMapTitle,
+		voteTieBroken,
+		qaMapVotingOpen,
 		soupPercent,
 		soupEliminated,
 		soupQualified,
 		soupHand,
 		steadyActive,
+		ragdollState,
 		lastSpillDelta,
 		lastSpillSeq,
+		leaderboard,
 		coins,
+		shopTokens,
+		dailyClaimed,
 		equippedSkillId,
 		heldPowerId,
 		powerReadyAt,
@@ -883,6 +1234,8 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		openConfirm,
 		closeConfirm,
 		setTournamentQueued,
+		castMapVote,
+		returnToLobby,
 		selectSoupHand,
 		triggerSlap,
 		setSteady,
@@ -890,6 +1243,7 @@ export function createUiStore(scope: Fusion.Scope<typeof Fusion>): UiStore {
 		handleShopPurchaseClick,
 		handleEquipInventoryClick,
 		handleFuseClick,
+		claimDailyReward,
 		notifyBackendUnavailable,
 		cycleQaScreen,
 	};

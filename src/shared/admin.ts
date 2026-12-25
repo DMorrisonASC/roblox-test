@@ -30,5 +30,7 @@ export const ADMIN_POWER_ACTIONS = [
 	"clearPowerBuffs",
 	"applyPowerBuff",
 	"testKnockback",
+	"grantTestCoins",
+	"testSpill",
 ] as const;
 export type AdminPowerAction = (typeof ADMIN_POWER_ACTIONS)[number];

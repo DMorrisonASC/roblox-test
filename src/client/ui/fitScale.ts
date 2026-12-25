@@ -73,6 +73,7 @@ export function attachUniformFitScale(
 	root: GuiObject,
 	designFallback: Vector2,
 	maxFraction: Vector2 = DEFAULT_MODAL_MAX_FRACTION,
+	minScale: number = MIN_LEGIBLE_MODAL_SCALE,
 ): UIScale {
 	const fitScale = new Instance("UIScale");
 	fitScale.Name = "FitScale";
@@ -89,7 +90,7 @@ export function attachUniformFitScale(
 				: root.AbsoluteSize.Y > 0 && fitScale.Scale > 0
 					? root.AbsoluteSize.Y / fitScale.Scale
 					: designFallback.Y;
-		fitScale.Scale = fitScaleFor(viewport, new Vector2(designX, designY), maxFraction);
+		fitScale.Scale = fitScaleFor(viewport, new Vector2(designX, designY), maxFraction, minScale);
 	};
 
 	const bindCamera = (): void => {

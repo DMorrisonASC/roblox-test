@@ -5,7 +5,9 @@ import { GameplayHud } from "client/ui/screens/GameplayHud";
 import { InventoryModal } from "client/ui/screens/InventoryModal";
 import { MainLobbyHud } from "client/ui/screens/MainLobbyHud";
 import { MainMenuScreen } from "client/ui/screens/MainMenuScreen";
+import { MapVotingOverlay } from "client/ui/screens/MapVotingOverlay";
 import { NotificationsOverlay } from "client/ui/screens/NotificationsOverlay";
+import { QuestsModal } from "client/ui/screens/QuestsModal";
 import { SettingsModal } from "client/ui/screens/SettingsModal";
 import { ShopModal } from "client/ui/screens/ShopModal";
 import { WinnersPodiumScreen } from "client/ui/screens/WinnersPodiumScreen";
@@ -41,11 +43,13 @@ export function startGameUi(): UiStore {
 	// Full-screen layer (Winners Podium)
 	WinnersPodiumScreen(scope, store).Parent = layers.screenGui;
 
-	// Overlay layer (Main Menu overlay, Shop, Inventory, Fusion, Settings modals + Toasts & Confirm Popup)
+	// Overlay layer (Map Voting, Main Menu overlay, Shop, Inventory, Fusion, Settings modals + Toasts & Confirm Popup)
+	MapVotingOverlay(scope, store).Parent = layers.overlayGui;
 	MainMenuScreen(scope, store).Parent = layers.overlayGui;
 	ShopModal(scope, store).Parent = layers.overlayGui;
 	InventoryModal(scope, store).Parent = layers.overlayGui;
 	FusionModal(scope, store).Parent = layers.overlayGui;
+	QuestsModal(scope, store).Parent = layers.overlayGui;
 	SettingsModal(scope, store).Parent = layers.overlayGui;
 	NotificationsOverlay(scope, store).Parent = layers.overlayGui;
 

@@ -114,18 +114,30 @@ export function ShopModal(scope: Fusion.Scope<typeof Fusion>, store: UiStore): F
 							Fusion.New(scope, "UIFlexItem")({
 								FlexMode: Enum.UIFlexMode.Fill,
 							}),
-							Fusion.New(scope, "Frame")({
+							Fusion.New(scope, "ScrollingFrame")({
 								Name: "CardsRow",
 								Size: UDim2.fromScale(1, 1),
 								BackgroundTransparency: 1,
+								BorderSizePixel: 0,
+								CanvasSize: UDim2.fromOffset(0, 0),
+								AutomaticCanvasSize: Enum.AutomaticSize.X,
+								ScrollingDirection: Enum.ScrollingDirection.X,
+								ElasticBehavior: Enum.ElasticBehavior.Never,
+								ScrollBarThickness: 6,
+								ScrollBarImageColor3: COLORS.outlineRimLight,
 								Visible: hasItems,
 								[Fusion.Children]: [
+									Fusion.New(scope, "UIPadding")({
+										PaddingLeft: new UDim(0, 4),
+										PaddingRight: new UDim(0, 4),
+										PaddingBottom: new UDim(0, 8),
+									}),
 									Fusion.New(scope, "UIListLayout")({
 										FillDirection: Enum.FillDirection.Horizontal,
-										HorizontalAlignment: Enum.HorizontalAlignment.Center,
+										HorizontalAlignment: Enum.HorizontalAlignment.Left,
 										VerticalAlignment: Enum.VerticalAlignment.Center,
 										SortOrder: Enum.SortOrder.LayoutOrder,
-										Padding: new UDim(0, 20),
+										Padding: new UDim(0, 18),
 									}),
 									Fusion.ForValues(scope, filteredItemMap, (_use, rawScope, entry) =>
 										ShopChestCard(rawScope as Fusion.Scope<typeof Fusion>, {

@@ -4,14 +4,16 @@ import {
 	ROUND_PHASE_PAUSED_ATTRIBUTE,
 	ROUND_PHASE_REMAINING_ATTRIBUTE,
 } from "shared/constants";
+import { DontSpillItConfig } from "shared/dontSpillIt/config";
 import { logInfo } from "shared/logger";
 import { RoundPhase } from "shared/roundPhase";
 
 // Placeholder. These durations are not tuned game values; they only exercise
 // the phase cycle until design establishes real round lengths. Keeping all
-// three here ensures the timer and replicated end timestamp cannot disagree
-// about how long the current phase lasts.
-const LOBBY_DURATION_SECONDS = 15;
+// phase lengths here ensures the timer and replicated end timestamp cannot
+// disagree about how long the current phase lasts.
+const LOBBY_DURATION_SECONDS = 12;
+const VOTING_DURATION_SECONDS = DontSpillItConfig.VOTING_TIME;
 const PLAYING_DURATION_SECONDS = 120;
 const POST_GAME_DURATION_SECONDS = 10;
 
@@ -32,6 +34,8 @@ const listeners: RoundPhaseListener[] = [];
 function nextPhaseFor(phase: RoundPhase): RoundPhase {
 	switch (phase) {
 		case "Lobby":
+			return "Voting";
+		case "Voting":
 			return "Playing";
 		case "Playing":
 			return "PostGame";
@@ -44,6 +48,8 @@ function durationFor(phase: RoundPhase): number {
 	switch (phase) {
 		case "Lobby":
 			return LOBBY_DURATION_SECONDS;
+		case "Voting":
+			return VOTING_DURATION_SECONDS;
 		case "Playing":
 			return PLAYING_DURATION_SECONDS;
 		case "PostGame":

@@ -131,6 +131,8 @@ const profiles = new Map<Player, PlayerProfile>();
 // defaults. savePlayer skips these players instead, so the safe default is used
 // live without destroying the real value that could not be read.
 const failedProfileLoads = new Set<Player>();
+type CosmeticEquipListener = (player: Player, category: string, itemId: string) => void;
+let onCosmeticEquippedListener: CosmeticEquipListener | undefined;
 
 function newUnlockMap(): UnlockMap {
 	return {};
@@ -187,6 +189,62 @@ function applyAttributesAndSync(player: Player, profile: PlayerProfile): void {
 		player.SetAttribute(spec.attribute, profile.AudioSettings[spec.key] ?? spec.defaultValue);
 	}
 	PlayerProfileUpdate.FireClient(player, profile);
+}
+
+function getProfile(player: Player): PlayerProfile | undefined {
+	return profiles.get(player);
+}
+
+function setOnCosmeticEquipped(listener: CosmeticEquipListener | undefined): void {
+	onCosmeticEquippedListener = listener;
+}
+
+function hasUnlockedCosmetic(
+	player: Player,
+	category: "Bowl" | "Soup" | "Trail" | "Emote",
+	itemId: string,
+): boolean {
+	const profile = profiles.get(player);
+	if (profile === undefined) return false;
+	if (category === "Bowl") return profile.UnlockedBowls[itemId] === true;
+	if (category === "Soup") return profile.UnlockedSoups[itemId] === true;
+	if (category === "Trail") return profile.UnlockedTrails[itemId] === true;
+	return profile.UnlockedEmotes[itemId] === true;
+}
+
+function unlockCosmetic(
+	player: Player,
+	category: "Bowl" | "Soup" | "Trail" | "Emote",
+	itemId: string,
+	autoEquip = false,
+): boolean {
+	const profile = profiles.get(player);
+	if (profile === undefined) return false;
+	let valid = false;
+	if (category === "Bowl" && CosmeticsCatalog.BowlSkins.has(itemId)) {
+		profile.UnlockedBowls[itemId] = true;
+		if (autoEquip) profile.EquippedBowlSkin = itemId;
+		valid = true;
+	} else if (category === "Soup" && CosmeticsCatalog.SoupStyles.has(itemId)) {
+		profile.UnlockedSoups[itemId] = true;
+		if (autoEquip) profile.EquippedSoupStyle = itemId;
+		valid = true;
+	} else if (category === "Trail" && CosmeticsCatalog.Trails.has(itemId)) {
+		profile.UnlockedTrails[itemId] = true;
+		if (autoEquip) profile.EquippedTrail = itemId;
+		valid = true;
+	} else if (category === "Emote" && CosmeticsCatalog.Emotes.has(itemId)) {
+		profile.UnlockedEmotes[itemId] = true;
+		if (autoEquip) profile.EquippedEmote = itemId;
+		valid = true;
+	}
+	if (!valid) return false;
+	applyAttributesAndSync(player, profile);
+	savePlayer(player);
+	if (autoEquip && onCosmeticEquippedListener !== undefined) {
+		onCosmeticEquippedListener(player, category, itemId);
+	}
+	return true;
 }
 
 function getWins(player: Player): number {
@@ -405,6 +463,9 @@ EquipCosmetic.OnServerEvent.Connect((player, ...args) => {
 		// accepted the equip; forged or unowned item ids do not keep a player
 		// counted as active.
 		ActivityTracker.RecordActivity(player);
+		if (onCosmeticEquippedListener !== undefined) {
+			onCosmeticEquippedListener(player, category, itemId);
+		}
 	}
 });
 
@@ -430,7 +491,11 @@ function init(): void {
 }
 
 export const PlayerDataManager = {
+	getProfile,
 	getWins,
+	hasUnlockedCosmetic,
+	unlockCosmetic,
+	setOnCosmeticEquipped,
 	loadPlayer,
 	savePlayer,
 	setSmiteThunderVolume,

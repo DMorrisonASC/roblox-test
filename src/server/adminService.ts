@@ -18,6 +18,8 @@ import {
 import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import type { PowerTests } from "server/dontSpillIt/powerManager";
 import { setMovementBase } from "server/dontSpillIt/powerModifiers";
+import { SoupManager } from "server/dontSpillIt/soupManager";
+import { EconomyService } from "server/economyService";
 import { ADMIN_POWER_ACTION_REMOTE_NAME } from "shared/constants";
 import { isPowerId } from "shared/dontSpillIt/powers";
 import { RoundPhase, isRoundPhase } from "shared/roundPhase";
@@ -427,6 +429,10 @@ function start(targetRoundService?: RoundServiceApi, targetPowerTests?: typeof P
 		} else if (action === "testKnockback") {
 			const result = powerTests.testKnockback(player);
 			outcome = result.ok || result.reason;
+		} else if (action === "grantTestCoins") {
+			outcome = EconomyService.award(player, 500, "Placeholder.AdminGrant");
+		} else if (action === "testSpill") {
+			outcome = SoupManager.SpillSoup(player, 18, "Admin spill test");
 		}
 		print(`[AdminPower] userId=${player.UserId} action=${tostring(action)} outcome=${tostring(outcome)}`);
 	});

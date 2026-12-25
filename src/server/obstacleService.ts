@@ -1,19 +1,32 @@
 import {
 	CHECKPOINT_NAME_PREFIX,
+	HINGE_SIGN_ATTRIBUTE,
 	MAP_COURSE_PATH_FOLDER_NAME,
 	MAP_FINISH_ZONE_NAME,
 	MAP_OBSTACLES_FOLDER_NAME,
 	MAP_START_FINISH_FOLDER_NAME,
+	OBSTACLE_AMP_ATTRIBUTE,
+	OBSTACLE_HIT_LIFT_ATTRIBUTE,
+	OBSTACLE_HIT_PUSH_ATTRIBUTE,
+	OBSTACLE_HIT_REASON_ATTRIBUTE,
+	OBSTACLE_HIT_SPILL_ATTRIBUTE,
+	OBSTACLE_SPIN_ATTRIBUTE,
+	OBSTACLE_SPIN_DIR_ATTRIBUTE,
 	OBS_BANANA_PEEL_PREFIX,
 	OBS_BURNER_FLAME_NAME,
 	OBS_BURNER_GLOW_NAME,
 	OBS_HAMMER_PRESS_PREFIX,
+	OBS_IMPELLER_CAP_NAME,
+	OBS_IMPELLER_PREFIX,
+	OBS_LASER_GATE_PREFIX,
 	OBS_MOVING_BOARD_PREFIX,
+	OBS_PISTON_PREFIX,
 	OBS_ROLLING_CAN_PREFIX,
 	OBS_ROTATING_SPATULA_PREFIX,
 	OBS_SAUCE_PUDDLE_PREFIX,
 	OBS_SLIDING_KNIFE_PREFIX,
 	OBS_STOVE_BURNER_PREFIX,
+	OBS_SWEEP_ROTOR_PREFIX,
 	OBS_SWINGING_HEAD_NAME,
 	OBS_SWINGING_HUB_NAME,
 	OBS_SWINGING_PREFIX,
@@ -22,13 +35,21 @@ import {
 	SWING_AXIS_ATTRIBUTE,
 	SWING_MAX_DEG_ATTRIBUTE,
 	SWING_PHASE_ATTRIBUTE,
-	HINGE_SIGN_ATTRIBUTE,
 } from "shared/constants";
 import { progressCount, ProgressBook, recordCheckpoint, swapProgress } from "server/dontSpillIt/checkpointProgress";
 import { logInfo } from "shared/logger";
 
 export type HazardKind =
-	"RotatingSpatula" | "RollingCan" | "SlidingKnife" | "HammerPress" | "SaucePuddle" | "BananaPeel" | "StoveBurner";
+	| "RotatingSpatula"
+	| "RollingCan"
+	| "SlidingKnife"
+	| "HammerPress"
+	| "SaucePuddle"
+	| "BananaPeel"
+	| "StoveBurner"
+	| "SweepRotor"
+	| "Impeller"
+	| "Piston";
 
 export interface HazardHitEvent {
 	readonly player: Player;
@@ -39,6 +60,7 @@ export interface HazardHitEvent {
 	readonly knockSpeed: number;
 	readonly upSpeed: number;
 	readonly awayFromPos: Vector3;
+	readonly spillOverride?: number;
 }
 
 export interface ObstacleStartOptions {
@@ -56,6 +78,73 @@ interface SpatulaEntry {
 	pivCF: CFrame;
 	relCF: CFrame;
 	dir: number;
+	spin: number;
+}
+
+interface ModelHazardPart {
+	part: BasePart;
+	relCF: CFrame;
+}
+
+interface RotatingModelHazard {
+	model: Model;
+	baseCF: CFrame;
+	parts: ModelHazardPart[];
+	spin: number;
+	dir: number;
+}
+
+interface PistonModelHazard {
+	model: Model;
+	baseCF: CFrame;
+	parts: ModelHazardPart[];
+	travel: number;
+	rate: number;
+	phase: number;
+	inwardSign: number;
+}
+
+interface ImpellerModelHazard {
+	model: Model;
+	baseCF: CFrame;
+	parts: ModelHazardPart[];
+	spin: number;
+	dir: number;
+	angle: number;
+	windDir: Vector3;
+	windPhase: number;
+	windOn: boolean;
+}
+
+interface LaserEntry {
+	part: BasePart;
+	beams: BasePart[];
+	phase: number;
+	on: boolean;
+}
+
+const SWEEP_ROTOR_DEFAULT_SPIN = 1.1;
+const IMPELLER_DEFAULT_SPIN = 2.4;
+const PISTON_DEFAULT_RATE = 4.2;
+const PISTON_DEFAULT_TRAVEL = 5.5;
+const PISTON_DEFAULT_PHASE_STEP = 0.75;
+const IMPELLER_WIND_ON_SECONDS = 10;
+const IMPELLER_WIND_OFF_SECONDS = 10;
+const IMPELLER_WIND_CYCLE_SECONDS = IMPELLER_WIND_ON_SECONDS + IMPELLER_WIND_OFF_SECONDS;
+const IMPELLER_WIND_SPEED = 50;
+const IMPELLER_WIND_LIFT_SPEED = 26;
+const IMPELLER_WIND_RANGE = 34;
+const IMPELLER_WIND_LANE_HALF_WIDTH = 7.5;
+const IMPELLER_WIND_VERTICAL_RANGE = 8;
+
+function readNumberAttribute(instance: Instance, attribute: string, fallback: number): number {
+	const value = instance.GetAttribute(attribute);
+	return typeIs(value, "number") ? value : fallback;
+}
+
+function readStringAttribute(instance: Instance, attribute: string, fallback: string): string {
+	const value = instance.GetAttribute(attribute);
+	return typeIs(value, "string") ? value : fallback;
 }
 
 interface CanEntry {
@@ -107,6 +196,7 @@ interface PendulumPart {
 }
 
 interface PendulumEntry {
+	model: Model;
 	hubCF: CFrame;
 	head: BasePart;
 	parts: PendulumPart[];
@@ -230,6 +320,21 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 	const saucePuddles: BasePart[] = [];
 	const bananaPeels: BasePart[] = [];
 	const pendulums: PendulumEntry[] = [];
+	const lasers: LaserEntry[] = [];
+	const sweepRotors: RotatingModelHazard[] = [];
+	const impellers: ImpellerModelHazard[] = [];
+	const pistons: PistonModelHazard[] = [];
+
+	const collectModelHazardParts = (model: Model): ModelHazardPart[] => {
+		const baseCF = model.GetPivot();
+		const parts: ModelHazardPart[] = [];
+		for (const descendant of model.GetDescendants()) {
+			if (!descendant.IsA("BasePart")) continue;
+			descendant.CanTouch = true;
+			parts.push({ part: descendant, relCF: baseCF.ToObjectSpace(descendant.CFrame) });
+		}
+		return parts;
+	};
 
 	if (obsFolder !== undefined) {
 		for (const obs of obsFolder.GetChildren()) {
@@ -247,12 +352,72 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 					const maxDegAttr = obs.GetAttribute(SWING_MAX_DEG_ATTRIBUTE);
 					const phaseAttr = obs.GetAttribute(SWING_PHASE_ATTRIBUTE);
 					pendulums.push({
+						model: obs,
 						hubCF: hub.CFrame,
 						head,
 						parts,
 						axis: typeIs(axisAttr, "string") ? axisAttr : "X",
 						maxRad: math.rad(typeIs(maxDegAttr, "number") ? maxDegAttr : 44),
 						phase: typeIs(phaseAttr, "number") ? phaseAttr : 0,
+					});
+				}
+			} else if (obs.IsA("Model") && startsWith(obs.Name, OBS_SWEEP_ROTOR_PREFIX)) {
+				const parts = collectModelHazardParts(obs);
+				if (parts.size() > 0) {
+					sweepRotors.push({
+						model: obs,
+						baseCF: obs.GetPivot(),
+						parts,
+						spin: readNumberAttribute(obs, OBSTACLE_SPIN_ATTRIBUTE, SWEEP_ROTOR_DEFAULT_SPIN),
+						dir: readNumberAttribute(
+							obs,
+							OBSTACLE_SPIN_DIR_ATTRIBUTE,
+							sweepRotors.size() % 2 === 0 ? 1 : -1,
+						),
+					});
+				}
+			} else if (obs.IsA("Model") && startsWith(obs.Name, OBS_IMPELLER_PREFIX)) {
+				const parts = collectModelHazardParts(obs);
+				if (parts.size() > 0) {
+					const baseCF = obs.GetPivot();
+					let capSign = 1;
+					const cap = obs.FindFirstChild(OBS_IMPELLER_CAP_NAME, true);
+					if (cap !== undefined && cap.IsA("BasePart")) {
+						const capOffset = baseCF.ToObjectSpace(cap.CFrame).Position.X;
+						if (capOffset < 0) capSign = -1;
+					}
+					const rawWindDir = baseCF.XVector.mul(capSign);
+					const flatWindDir = new Vector3(rawWindDir.X, 0, rawWindDir.Z);
+					const windDir = flatWindDir.Magnitude > 0.001 ? flatWindDir.Unit : new Vector3(1, 0, 0);
+					impellers.push({
+						model: obs,
+						baseCF,
+						parts,
+						spin: readNumberAttribute(obs, OBSTACLE_SPIN_ATTRIBUTE, IMPELLER_DEFAULT_SPIN),
+						dir: readNumberAttribute(obs, OBSTACLE_SPIN_DIR_ATTRIBUTE, 1),
+						angle: 0,
+						windDir,
+						windPhase: readNumberAttribute(obs, SWING_PHASE_ATTRIBUTE, 0),
+						windOn: false,
+					});
+				}
+			} else if (obs.IsA("Model") && startsWith(obs.Name, OBS_PISTON_PREFIX)) {
+				const parts = collectModelHazardParts(obs);
+				if (parts.size() > 0) {
+					let sumX = 0;
+					for (const item of parts) sumX += item.relCF.Position.X;
+					pistons.push({
+						model: obs,
+						baseCF: obs.GetPivot(),
+						parts,
+						travel: readNumberAttribute(obs, OBSTACLE_AMP_ATTRIBUTE, PISTON_DEFAULT_TRAVEL),
+						rate: readNumberAttribute(obs, OBSTACLE_SPIN_ATTRIBUTE, PISTON_DEFAULT_RATE),
+						phase: readNumberAttribute(
+							obs,
+							SWING_PHASE_ATTRIBUTE,
+							pistons.size() * PISTON_DEFAULT_PHASE_STEP,
+						),
+						inwardSign: sumX >= 0 ? 1 : -1,
 					});
 				}
 			} else if (obs.IsA("BasePart")) {
@@ -265,7 +430,8 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 						part: obs,
 						pivCF,
 						relCF: pivCF.ToObjectSpace(obs.CFrame),
-						dir: spatulas.size() % 2 === 0 ? 1 : -1,
+						dir: readNumberAttribute(obs, OBSTACLE_SPIN_DIR_ATTRIBUTE, spatulas.size() % 2 === 0 ? 1 : -1),
+						spin: readNumberAttribute(obs, OBSTACLE_SPIN_ATTRIBUTE, 1.45),
 					});
 				} else if (startsWith(name, OBS_ROLLING_CAN_PREFIX)) {
 					const alongX = obs.Size.Z > obs.Size.X;
@@ -273,7 +439,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 						part: obs,
 						baseCF: obs.CFrame,
 						alongX,
-						amp: alongX ? 13 : 9.5,
+						amp: readNumberAttribute(obs, OBSTACLE_AMP_ATTRIBUTE, alongX ? 13 : 9.5),
 						phase: cans.size() * 1.7,
 					});
 				} else if (startsWith(name, OBS_MOVING_BOARD_PREFIX)) {
@@ -281,7 +447,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 						part: obs,
 						baseCF: obs.CFrame,
 						lastPos: obs.Position,
-						amp: 7.5,
+						amp: readNumberAttribute(obs, OBSTACLE_AMP_ATTRIBUTE, 7.5),
 						phase: movingBoards.size() * 2.1,
 					});
 				} else if (startsWith(name, OBS_SLIDING_KNIFE_PREFIX)) {
@@ -290,14 +456,12 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 						part: obs,
 						baseCF: obs.CFrame,
 						alongX,
-						amp: 8.2,
+						amp: readNumberAttribute(obs, OBSTACLE_AMP_ATTRIBUTE, 8.2),
 						phase: knives.size() * 1.9,
 					});
 				} else if (startsWith(name, OBS_HAMMER_PRESS_PREFIX)) {
 					const hSignAttr = obs.GetAttribute(HINGE_SIGN_ATTRIBUTE);
 					const hSign = typeIs(hSignAttr, "number") ? hSignAttr : 1;
-					// Hinge sits near the bottom-back edge so the hammer winds
-					// back and slams downward onto the deck cleanly.
 					const hingePos = obs.Position.sub(new Vector3(0, obs.Size.Y * 0.42, hSign * obs.Size.Z * 0.35));
 					const hingeCF = new CFrame(hingePos);
 					hammers.push({
@@ -323,6 +487,19 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 						offset: startHot ? 2.5 : 0.0,
 						isHot: false,
 					});
+				} else if (startsWith(name, OBS_LASER_GATE_PREFIX)) {
+					const beams: BasePart[] = [];
+					for (const descendant of obs.GetDescendants()) {
+						if (descendant.IsA("BasePart")) {
+							beams.push(descendant);
+						}
+					}
+					lasers.push({
+						part: obs,
+						beams,
+						phase: readNumberAttribute(obs, SWING_PHASE_ATTRIBUTE, 0),
+						on: true,
+					});
 				} else if (startsWith(name, OBS_SAUCE_PUDDLE_PREFIX)) {
 					saucePuddles.push(obs);
 				} else if (startsWith(name, OBS_BANANA_PEEL_PREFIX)) {
@@ -342,6 +519,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 		knockSpeed: number,
 		upSpeed: number,
 		cooldown: number,
+		spillOverride?: number,
 	): boolean => {
 		if (!canTriggerHazard(player, partName, cooldown)) {
 			return false;
@@ -356,6 +534,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 				knockSpeed,
 				upSpeed,
 				awayFromPos,
+				spillOverride,
 			});
 		} else if (knockSpeed > 0) {
 			applyKnockVelocity(character, awayFromPos, knockSpeed, upSpeed);
@@ -371,6 +550,8 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 		upSpeed: number,
 		cooldown: number,
 		extraCheck?: () => boolean,
+		hazardKey?: string,
+		spillOverride?: number,
 	): void => {
 		connections.push(
 			part.Touched.Connect((hit) => {
@@ -388,31 +569,131 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 					hitInfo.player,
 					hitInfo.character,
 					kind,
-					part.Name,
+					hazardKey ?? part.Name,
 					reason,
 					part.Position,
 					knockSpeed,
 					upSpeed,
 					cooldown,
+					spillOverride,
 				);
 			}),
 		);
 	};
 
 	for (const s of spatulas) {
-		bindTouchHazard(s.part, "RotatingSpatula", "Whacked by Giant Spatula!", 42, 20, 1.1);
+		bindTouchHazard(
+			s.part,
+			"RotatingSpatula",
+			readStringAttribute(s.part, OBSTACLE_HIT_REASON_ATTRIBUTE, "Whacked by Giant Spatula!"),
+			readNumberAttribute(s.part, OBSTACLE_HIT_PUSH_ATTRIBUTE, 42),
+			readNumberAttribute(s.part, OBSTACLE_HIT_LIFT_ATTRIBUTE, 20),
+			1.1,
+		);
 	}
 	for (const c of cans) {
 		bindTouchHazard(c.part, "RollingCan", "Flattened by Rolling Can!", 44, 18, 1.1);
 	}
 	for (const k of knives) {
-		bindTouchHazard(k.part, "SlidingKnife", "Clipped by Chef's Knife!", 46, 20, 1.1);
+		const spillOv = k.part.GetAttribute(OBSTACLE_HIT_SPILL_ATTRIBUTE);
+		bindTouchHazard(
+			k.part,
+			"SlidingKnife",
+			readStringAttribute(k.part, OBSTACLE_HIT_REASON_ATTRIBUTE, "Clipped by Chef's Knife!"),
+			readNumberAttribute(k.part, OBSTACLE_HIT_PUSH_ATTRIBUTE, 46),
+			readNumberAttribute(k.part, OBSTACLE_HIT_LIFT_ATTRIBUTE, 20),
+			1.1,
+			undefined,
+			undefined,
+			typeIs(spillOv, "number") ? spillOv : undefined,
+		);
+	}
+	for (const l of lasers) {
+		bindTouchHazard(
+			l.part,
+			"SlidingKnife",
+			readStringAttribute(l.part, OBSTACLE_HIT_REASON_ATTRIBUTE, "Zapped by a Laser!"),
+			readNumberAttribute(l.part, OBSTACLE_HIT_PUSH_ATTRIBUTE, 30),
+			readNumberAttribute(l.part, OBSTACLE_HIT_LIFT_ATTRIBUTE, 16),
+			1.1,
+			() => l.on,
+			undefined,
+			readNumberAttribute(l.part, OBSTACLE_HIT_SPILL_ATTRIBUTE, 14),
+		);
 	}
 	for (const h of hammers) {
 		bindTouchHazard(h.part, "HammerPress", "Smashed by Hammer Press!", 48, 16, 1.2, () => h.slamming);
 	}
 	for (const pen of pendulums) {
-		bindTouchHazard(pen.head, "RotatingSpatula", "Swiped by Giant Rolling Pin!", 46, 20, 1.1);
+		bindTouchHazard(
+			pen.head,
+			"RotatingSpatula",
+			readStringAttribute(pen.model, OBSTACLE_HIT_REASON_ATTRIBUTE, "Swiped by Giant Rolling Pin!"),
+			readNumberAttribute(pen.model, OBSTACLE_HIT_PUSH_ATTRIBUTE, 46),
+			readNumberAttribute(pen.model, OBSTACLE_HIT_LIFT_ATTRIBUTE, 20),
+			1.1,
+		);
+	}
+	for (const rotor of sweepRotors) {
+		const spillOv = rotor.model.GetAttribute(OBSTACLE_HIT_SPILL_ATTRIBUTE);
+		const reason = readStringAttribute(rotor.model, OBSTACLE_HIT_REASON_ATTRIBUTE, "Swept by a Sweep Rotor!");
+		const push = readNumberAttribute(rotor.model, OBSTACLE_HIT_PUSH_ATTRIBUTE, 28);
+		const lift = readNumberAttribute(rotor.model, OBSTACLE_HIT_LIFT_ATTRIBUTE, 16);
+		for (const item of rotor.parts) {
+			bindTouchHazard(
+				item.part,
+				"SweepRotor",
+				reason,
+				push,
+				lift,
+				1.1,
+				undefined,
+				rotor.model.Name,
+				typeIs(spillOv, "number") ? spillOv : undefined,
+			);
+		}
+	}
+	for (const impeller of impellers) {
+		const spillOv = impeller.model.GetAttribute(OBSTACLE_HIT_SPILL_ATTRIBUTE);
+		const reason = readStringAttribute(
+			impeller.model,
+			OBSTACLE_HIT_REASON_ATTRIBUTE,
+			"Caught by a Ventilation Fan!",
+		);
+		const push = readNumberAttribute(impeller.model, OBSTACLE_HIT_PUSH_ATTRIBUTE, 22);
+		const lift = readNumberAttribute(impeller.model, OBSTACLE_HIT_LIFT_ATTRIBUTE, 14);
+		for (const item of impeller.parts) {
+			bindTouchHazard(
+				item.part,
+				"Impeller",
+				reason,
+				push,
+				lift,
+				1.1,
+				() => impeller.windOn,
+				impeller.model.Name,
+				typeIs(spillOv, "number") ? spillOv : undefined,
+			);
+		}
+	}
+	for (const piston of pistons) {
+		const spillOv = piston.model.GetAttribute(OBSTACLE_HIT_SPILL_ATTRIBUTE);
+		const reason = readStringAttribute(piston.model, OBSTACLE_HIT_REASON_ATTRIBUTE, "Punched by a Piston Pusher!");
+		const push = readNumberAttribute(piston.model, OBSTACLE_HIT_PUSH_ATTRIBUTE, 34);
+		const lift = readNumberAttribute(piston.model, OBSTACLE_HIT_LIFT_ATTRIBUTE, 16);
+		for (const item of piston.parts) {
+			bindTouchHazard(
+				item.part,
+				"Piston",
+				reason,
+				push,
+				lift,
+				1.2,
+				undefined,
+				piston.model.Name,
+				typeIs(spillOv, "number") ? spillOv : undefined,
+			);
+		}
 	}
 	for (const peel of bananaPeels) {
 		connections.push(
@@ -454,6 +735,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 	if (pathFolder !== undefined) {
 		for (const child of pathFolder.GetChildren()) {
 			if (child.IsA("BasePart") && startsWith(child.Name, CHECKPOINT_NAME_PREFIX)) {
+				child.CanTouch = true;
 				checkpointCount += 1;
 				connections.push(
 					child.Touched.Connect((hit) => {
@@ -486,6 +768,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 	// Finish Zone under StartFinish.FinishZone.
 	const finishZone = sfFolder?.FindFirstChild(MAP_FINISH_ZONE_NAME);
 	if (finishZone !== undefined && finishZone.IsA("BasePart")) {
+		finishZone.CanTouch = true;
 		connections.push(
 			finishZone.Touched.Connect((hit) => {
 				if (!running) {
@@ -517,7 +800,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 			// 1. Hub-centered rotating spatulas.
 			for (const s of spatulas) {
 				if (s.part.Parent !== undefined) {
-					s.part.CFrame = s.pivCF.mul(CFrame.Angles(0, elapsed * 1.45 * spd * s.dir, 0)).mul(s.relCF);
+					s.part.CFrame = s.pivCF.mul(CFrame.Angles(0, elapsed * s.spin * spd * s.dir, 0)).mul(s.relCF);
 				}
 			}
 
@@ -630,7 +913,52 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 				}
 			}
 
-			// 8. Area hazard checks (sauce puddles & hot burners at 5 Hz).
+			// 7b. Laser gates.
+			for (const l of lasers) {
+				const on = (elapsed * spd + l.phase) % 3.4 < 2.0;
+				if (on !== l.on) {
+					l.on = on;
+					for (const b of l.beams) {
+						b.Transparency = on ? 0 : 1;
+					}
+				}
+			}
+
+			// 7c. SpaceStation native-Part moving hazard assemblies.
+			for (const rotor of sweepRotors) {
+				const angle = elapsed * rotor.spin * spd * rotor.dir;
+				const rotCF = rotor.baseCF.mul(CFrame.Angles(0, angle, 0));
+				for (const item of rotor.parts) {
+					if (item.part.Parent !== undefined) {
+						item.part.CFrame = rotCF.mul(item.relCF);
+					}
+				}
+			}
+			for (const impeller of impellers) {
+				const cycle = (elapsed * spd + impeller.windPhase) % IMPELLER_WIND_CYCLE_SECONDS;
+				const on = cycle < IMPELLER_WIND_ON_SECONDS;
+				impeller.windOn = on;
+				if (!on) continue;
+				impeller.angle += dt * impeller.spin * spd * impeller.dir;
+				const rotCF = impeller.baseCF.mul(CFrame.Angles(impeller.angle, 0, 0));
+				for (const item of impeller.parts) {
+					if (item.part.Parent !== undefined) {
+						item.part.CFrame = rotCF.mul(item.relCF);
+					}
+				}
+			}
+			for (const piston of pistons) {
+				const extension = 0.5 + 0.5 * math.sin(elapsed * piston.rate * spd + piston.phase);
+				const retract = piston.travel * (1 - extension);
+				const slideCF = piston.baseCF.mul(new CFrame(new Vector3(-piston.inwardSign * retract, 0, 0)));
+				for (const item of piston.parts) {
+					if (item.part.Parent !== undefined) {
+						item.part.CFrame = slideCF.mul(item.relCF);
+					}
+				}
+			}
+
+			// 8. Area hazard checks (impeller wind, sauce puddles & hot burners at 5 Hz).
 			// Note: Studio's original ObstacleController.lua line 353 called
 			// knockPlayer(char, b.part.Position, 26, 30), omitting the leading
 			// player argument and passing a Vector3 as character; TypeScript
@@ -654,6 +982,23 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 					}
 
 					const pos = rootPart.Position;
+					for (const impeller of impellers) {
+						if (!impeller.windOn) continue;
+						const rel = pos.sub(impeller.baseCF.Position);
+						const forward = rel.Dot(impeller.windDir);
+						if (forward < 0 || forward > IMPELLER_WIND_RANGE) continue;
+						const lateral = rel.Dot(impeller.baseCF.ZVector);
+						if (math.abs(lateral) > IMPELLER_WIND_LANE_HALF_WIDTH) continue;
+						const vertical = rel.Dot(impeller.baseCF.YVector);
+						if (math.abs(vertical) > IMPELLER_WIND_VERTICAL_RANGE) continue;
+						const vel = rootPart.AssemblyLinearVelocity;
+						rootPart.AssemblyLinearVelocity = new Vector3(
+							impeller.windDir.X * IMPELLER_WIND_SPEED,
+							math.max(vel.Y, IMPELLER_WIND_LIFT_SPEED),
+							impeller.windDir.Z * IMPELLER_WIND_SPEED,
+						);
+						break;
+					}
 					for (const pud of saucePuddles) {
 						const dx = math.abs(pos.X - pud.Position.X);
 						const dz = math.abs(pos.Z - pud.Position.Z);
@@ -705,7 +1050,7 @@ function start(mapModel: Model | undefined, options: ObstacleStartOptions = {}):
 	);
 
 	logInfo(
-		`[ObstacleService] bound map='${mapModel.Name}' spatulas=${spatulas.size()} cans=${cans.size()} boards=${movingBoards.size()} knives=${knives.size()} hammers=${hammers.size()} pendulums=${pendulums.size()} burners=${burners.size()} puddles=${saucePuddles.size()} peels=${bananaPeels.size()} checkpoints=${checkpointCount}`,
+		`[ObstacleService] bound map='${mapModel.Name}' spatulas=${spatulas.size()} cans=${cans.size()} boards=${movingBoards.size()} knives=${knives.size()} hammers=${hammers.size()} pendulums=${pendulums.size()} lasers=${lasers.size()} rotors=${sweepRotors.size()} impellers=${impellers.size()} pistons=${pistons.size()} burners=${burners.size()} puddles=${saucePuddles.size()} peels=${bananaPeels.size()} checkpoints=${checkpointCount}`,
 	);
 }
 

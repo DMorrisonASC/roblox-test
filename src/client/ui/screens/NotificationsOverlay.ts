@@ -41,8 +41,9 @@ export function NotificationsOverlay(scope: Fusion.Scope<typeof Fusion>, store: 
 		const screen = use(store.activeScreen);
 		const modal = use(store.activeModal);
 		// Offset toasts below the CoreUISafeInsets top HUD pills so active
-		// notifications never cover Server Status Panel or the Gameplay HUD banner.
-		if (modal === "None") {
+		// notifications never cover Server Status Panel or the Gameplay HUD banner,
+		// while keeping toasts clear of the Map Voting header during Voting.
+		if (modal === "None" && !use(store.qaMapVotingOpen) && use(store.roundPhase) !== "Voting") {
 			if (screen === "LobbyHud") {
 				return 168;
 			}

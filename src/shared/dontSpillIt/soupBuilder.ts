@@ -10,7 +10,16 @@
 // volume is bottom-aligned to INNER_BOTTOM_Y, and every CFrame operation keeps
 // the same multiplication order so the slosh/tilt result is unchanged.
 
+import { SOUP_STYLE_ID_ATTRIBUTE } from "shared/constants";
 import { getBowlSkinSpec, getSoupStyleSpec } from "shared/dontSpillIt/cosmeticsCatalog";
+import { sampleSoupVisualColors, SoupCosmeticTint } from "shared/dontSpillIt/soupVisualPalette";
+
+function resolveCosmeticTint(styleId: string | undefined): SoupCosmeticTint | undefined {
+	if (styleId === undefined || styleId === "" || styleId === "TomatoClassic") {
+		return undefined;
+	}
+	return getSoupStyleSpec(styleId);
+}
 
 // Exact geometric constants (in studs, relative to BowlRoot where Y=Up, y=0 is
 // outer foot).
@@ -191,24 +200,26 @@ export function createHollowBowlModel(skinId: string): Model {
 	return bowl;
 }
 
-// Build the SEPARATE 3D Liquid Visual Model (rich warm golden-reddish tomato
-// soup!).
+// Build the SEPARATE 3D Liquid Visual Model with dynamic Cyan-Blue ->
+// Turquoise/Gold -> Deep Amber/Orange color progression and synchronized spill
+// droplets/splash emitters.
 export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Model {
-	const style = getSoupStyleSpec(styleId);
+	const resolvedStyleId = styleId === "" ? "TomatoClassic" : styleId;
+	const colors = sampleSoupVisualColors(100, resolveCosmeticTint(resolvedStyleId));
 	const liqModel = new Instance("Model");
 	liqModel.Name = "SoupLiquidVisual";
+	liqModel.SetAttribute(SOUP_STYLE_ID_ATTRIBUTE, resolvedStyleId);
 
 	const ref = new Instance("ObjectValue");
 	ref.Name = "BowlRef";
 	ref.Value = bowlRoot;
 	ref.Parent = liqModel;
 
-	// 1. Lower rich tomato-orange broth core (bottom strictly pinned at
-	// INNER_BOTTOM_Y!).
+	// 1. Lower rich broth core (bottom strictly pinned at INNER_BOTTOM_Y!).
 	const core = makeNonCollidingPart(
 		"LiquidCore",
 		new Vector3(0.68, 1.26, 1.26),
-		style.CoreColor,
+		colors.core,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder,
 	);
@@ -222,7 +233,7 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 	const upper = makeNonCollidingPart(
 		"LiquidUpper",
 		new Vector3(0.12, 1.8, 1.8),
-		style.UpperColor,
+		colors.upper,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder,
 	);
@@ -231,16 +242,15 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 	upper.Anchored = true;
 	upper.Parent = liqModel;
 
-	// 3. Glossy warm golden-orange liquid surface (low reflectance keeps rich
-	// golden-orange from every camera angle!).
+	// 3. Glossy dynamic liquid surface.
 	const surf = makeNonCollidingPart(
 		"LiquidSurface",
 		new Vector3(0.05, 1.84, 1.84),
-		style.SurfaceColor,
+		colors.surface,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder,
 	);
-	surf.Reflectance = 0.02;
+	surf.Reflectance = 0.04;
 	surf.Transparency = 0.02;
 	surf.CastShadow = false;
 	surf.Anchored = true;
@@ -251,11 +261,11 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 	const sheen = makeNonCollidingPart(
 		"LiquidSheen",
 		new Vector3(0.022, 1.46, 1.46),
-		style.SheenColor,
+		colors.sheen,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder,
 	);
-	sheen.Reflectance = 0.03;
+	sheen.Reflectance = 0.04;
 	sheen.Transparency = 0.5;
 	sheen.CastShadow = false;
 	sheen.Anchored = true;
@@ -264,11 +274,11 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 	const waveA = makeNonCollidingPart(
 		"LiquidWaveA",
 		new Vector3(0.028, 1.12, 1.12),
-		style.SheenColor,
+		colors.sheen,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder,
 	);
-	waveA.Reflectance = 0.03;
+	waveA.Reflectance = 0.04;
 	waveA.Transparency = 0.54;
 	waveA.CastShadow = false;
 	waveA.Anchored = true;
@@ -277,11 +287,11 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 	const waveB = makeNonCollidingPart(
 		"LiquidWaveB",
 		new Vector3(0.024, 0.72, 0.72),
-		Color3.fromRGB(255, 224, 128),
+		colors.waveB,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder,
 	);
-	waveB.Reflectance = 0.04;
+	waveB.Reflectance = 0.05;
 	waveB.Transparency = 0.58;
 	waveB.CastShadow = false;
 	waveB.Anchored = true;
@@ -290,7 +300,7 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 	const meniscus = makeNonCollidingPart(
 		"LiquidMeniscus",
 		new Vector3(0.055, 1.56, 1.56),
-		style.UpperColor,
+		colors.meniscus,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder,
 	);
@@ -421,8 +431,8 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 	drops.Name = "SpillDroplets";
 	drops.Enabled = false;
 	drops.Color = new ColorSequence([
-		new ColorSequenceKeypoint(0, style.SheenColor),
-		new ColorSequenceKeypoint(1, style.CoreColor),
+		new ColorSequenceKeypoint(0, colors.dropletStart),
+		new ColorSequenceKeypoint(1, colors.dropletEnd),
 	]);
 	drops.Transparency = new NumberSequence([
 		new NumberSequenceKeypoint(0, 0.04),
@@ -430,30 +440,47 @@ export function createLiquidVisualModel(bowlRoot: BasePart, styleId: string): Mo
 		new NumberSequenceKeypoint(1, 1.0),
 	]);
 	drops.Size = new NumberSequence([
-		new NumberSequenceKeypoint(0, 0.22),
-		new NumberSequenceKeypoint(0.6, 0.15),
-		new NumberSequenceKeypoint(1, 0.04),
+		new NumberSequenceKeypoint(0, 0.24),
+		new NumberSequenceKeypoint(0.6, 0.16),
+		new NumberSequenceKeypoint(1, 0.05),
 	]);
-	drops.Lifetime = new NumberRange(0.3, 0.65);
-	drops.Speed = new NumberRange(5, 11);
-	drops.SpreadAngle = new Vector2(68, 68);
-	drops.Acceleration = new Vector3(0, -38, 0);
+	drops.Lifetime = new NumberRange(0.32, 0.68);
+	drops.Speed = new NumberRange(5.5, 11.5);
+	drops.SpreadAngle = new Vector2(72, 72);
+	drops.Acceleration = new Vector3(0, -42, 0);
 	drops.EmissionDirection = Enum.NormalId.Right;
 	drops.Parent = surf;
 
-	// 8. Short-lived splash burst for medium/heavy hits.
+	// 8. Short-lived splash burst for spill events.
 	const splash = new Instance("ParticleEmitter");
 	splash.Name = "SpillSplash";
 	splash.Enabled = false;
-	splash.Color = new ColorSequence(style.SheenColor, style.SurfaceColor);
-	splash.Transparency = new NumberSequence([new NumberSequenceKeypoint(0, 0.22), new NumberSequenceKeypoint(1, 1.0)]);
-	splash.Size = new NumberSequence([new NumberSequenceKeypoint(0, 0.34), new NumberSequenceKeypoint(1, 0.08)]);
-	splash.Lifetime = new NumberRange(0.18, 0.36);
-	splash.Speed = new NumberRange(3, 8);
-	splash.SpreadAngle = new Vector2(80, 80);
-	splash.Acceleration = new Vector3(0, -24, 0);
+	splash.Color = new ColorSequence(colors.dropletStart, colors.dropletEnd);
+	splash.Transparency = new NumberSequence([new NumberSequenceKeypoint(0, 0.18), new NumberSequenceKeypoint(1, 1.0)]);
+	splash.Size = new NumberSequence([new NumberSequenceKeypoint(0, 0.36), new NumberSequenceKeypoint(1, 0.09)]);
+	splash.Lifetime = new NumberRange(0.2, 0.38);
+	splash.Speed = new NumberRange(3.5, 8.5);
+	splash.SpreadAngle = new Vector2(82, 82);
+	splash.Acceleration = new Vector3(0, -26, 0);
 	splash.EmissionDirection = Enum.NormalId.Right;
 	splash.Parent = surf;
+
+	// 9. Crisp rim spray mist on spill events.
+	const rimMist = new Instance("ParticleEmitter");
+	rimMist.Name = "SpillRimMist";
+	rimMist.Enabled = false;
+	rimMist.Color = new ColorSequence(colors.sheen, colors.surface);
+	rimMist.Transparency = new NumberSequence([
+		new NumberSequenceKeypoint(0, 0.42),
+		new NumberSequenceKeypoint(1, 1.0),
+	]);
+	rimMist.Size = new NumberSequence([new NumberSequenceKeypoint(0, 0.28), new NumberSequenceKeypoint(1, 0.56)]);
+	rimMist.Lifetime = new NumberRange(0.18, 0.32);
+	rimMist.Speed = new NumberRange(2.0, 5.0);
+	rimMist.SpreadAngle = new Vector2(88, 88);
+	rimMist.Acceleration = new Vector3(0, -10, 0);
+	rimMist.EmissionDirection = Enum.NormalId.Right;
+	rimMist.Parent = surf;
 
 	liqModel.PrimaryPart = surf;
 	return liqModel;
@@ -484,7 +511,27 @@ export function updateLiquidVisual(
 	}
 
 	const steam = findParticleEmitter(surf, "SteamWisps");
-	const ratio = math.clamp((soupPct ?? 0) / 100, 0, 1);
+	const drops = findParticleEmitter(surf, "SpillDroplets");
+	const splash = findParticleEmitter(surf, "SpillSplash");
+	const rimMist = findParticleEmitter(surf, "SpillRimMist");
+	const currentPct = math.clamp(soupPct ?? 0, 0, 100);
+	const ratio = currentPct / 100;
+
+	const styleAttr = liqModel.GetAttribute(SOUP_STYLE_ID_ATTRIBUTE);
+	const colors = sampleSoupVisualColors(
+		currentPct,
+		resolveCosmeticTint(typeIs(styleAttr, "string") ? styleAttr : undefined),
+	);
+	core.Color = colors.core;
+	upper.Color = colors.upper;
+	surf.Color = colors.surface;
+	if (sheen !== undefined) sheen.Color = colors.sheen;
+	if (waveA !== undefined) waveA.Color = colors.sheen;
+	if (waveB !== undefined) waveB.Color = colors.waveB;
+	if (meniscus !== undefined) meniscus.Color = colors.meniscus;
+	if (drops !== undefined) drops.Color = new ColorSequence(colors.dropletStart, colors.dropletEnd);
+	if (splash !== undefined) splash.Color = new ColorSequence(colors.dropletStart, colors.dropletEnd);
+	if (rimMist !== undefined) rimMist.Color = new ColorSequence(colors.sheen, colors.surface);
 
 	if (ratio <= 0.005) {
 		core.Transparency = 1;
@@ -662,15 +709,20 @@ export function emitSpill(liqModel: Model | undefined, spillAmount?: number): vo
 	if (surf === undefined) return;
 	const drops = findParticleEmitter(surf, "SpillDroplets");
 	const splash = findParticleEmitter(surf, "SpillSplash");
+	const rimMist = findParticleEmitter(surf, "SpillRimMist");
 	const amt = math.max(0.5, spillAmount ?? 2);
 	if (drops !== undefined) {
-		const count = math.clamp(math.floor(2 + amt * 1.15), 3, 24);
-		drops.Speed = new NumberRange(4 + math.min(amt * 0.2, 4), 8 + math.min(amt * 0.45, 9));
+		const count = math.clamp(math.floor(4 + amt * 1.4), 5, 28);
+		drops.Speed = new NumberRange(4.5 + math.min(amt * 0.22, 4.5), 8.5 + math.min(amt * 0.5, 9.5));
 		drops.Emit(count);
 	}
-	if (splash !== undefined && amt >= 4) {
-		const count = math.clamp(math.floor(amt * 0.45), 2, 10);
+	if (splash !== undefined) {
+		const count = math.clamp(math.floor(2 + amt * 0.65), 2, 14);
 		splash.Emit(count);
+	}
+	if (rimMist !== undefined) {
+		const count = math.clamp(math.floor(2 + amt * 0.4), 2, 8);
+		rimMist.Emit(count);
 	}
 }
 

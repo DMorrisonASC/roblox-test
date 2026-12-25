@@ -8,9 +8,25 @@
 // SoundConfig remains a shared data module; the client only creates runtime
 // audio instances under SoundService, never touching place-authored assets.
 
+import { SETTING_SFX_VOLUME_ATTRIBUTE } from "shared/constants";
 import { SoundConfig } from "shared/dontSpillIt/soundConfig";
 
+const players = game.GetService("Players");
 const soundService = game.GetService("SoundService");
+
+function readSfxScale(): number {
+	const raw = players.LocalPlayer?.GetAttribute(SETTING_SFX_VOLUME_ATTRIBUTE);
+	return typeIs(raw, "number") ? math.clamp(raw, 0, 1) : 0.65;
+}
+
+function applySfxVolumes(): void {
+	const scale = readSfxScale();
+	for (const [key, ap] of playersByKey) {
+		if (ap.Parent !== undefined) {
+			ap.Volume = isMuted ? 0 : (baseVolumes.get(key) ?? 0.65) * scale;
+		}
+	}
+}
 
 let audioRoot: Folder | undefined;
 let outputNode: AudioDeviceOutput | undefined;
@@ -41,7 +57,7 @@ function init(): void {
 		ap.Name = `AP_${key}`;
 		const vol = spec.Volume ?? 0.65;
 		baseVolumes.set(key, vol);
-		ap.Volume = isMuted ? 0 : vol;
+		ap.Volume = isMuted ? 0 : vol * readSfxScale();
 		if (typeIs(spec.Asset, "string") && spec.Asset !== "") {
 			ap.Asset = spec.Asset;
 		}
@@ -55,15 +71,12 @@ function init(): void {
 
 		playersByKey.set(key, ap);
 	}
+	players.LocalPlayer?.GetAttributeChangedSignal(SETTING_SFX_VOLUME_ATTRIBUTE).Connect(applySfxVolumes);
 }
 
 function setMuted(muted: boolean): void {
 	isMuted = muted === true;
-	for (const [key, ap] of playersByKey) {
-		if (ap.Parent !== undefined) {
-			ap.Volume = isMuted ? 0 : (baseVolumes.get(key) ?? 0.65);
-		}
-	}
+	applySfxVolumes();
 }
 
 function play(key: string, pitchOverride?: number): void {

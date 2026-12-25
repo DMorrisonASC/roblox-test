@@ -115,7 +115,13 @@ export function ChunkyButton(scope: Fusion.Scope<typeof Fusion>, props: ChunkyBu
 					Image: UI_ASSETS[props.assetKey],
 					ImageColor3: variant === "PrimaryYellow" ? COLORS.textDark : COLORS.white,
 					ImageTransparency: contentTransparency,
+					ResampleMode: Enum.ResamplerMode.Default,
 					ScaleType: Enum.ScaleType.Fit,
+					[Fusion.Children]: [
+						Fusion.New(scope, "UIAspectRatioConstraint")({
+							AspectRatio: 1,
+						}),
+					],
 				})
 			: undefined;
 

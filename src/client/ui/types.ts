@@ -7,7 +7,7 @@ import type { PowerId } from "shared/dontSpillIt/powers";
 
 export type UiScreenId = "LobbyHud" | "GameplayHud" | "WinnersPodium";
 
-export type UiModalId = "None" | "MainMenu" | "Shop" | "Inventory" | "Fusion" | "Settings";
+export type UiModalId = "None" | "MainMenu" | "Shop" | "Inventory" | "Fusion" | "Settings" | "Quests";
 
 export type Rarity = "Common" | "Rare" | "Epic" | "Legendary";
 
@@ -37,6 +37,7 @@ export interface ShopItem {
 	readonly currency: CurrencyKind;
 	readonly quantityLabel: string;
 	readonly description: string;
+	readonly comingSoon?: boolean;
 }
 
 export interface InventoryItem {
@@ -49,6 +50,7 @@ export interface InventoryItem {
 	readonly quantity: number;
 	readonly category?: InventoryCategory;
 	readonly powerId?: PowerId;
+	readonly tokenId?: string;
 	readonly cosmeticCategory?: CosmeticEquipCategory;
 	readonly kindBadge?: string;
 }
@@ -62,8 +64,18 @@ export interface PlayerProfileSnapshot {
 	readonly UnlockedSoups?: Record<string, boolean>;
 	readonly UnlockedTrails?: Record<string, boolean>;
 	readonly UnlockedEmotes?: Record<string, boolean>;
+	readonly Achievements?: Record<string, boolean>;
 	readonly Wins?: number;
 	readonly Qualifications?: number;
+	readonly TournamentsCompleted?: number;
+}
+
+export interface LeaderboardRowEntry {
+	readonly userId: number;
+	readonly name: string;
+	readonly soup: number;
+	readonly qualified: boolean;
+	readonly eliminated: boolean;
 }
 
 export interface FusionRecipePreview {
@@ -72,6 +84,7 @@ export interface FusionRecipePreview {
 	readonly outputName: string;
 	readonly outputRarity: Rarity;
 	readonly outputAssetKey: import("shared/uiAssets").UiAssetKey;
+	readonly successPercent?: number;
 }
 
 export interface WinnerEntry {

@@ -55,6 +55,10 @@ export const OBS_HAMMER_PRESS_PREFIX = "OBS_HammerPress";
 export const OBS_STOVE_BURNER_PREFIX = "OBS_StoveBurner";
 export const OBS_SAUCE_PUDDLE_PREFIX = "OBS_SaucePuddle";
 export const OBS_BANANA_PEEL_PREFIX = "OBS_BananaPeel";
+export const OBS_SWEEP_ROTOR_PREFIX = "SweepRotor";
+export const OBS_IMPELLER_PREFIX = "Impeller";
+export const OBS_PISTON_PREFIX = "Piston";
+export const OBS_IMPELLER_CAP_NAME = "Drum_002";
 
 // Child part names and attributes read on obstacle models/parts inside
 // ServerStorage.Maps.GiantKitchen.Obstacles.
@@ -139,7 +143,14 @@ export const SET_TOURNAMENT_QUEUED_REMOTE_NAME = "SetTournamentQueued";
 // confirmation (and surface real loading or failure feedback) without reusing
 // the fire-and-forget queue toggle RemoteEvent.
 export const REQUEST_PLAY_ENTRY_REMOTE_NAME = "RequestPlayEntry";
+export const SHOP_PURCHASE_REMOTE_NAME = "ShopPurchase";
+export const FUSE_ITEMS_REMOTE_NAME = "FuseItems";
+export const CLAIM_DAILY_REWARD_REMOTE_NAME = "ClaimDailyReward";
+export const GET_SHOP_INVENTORY_REMOTE_NAME = "GetShopInventory";
+export const SHOP_INVENTORY_UPDATED_REMOTE_NAME = "ShopInventoryUpdated";
 
+export const SETTING_MUSIC_VOLUME_ATTRIBUTE = "SettingMusicVolume";
+export const SETTING_SFX_VOLUME_ATTRIBUTE = "SettingSfxVolume";
 export const SETTING_CAMERA_SHAKE_ATTRIBUTE = "SettingCameraShake";
 export const SETTING_UI_ANIMATIONS_ATTRIBUTE = "SettingUiAnimations";
 export const SETTING_GRAPHICS_QUALITY_ATTRIBUTE = "SettingGraphicsQuality";
@@ -165,6 +176,15 @@ export const GAMEPLAY_INPUT_SWITCH_HAND_ACTION_NAME = "SwitchHandAction";
 export const GAME_STATE_CHANGED_REMOTE_NAME = "GameStateChanged";
 export const MAP_VOTE_UPDATE_REMOTE_NAME = "MapVoteUpdate";
 export const CAST_VOTE_REMOTE_NAME = "CastVote";
+export const MAP_PREVIEWS_FOLDER_NAME = "MapPreviews";
+export const MAP_VOTE_STATE_JSON_ATTRIBUTE = "MapVoteStateJson";
+export const SELECTED_MAP_ID_ATTRIBUTE = "SelectedMapId";
+export const SELECTED_MAP_TITLE_ATTRIBUTE = "SelectedMapTitle";
+export const PLAYER_VOTED_MAP_ATTRIBUTE = "VotedMapId";
+export const PREVIEW_RADIUS_ATTRIBUTE = "PreviewRadius";
+export const PREVIEW_EXTENT_X_ATTRIBUTE = "PreviewExtentX";
+export const PREVIEW_EXTENT_Y_ATTRIBUTE = "PreviewExtentY";
+export const PREVIEW_EXTENT_Z_ATTRIBUTE = "PreviewExtentZ";
 export const SOUP_UPDATE_REMOTE_NAME = "SoupUpdate";
 export const COMBAT_ACTION_REMOTE_NAME = "CombatAction";
 export const SMITE_HIT_ACTION_NAME = "SmiteHit";
@@ -286,5 +306,7 @@ export const ROOT_ATTACHMENT_NAME = "GangBeastsRootAtt";
 export const MOMENTUM_VELOCITY_NAME = "GangBeastsMomentumVel";
 export const TURN_ALIGNMENT_NAME = "GangBeastsTurnAlign";
 export const RECOVERY_ALIGNMENT_NAME = "GangBeastsRecoverAlign";
+
+export const SOUP_STYLE_ID_ATTRIBUTE = "SoupStyleId";
 
 export const ADMIN_POWER_ACTION_REMOTE_NAME = "AdminPowerAction";

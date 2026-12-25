@@ -134,7 +134,7 @@ function createPodiumColumn(
 					Fusion.New(scope, "ImageLabel")({
 						AnchorPoint: new Vector2(0.5, 0.5),
 						Position: UDim2.fromScale(0.5, 0.5),
-						Size: UDim2.fromOffset(tier.avatarSize * 0.52, tier.avatarSize * 0.52),
+						Size: UDim2.fromOffset(math.floor(tier.avatarSize * 0.52), math.floor(tier.avatarSize * 0.52)),
 						BackgroundTransparency: 1,
 						Image: UI_ASSETS.players,
 						Visible: Fusion.Computed(scope, (use) => use(avatarUrl).size() === 0),
@@ -357,6 +357,7 @@ export function WinnersPodiumScreen(scope: Fusion.Scope<typeof Fusion>, store: U
 						layoutOrder: 1,
 						uiAnimations: uiAnims,
 						onActivated: () => {
+							store.returnToLobby();
 							store.setTournamentQueued(true);
 							store.openScreen("LobbyHud");
 						},
@@ -368,6 +369,7 @@ export function WinnersPodiumScreen(scope: Fusion.Scope<typeof Fusion>, store: U
 						layoutOrder: 2,
 						uiAnimations: uiAnims,
 						onActivated: () => {
+							store.returnToLobby();
 							store.setTournamentQueued(false);
 							store.openScreen("LobbyHud");
 						},

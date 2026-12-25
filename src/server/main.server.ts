@@ -13,19 +13,29 @@ import { AdminService } from "server/adminService";
 import { EconomyService } from "server/economyService";
 import { LobbyAttractionService } from "server/lobbyAttractionService";
 import { startMapLifecycleBridge } from "server/mapLifecycleBridge";
+import { MapPreviewService } from "server/mapPreviewService";
 import { RoundService } from "server/roundService";
+import { ShopService } from "server/shopService";
+import { SoupManager } from "server/dontSpillIt/soupManager";
 import { TournamentQueueService } from "server/tournamentQueueService";
 import { TrampolineService } from "server/trampolineService";
 
 logInfo("server up");
 assert(DONT_SPILL_IT_REMOTE_ENSURE_RESULT.ensured > 0, "DontSpillIt remotes were not ensured before startup");
 PlayerDataManager.init();
+PlayerDataManager.setOnCosmeticEquipped((player, category) => {
+	if (category === "Bowl" || category === "Soup") {
+		SoupManager.RefreshBowlCosmetics(player);
+	}
+});
 EconomyService.start();
+ShopService.start();
 ActivityTracker.Start();
 PowerManager.Start();
 RoundService.start();
 AdminService.start(RoundService, PowerTests);
 TrampolineService.start();
 LobbyAttractionService.start();
+MapPreviewService.start();
 const mapLifecycleBridge = startMapLifecycleBridge(RoundService);
 TournamentQueueService.start(mapLifecycleBridge);

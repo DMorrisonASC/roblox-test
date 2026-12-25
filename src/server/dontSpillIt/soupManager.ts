@@ -82,6 +82,7 @@ export interface SoupManagerApi {
 	) => [BasePart | undefined, CFrame | undefined, boolean];
 	RemoveBowl: (player: Player) => void;
 	AttachBowl: (player: Player) => void;
+	RefreshBowlCosmetics: (player: Player) => void;
 	SetSoupHand: (player: Player, handSide: string) => boolean;
 	ResetPlayer: (player: Player, startCFrame: CFrame) => void;
 	ClearPlayer: (player: Player) => void;
@@ -262,6 +263,17 @@ function AttachBowl(player: Player): void {
 	const liqModel = createLiquidVisualModel(bowlRoot, soupStyle);
 	liqModel.Parent = char;
 	updateLiquidVisual(liqModel, bowlRoot.CFrame, curSoup, 0, 0, 0, 0, 0, 0, 0.1);
+}
+
+// Rebuilds the player's equipped bowl and liquid visual in place when they
+// swap BowlSkin or SoupStyle mid-round without resetting soup percentage or
+// hand preference.
+function RefreshBowlCosmetics(player: Player): void {
+	const char = player.Character;
+	if (char === undefined) return;
+	const existingBowl = char.FindFirstChild("SoupBowl");
+	if (existingBowl === undefined) return;
+	SoupManager.AttachBowl(player);
 }
 
 // Safely switch soup-carrying hand without duplicating/dropping the bowl or
@@ -688,6 +700,7 @@ export const SoupManager: SoupManagerApi = {
 	GetHandAndPalmCFrame,
 	RemoveBowl,
 	AttachBowl,
+	RefreshBowlCosmetics,
 	SetSoupHand,
 	ResetPlayer,
 	ClearPlayer,

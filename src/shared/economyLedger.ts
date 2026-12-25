@@ -16,18 +16,34 @@
 // powers, and cosmetics exist. Award and spend reasons are separate unions so
 // a future purchase path cannot accidentally be called with an earn reason (or
 // vice versa) without an explicit cast and server-side validation.
-export type CoinAwardReason = "Placeholder.RoundWin" | "Placeholder.RoundFinish" | "Placeholder.AdminGrant";
-export type CoinSpendReason = "Placeholder.PowerPurchase" | "Placeholder.CosmeticPurchase";
+export type CoinAwardReason =
+	| "Placeholder.RoundWin"
+	| "Placeholder.RoundFinish"
+	| "Placeholder.AdminGrant"
+	| "Placeholder.DailyReward"
+	| "Placeholder.FusionRefund";
+export type CoinSpendReason =
+	| "Placeholder.PowerPurchase"
+	| "Placeholder.CosmeticPurchase"
+	| "Placeholder.ChestPurchase";
 export type EconomyReason = CoinAwardReason | CoinSpendReason;
 
 export function isCoinAwardReason(value: unknown): value is CoinAwardReason {
 	return (
-		value === "Placeholder.RoundWin" || value === "Placeholder.RoundFinish" || value === "Placeholder.AdminGrant"
+		value === "Placeholder.RoundWin" ||
+		value === "Placeholder.RoundFinish" ||
+		value === "Placeholder.AdminGrant" ||
+		value === "Placeholder.DailyReward" ||
+		value === "Placeholder.FusionRefund"
 	);
 }
 
 export function isCoinSpendReason(value: unknown): value is CoinSpendReason {
-	return value === "Placeholder.PowerPurchase" || value === "Placeholder.CosmeticPurchase";
+	return (
+		value === "Placeholder.PowerPurchase" ||
+		value === "Placeholder.CosmeticPurchase" ||
+		value === "Placeholder.ChestPurchase"
+	);
 }
 
 // Stable DataStore schema version. Keep the production store name unchanged:
