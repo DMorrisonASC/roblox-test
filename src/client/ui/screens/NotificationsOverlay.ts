@@ -11,9 +11,15 @@ import { UI_ASSETS } from "shared/uiAssets";
 // Screen 09 — Notifications & Confirmation Popup Overlay (Figma 8:597 & 8:669).
 // Hosted in DontSpillItOverlayGui above all screens/modals:
 // - Top-center Toast Stack renders up to 3 semantic toasts without blocking clicks
-//   to underlying screens.
+//   to underlying screens. During active gameplay it collapses to the latest
+//   toast only and moves to the upper-left edge so checkpoint/respawn banners
+//   never sit over the racer and crosshair. The Figma top-center stack still
+//   serves lobby, voting, results, and modal states.
 // - Confirmation Popup renders a dimmed scrim + centered 540x275 uniform-scaled
 //   modal whenever confirmDialog is active.
+const GAMEPLAY_TOAST_SIDE_MARGIN = 16;
+const GAMEPLAY_TOAST_TOP_FRACTION = 0.3;
+
 export function NotificationsOverlay(scope: Fusion.Scope<typeof Fusion>, store: UiStore): Frame {
 	const uiAnims = store.settings.uiAnimations;
 	const confirmVisible = Fusion.Computed(scope, (use) => use(store.confirmDialog) !== undefined);
@@ -25,11 +31,22 @@ export function NotificationsOverlay(scope: Fusion.Scope<typeof Fusion>, store: 
 	const cancelLabel = Fusion.Computed(scope, (use) => use(store.confirmDialog)?.cancelLabel ?? "Cancel");
 	const confirmLabel = Fusion.Computed(scope, (use) => use(store.confirmDialog)?.confirmLabel ?? "Confirm");
 
+	const compactGameplayToasts = Fusion.Computed(scope, (use) => {
+		return use(store.activeModal) === "None" && use(store.activeScreen) === "GameplayHud";
+	});
+
 	const toastMap = Fusion.Computed(scope, (use) => {
 		const map = new Map<number, { order: number; toast: ToastMessage }>();
-		use(store.toasts).forEach((toast, idx) => {
-			map.set(toast.id, { order: idx + 1, toast });
-		});
+		const toasts = use(store.toasts);
+		const compact = use(compactGameplayToasts);
+		// Gameplay checkpoints and respawn warnings can arrive in the same
+		// second. Showing only the latest keeps the racer and center view clear
+		// while the older toast's lifetime still expires normally.
+		const firstIndex = compact ? math.max(0, toasts.size() - 1) : 0;
+		for (let idx = firstIndex; idx < toasts.size(); idx++) {
+			const toast = toasts[idx];
+			map.set(toast.id, { order: idx - firstIndex + 1, toast });
+		}
 		return map;
 	});
 
@@ -61,8 +78,15 @@ export function NotificationsOverlay(scope: Fusion.Scope<typeof Fusion>, store: 
 		"Frame",
 	)({
 		Name: "ToastNotificationsStack",
-		AnchorPoint: new Vector2(0.5, 0),
-		Position: Fusion.Computed(scope, (use) => new UDim2(0.5, 0, 0, use(toastStackY))),
+		AnchorPoint: Fusion.Computed(scope, (use) =>
+			use(compactGameplayToasts) ? new Vector2(0, 0) : new Vector2(0.5, 0),
+		),
+		Position: Fusion.Computed(scope, (use) => {
+			if (use(compactGameplayToasts)) {
+				return new UDim2(0, GAMEPLAY_TOAST_SIDE_MARGIN, GAMEPLAY_TOAST_TOP_FRACTION, 0);
+			}
+			return new UDim2(0.5, 0, 0, use(toastStackY));
+		}),
 		Size: UDim2.fromOffset(464, 240),
 		BackgroundTransparency: 1,
 		ZIndex: 30,
