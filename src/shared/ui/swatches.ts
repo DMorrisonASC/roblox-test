@@ -1,3 +1,4 @@
+import { illustrate } from "shared/ui/illustrations";
 import { colorForPower, Rarity } from "shared/shopConfig";
 import { chunkyDarkTheme } from "shared/ui/theme";
 
@@ -14,7 +15,7 @@ const RIM_FRACTION = 0.08;
 const MIN_RIM_PIXELS = 1;
 const CORNER_FRACTION = 0.28;
 const MIN_CORNER_PIXELS = 4;
-const HIGHLIGHT_TRANSPARENCY = 0.68;
+const HIGHLIGHT_TRANSPARENCY = 0.9;
 const COIN_RIM_COLOR = Color3.fromRGB(154, 100, 20);
 const COIN_STAMP_COLOR = Color3.fromRGB(214, 157, 46);
 const COIN_SHINE_COLOR = Color3.fromRGB(255, 248, 210);
@@ -103,6 +104,12 @@ export function createPowerToken(options: PowerTokenOptions): PowerToken {
 	highlight.Parent = core;
 	fullRoundCorner(highlight);
 
+	// A silhouette inside the token distinguishes items even when their
+	// catalogue colours are close. Update the existing mark on selection so
+	// the detail view and Fusion slots never retain the previous item's icon.
+	// Draw at token scale instead of relying on a font's optional symbol
+	// coverage. Small Fusion tokens and large detail art share the same shapes.
+	let shown: string | undefined;
 	const setPower = (powerId: string | undefined, rarity: Rarity): void => {
 		const fill =
 			powerId !== undefined ? (colorForPower(powerId) ?? theme.colors.rarity[rarity]) : theme.colors.textDisabled;
@@ -111,6 +118,13 @@ export function createPowerToken(options: PowerTokenOptions): PowerToken {
 		// enclosing card. The highlight stays soft: at card size a hard white
 		// specular reads as a separate dot rather than a sheen.
 		frame.BackgroundColor3 = scaleColor(fill, 0.62);
+		if (shown !== powerId) {
+			shown = powerId;
+			core.FindFirstChild("Illustration")?.Destroy();
+			if (powerId !== undefined) {
+				illustrate(core, powerId, math.floor(options.size * 0.72), options.zIndex + 3, fill);
+			}
+		}
 		core.BackgroundColor3 = fill;
 	};
 	setPower(options.powerId, options.rarity);

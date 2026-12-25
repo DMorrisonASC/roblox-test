@@ -20,8 +20,8 @@ export interface Spacing {
 	readonly xl: number;
 }
 
-// Placeholder. The sheet uses GothamMedium everywhere except the rail card
-// titles, which use GothamBlack as poster lettering.
+// GothamMedium keeps compact descriptions legible. Headings and rail
+// titles use a heavier weight from the same family.
 export const FONT = Enum.Font.GothamMedium;
 export const RAIL_FONT = Enum.Font.GothamBlack;
 

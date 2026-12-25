@@ -7,14 +7,14 @@ import { chunkyDarkTheme } from "shared/ui/theme";
 // than rail cards: the face is inset by the same depth as the native UIShadow
 // offset, so the shadow stays within the control's own layout cell. Deriving
 // the inset from the elevation table keeps the face and the UIShadow offset
-// in step when the table is retuned; with a 3 px outline, half the stroke
-// still eats into the visible strip (6 - 3/2), and below D = 2X the outline
+// in step when the table is retuned. Half of each centred stroke
+// still eats into the visible strip. Without that allowance the outline
 // would swallow the shadow and make the control read flat.
 
 const CHUNKY_THEME = chunkyDarkTheme();
 export const CHUNKY_CONTROL_DEPTH = ELEVATION_LEVELS.control.offset.X.Offset;
-export const CHUNKY_CONTROL_STROKE = 3;
-export const CHUNKY_CONTROL_CORNER = 10;
+export const CHUNKY_CONTROL_STROKE = 2;
+export const CHUNKY_CONTROL_CORNER = 12;
 export const CHUNKY_CONTROL_OUTLINE = CHUNKY_THEME.colors.outline;
 export const CHUNKY_FACE_NAME = "Face";
 
@@ -77,7 +77,7 @@ export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptio
 
 	const faceStroke = new Instance("UIStroke");
 	faceStroke.Color = CHUNKY_CONTROL_OUTLINE;
-	faceStroke.Thickness = stroke;
+	faceStroke.Thickness = math.min(CHUNKY_CONTROL_DEPTH, stroke);
 	faceStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 	faceStroke.Parent = face;
 
@@ -89,9 +89,9 @@ export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptio
 	const highlight = new Instance("Frame");
 	highlight.Name = "Highlight";
 	highlight.Position = new UDim2(0.07, 0, 0.065, 0);
-	highlight.Size = new UDim2(0.86, 0, 0.18, 0);
+	highlight.Size = new UDim2(0.86, 0, 0.06, 0);
 	highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255);
-	highlight.BackgroundTransparency = 0.82;
+	highlight.BackgroundTransparency = 0.9;
 	highlight.BorderSizePixel = 0;
 	highlight.ZIndex = face.ZIndex + 1;
 	highlight.Parent = face;

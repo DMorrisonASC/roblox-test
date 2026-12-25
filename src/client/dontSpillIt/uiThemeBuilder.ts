@@ -5,9 +5,7 @@
 // ModuleScript. The Studio source required `ReplicatedStorage.DontSpillIt.SoupBuilder`
 // at runtime; in the roblox-ts tree `SoupBuilder` lives in the shared source
 // module so the preview and the live bowl/liquid presentation keep using one
-// geometry builder. Every size, position, color, gradient rotation, z-index,
-// and string is carried over unchanged so the HUD and menu silhouettes match
-// the Studio UI without an art-asset dependency.
+// geometry builder. Palette and control depth follow the shared arcade kit.
 
 import { createHollowBowlModel, createLiquidVisualModel, updateLiquidVisual } from "shared/dontSpillIt/soupBuilder";
 import { FONT, RAIL_FONT } from "shared/ui/scale";
@@ -22,7 +20,7 @@ import { chunkyDarkTheme } from "shared/ui/theme";
 const CHUNKY = chunkyDarkTheme();
 const DARK_OUTLINE = CHUNKY.colors.outline;
 const DEEP_MAROON = CHUNKY.paint.panel.color;
-const CREAM_RIM = Color3.fromRGB(232, 234, 244);
+const CREAM_RIM = Color3.fromRGB(255, 243, 209);
 const DARK_SLATE_TOP = CHUNKY.paint.panel.color;
 const DARK_SLATE_BOT = CHUNKY.paint.trough.color;
 const DARK_WARM_TOP = CHUNKY.paint.card.color;
@@ -34,8 +32,8 @@ const RED_TOP = Color3.fromRGB(240, 84, 84);
 const RED_BOT = CHUNKY.colors.red;
 const YELLOW_TOP = Color3.fromRGB(252, 204, 90);
 const YELLOW_BOT = CHUNKY.colors.gold;
-const GREEN_TOP = Color3.fromRGB(66, 198, 136);
-const GREEN_BOT = CHUNKY.colors.green;
+const GREEN_TOP = Color3.fromRGB(26, 181, 126);
+const GREEN_BOT = Color3.fromRGB(10, 136, 106);
 const PURPLE_TOP = Color3.fromRGB(186, 140, 255);
 const PURPLE_BOT = CHUNKY.colors.violet;
 const BLUE_TOP = Color3.fromRGB(84, 162, 240);
@@ -75,7 +73,11 @@ function AddCorner(inst: Instance, px?: number): UICorner {
 
 function AddStroke(inst: Instance, thickness?: number, color?: Color3, mode?: Enum.ApplyStrokeMode): UIStroke {
 	const s = new Instance("UIStroke");
-	s.Thickness = thickness ?? 3;
+	// Borders define a silhouette against the course. Nested plates share
+	// that silhouette and use surface contrast instead of another heavy rim.
+	const ink = color === undefined || color === DARK_OUTLINE;
+	s.Thickness = math.min(thickness ?? 1, ink ? 3 : 2);
+	s.Transparency = ink ? 0.04 : 0.14;
 	s.Color = color ?? DARK_OUTLINE;
 	s.ApplyStrokeMode = mode ?? Enum.ApplyStrokeMode.Border;
 	s.LineJoinMode = Enum.LineJoinMode.Round;
@@ -108,10 +110,10 @@ function AddGloss(parent: Instance, heightScale?: number, transparency?: number,
 	const gloss = new Instance("Frame");
 	gloss.Name = "Gloss";
 	gloss.BackgroundColor3 = Color3.fromRGB(255, 255, 255);
-	gloss.BackgroundTransparency = math.clamp(transparency ?? 0.72, 0.62, 0.86);
+	gloss.BackgroundTransparency = math.clamp((transparency ?? 0.72) + 0.17, 0.88, 0.96);
 	gloss.BorderSizePixel = 0;
 	gloss.Position = new UDim2(0.07, 0, 0.065, 0);
-	gloss.Size = new UDim2(0.86, 0, math.clamp(heightScale ?? 0.36, 0.18, 0.42), 0);
+	gloss.Size = new UDim2(0.86, 0, math.clamp((heightScale ?? 0.36) / 5, 0.04, 0.09), 0);
 	gloss.ZIndex = parentZIndex(parent, 1);
 	gloss.Parent = parent;
 	AddCorner(gloss, math.max(2, (cornerPx ?? 10) - 4));
@@ -138,10 +140,18 @@ function MakeText(
 	l.Text = text;
 	const resolvedTextSize = textSize ?? 20;
 	// Every ported HUD call passed the old rounded display face. Route those
-	// through the shared Chunky typography table (heavy Gotham for headings,
+	// through the shared Chunky typography table (bold Gotham for headings,
 	// medium Gotham below the heading threshold) while preserving any caller
 	// that explicitly requests another Roblox face.
-	l.Font = font === undefined || font === Enum.Font.FredokaOne ? (resolvedTextSize >= 16 ? RAIL_FONT : FONT) : font;
+	const logo = parent.Name === "DontSpillItLogo";
+	l.Font =
+		font === undefined || font === Enum.Font.FredokaOne
+			? logo
+				? Enum.Font.FredokaOne
+				: resolvedTextSize >= 16
+					? RAIL_FONT
+					: FONT
+			: font;
 	l.TextSize = resolvedTextSize;
 	l.TextColor3 = color ?? Color3.fromRGB(255, 255, 255);
 	l.TextXAlignment = xAlign ?? Enum.TextXAlignment.Center;
@@ -151,7 +161,9 @@ function MakeText(
 	const resolvedStrokeThick = strokeThick ?? 0;
 	if (resolvedStrokeThick > 0) {
 		const st = new Instance("UIStroke");
-		st.Thickness = resolvedStrokeThick;
+		const overWorld = logo;
+		st.Thickness = math.min(resolvedStrokeThick, overWorld ? 3 : resolvedTextSize >= 30 ? 2 : 1);
+		st.Transparency = overWorld ? 0 : resolvedTextSize >= 30 ? 0.22 : 0.66;
 		st.Color = strokeColor ?? DARK_OUTLINE;
 		st.LineJoinMode = Enum.LineJoinMode.Round;
 		st.Parent = l;

@@ -10,6 +10,7 @@ const HOVER_TWEEN = new TweenInfo(0.1, Enum.EasingStyle.Quad, Enum.EasingDirecti
 const PRESS_TWEEN = new TweenInfo(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out);
 const RETURN_TWEEN = new TweenInfo(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out);
 
+const guiService = game.GetService("GuiService");
 const tweenService = game.GetService("TweenService");
 
 // The caller must set AutoButtonColor = false; the engine's own pressed tint
@@ -21,14 +22,66 @@ export function attachPressFeedback(button: GuiButton): UIScale {
 	scale.Scale = REST_SCALE;
 	scale.Parent = button;
 
-	const tweenTo = (target: number, info: TweenInfo) => {
-		tweenService.Create(scale, info, { Scale: target }).Play();
+	// Touch may synthesize MouseEnter without a matching MouseLeave. Only
+	// retain hover for a pointer, and keep keyboard/gamepad focus independent.
+	const input = game.GetService("UserInputService");
+	let hovered = false;
+	let focused = false;
+	let down = false;
+	let target = REST_SCALE;
+	const refresh = () => {
+		const nextScale = down ? PRESS_SCALE : focused || hovered ? HOVER_SCALE : REST_SCALE;
+		if (nextScale === target) return;
+		target = nextScale;
+		if (guiService.ReducedMotionEnabled) {
+			scale.Scale = REST_SCALE;
+			return;
+		}
+		const info = down ? PRESS_TWEEN : nextScale === REST_SCALE ? RETURN_TWEEN : HOVER_TWEEN;
+		tweenService.Create(scale, info, { Scale: nextScale }).Play();
 	};
-
-	button.MouseEnter.Connect(() => tweenTo(HOVER_SCALE, HOVER_TWEEN));
-	button.MouseLeave.Connect(() => tweenTo(REST_SCALE, RETURN_TWEEN));
-	button.MouseButton1Down.Connect(() => tweenTo(PRESS_SCALE, PRESS_TWEEN));
-	button.MouseButton1Up.Connect(() => tweenTo(HOVER_SCALE, RETURN_TWEEN));
-
+	button.MouseEnter.Connect(() => {
+		hovered = input.PreferredInput === Enum.PreferredInput.KeyboardAndMouse;
+		refresh();
+	});
+	button.MouseLeave.Connect(() => {
+		hovered = false;
+		down = false;
+		refresh();
+	});
+	button.SelectionGained.Connect(() => {
+		focused = true;
+		refresh();
+	});
+	button.SelectionLost.Connect(() => {
+		focused = false;
+		down = false;
+		refresh();
+	});
+	button.MouseButton1Down.Connect(() => {
+		down = true;
+		refresh();
+	});
+	button.MouseButton1Up.Connect(() => {
+		down = false;
+		if (input.PreferredInput !== Enum.PreferredInput.KeyboardAndMouse) hovered = false;
+		refresh();
+	});
 	return scale;
+}
+
+// Position is local to the centred sheet. Preserve its scale, layout and
+// hit targets on a resize. Hiding is immediate so the next phase can take
+// focus without waiting for an exit animation.
+export function attachPanelReveal(panel: Frame, visibility: Frame = panel): void {
+	const home = panel.Position;
+	let motion: Tween | undefined;
+	visibility.GetPropertyChangedSignal("Visible").Connect(() => {
+		motion?.Cancel();
+		panel.Position = home;
+		if (!visibility.Visible || guiService.ReducedMotionEnabled) return;
+		panel.Position = home.add(UDim2.fromOffset(0, 10));
+		motion = tweenService.Create(panel, RETURN_TWEEN, { Position: home });
+		motion.Play();
+	});
 }

@@ -13,7 +13,10 @@ const TEXT_OUTLINE_COLOR = Color3.fromRGB(0, 0, 0);
 export function outlineText(text: TextLabel | TextButton, thickness = TEXT_OUTLINE_THICKNESS): UIStroke {
 	const stroke = new Instance("UIStroke");
 	stroke.Color = TEXT_OUTLINE_COLOR;
-	stroke.Thickness = thickness;
+	// Keep the stroke object for callers that change selection state, but
+	// avoid filling the counters of small letters with a second dark outline.
+	stroke.Thickness = math.min(thickness, 1);
+	stroke.Transparency = 0.74;
 	stroke.Parent = text;
 	return stroke;
 }

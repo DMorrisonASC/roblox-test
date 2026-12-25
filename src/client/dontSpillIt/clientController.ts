@@ -29,6 +29,8 @@
 // because they had no observable effect.
 
 import { AudioController } from "client/dontSpillIt/audioController";
+import { CharacterSoundController } from "client/dontSpillIt/characterSoundController";
+import { PhaseMusicController } from "client/dontSpillIt/phaseMusicController";
 import { CameraController } from "client/dontSpillIt/cameraController";
 import { CharacterCarryAnimator } from "client/dontSpillIt/characterCarryAnimator";
 import { GangBeastsController } from "client/dontSpillIt/gangBeastsController";
@@ -148,6 +150,13 @@ export function startDontSpillItClient(): void {
 	// was required after CameraController started in the source; module imports
 	// are evaluated at load time, while Start still runs in this exact order.
 	AudioController.init();
+	// Phase music starts after the event-audio root exists so its runtime Sound
+	// clones live alongside the rest of the client audio under SoundService.
+	PhaseMusicController.Start();
+	// Character sounds own the per-character footstep clones and the all-client
+	// successful-slap cue; start them after the shared audio setup and before the
+	// per-frame visual controllers begin.
+	CharacterSoundController.Start();
 	SoupVisualController.Start();
 	CharacterCarryAnimator.Start();
 	GangBeastsController.Start();
@@ -228,10 +237,6 @@ export function startDontSpillItClient(): void {
 		},
 		OnToggleMute: (muted) => {
 			AudioController.setMuted(muted);
-		},
-		OnPlayPressed: () => {
-			AudioController.play("VoteClick", 1.15);
-			if (locker !== undefined) locker.Close();
 		},
 		OnUIClick: () => {
 			AudioController.play("VoteClick");
@@ -459,10 +464,7 @@ export function startDontSpillItClient(): void {
 		uiApi.PushToast(msg, kind);
 		if (kind === "Checkpoint") {
 			AudioController.play("Checkpoint");
-			const [startIndex] = string.find(msg, "Checkpoint");
-			if (startIndex !== undefined) {
-				uiApi.ShowMilestoneBanner("CHECKPOINT REACHED!", Color3.fromRGB(255, 224, 56));
-			}
+			uiApi.ShowMilestoneBanner("CHECKPOINT REACHED!", Color3.fromRGB(255, 224, 56));
 		}
 	});
 

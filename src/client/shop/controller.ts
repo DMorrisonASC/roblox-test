@@ -1,6 +1,14 @@
-import { IN_KITCHEN_ATTRIBUTE } from "shared/constants";
+import {
+	IN_KITCHEN_ATTRIBUTE,
+	HUD_MODAL_ATTRIBUTE,
+	LOCKER_OPEN_ATTRIBUTE,
+	SHEET_OPEN_ATTRIBUTE,
+} from "shared/constants";
 import { buildChunkyButton, ChunkyButton } from "shared/ui/chunky-button";
 import { getSheetScreenGui } from "shared/ui/layers";
+import { attachPanelReveal } from "shared/ui/press";
+import { shadowOf } from "shared/ui/chunky-chrome";
+import { chunkyDarkTheme } from "shared/ui/theme";
 import { SPACING } from "shared/ui/scale";
 import { logInfo } from "shared/logger";
 import { buildInventoryPanel } from "client/shop/inventoryPanel";
@@ -11,32 +19,27 @@ type PanelId = "shop" | "inventory" | "none";
 interface RailTabSpec {
 	readonly id: "shop" | "inventory";
 	readonly title: string;
-	readonly iconGlyph: string;
 	readonly color: Color3;
 	readonly shadow: Color3;
 }
 
-// Placeholder. Rail identity colours from the shipped Chunky Arcade store:
-// STORE is red and INVENTORY is blue. The shadows are hand-picked darker
-// shades of each face so the three-value ladder holds.
+const colors = chunkyDarkTheme().colors;
 const RAIL_TABS: Array<RailTabSpec> = [
 	{
 		id: "shop",
 		title: "STORE",
-		iconGlyph: "$",
-		color: Color3.fromRGB(232, 68, 68),
-		shadow: Color3.fromRGB(170, 34, 34),
+		color: colors.red,
+		shadow: shadowOf(colors.red),
 	},
 	{
 		id: "inventory",
 		title: "INVENTORY",
-		iconGlyph: "I",
-		color: Color3.fromRGB(64, 140, 240),
-		shadow: Color3.fromRGB(26, 82, 160),
+		color: colors.blue,
+		shadow: shadowOf(colors.blue),
 	},
 ];
 
-const RAIL_TAB_SIZE = UDim2.fromOffset(84, 84);
+const RAIL_TAB_SIZE = UDim2.fromOffset(94, 80);
 const RAIL_INSET = SPACING.sm;
 const RAIL_GAP = SPACING.sm;
 const RAIL_Z_INDEX = 4;
@@ -44,6 +47,23 @@ const RAIL_Z_INDEX = 4;
 export function startShopUi(): void {
 	const sheetGui = getSheetScreenGui();
 	const localPlayer = game.GetService("Players").LocalPlayer;
+	const playerGui = localPlayer.WaitForChild("PlayerGui");
+	const input = game.GetService("UserInputService");
+	const focus = game.GetService("GuiService");
+	let renderConnection: RBXScriptConnection | undefined;
+
+	const shade = new Instance("TextButton");
+	shade.Name = "DismissSheet";
+	shade.Text = "";
+	shade.Selectable = false;
+	shade.AutoButtonColor = false;
+	shade.BackgroundColor3 = colors.shadow;
+	shade.BackgroundTransparency = 0.36;
+	shade.BorderSizePixel = 0;
+	shade.Size = UDim2.fromScale(1, 1);
+	shade.Visible = false;
+	shade.ZIndex = 1;
+	shade.Parent = sheetGui;
 
 	let storePanel: StorePanelHandle | undefined;
 	let inventoryFrame: Frame | undefined;
@@ -57,7 +77,16 @@ export function startShopUi(): void {
 		// refreshShopVisibility calls setOpen("none"), and this guard makes
 		// any late callback agree with that hidden state.
 		const resolvedTarget = shopVisible ? target : "none";
+		const previous = open;
 		open = resolvedTarget;
+		shade.Visible = open !== "none";
+		playerGui.SetAttribute(SHEET_OPEN_ATTRIBUTE, shade.Visible);
+		if (open === "shop" && renderConnection === undefined) {
+			renderConnection = game.GetService("RunService").RenderStepped.Connect((dt) => storePanel?.update(dt));
+		} else if (open !== "shop" && renderConnection !== undefined) {
+			renderConnection.Disconnect();
+			renderConnection = undefined;
+		}
 		if (storePanel !== undefined) {
 			storePanel.frame.Visible = resolvedTarget === "shop";
 		}
@@ -65,9 +94,18 @@ export function startShopUi(): void {
 			inventoryFrame.Visible = resolvedTarget === "inventory";
 		}
 		for (const [id, button] of railButtons) {
-			// Selection is depth, not colour: the open tab is drawn pressed
-			// while the other keeps its visible shadow strip.
+			// A gold rim and pressed face identify the current sheet.
 			button.setRaised(open !== id);
+		}
+		fitRail();
+		if (input.PreferredInput === Enum.PreferredInput.Gamepad && previous !== open) {
+			const panel = open === "shop" ? storePanel?.frame : inventoryFrame;
+			const close = panel?.FindFirstChild("Close", true);
+			if (open !== "none" && close?.IsA("GuiButton")) {
+				focus.SelectedObject = close;
+			} else if (shopVisible) {
+				focus.SelectedObject = railButtons.get(previous)?.root;
+			}
 		}
 	}
 
@@ -80,6 +118,11 @@ export function startShopUi(): void {
 
 	storePanel = buildStorePanel(sheetGui, () => setOpen("none"));
 	inventoryFrame = buildInventoryPanel(sheetGui, () => setOpen("none"));
+	attachPanelReveal(storePanel.frame);
+	attachPanelReveal(inventoryFrame);
+	storePanel.frame.ZIndex = 2;
+	inventoryFrame.ZIndex = 2;
+	shade.Activated.Connect(() => setOpen("none"));
 
 	const rail = new Instance("Frame");
 	rail.Name = "PanelTabs";
@@ -103,13 +146,31 @@ export function startShopUi(): void {
 	railLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left;
 	railLayout.Parent = rail;
 
+	// A centred sheet reserves a gutter on each side. Scale the entire rail
+	// to its own gutter so its hit targets cannot cover the prize list when
+	// DeviceSafeInsets take space from both sides of a landscape phone.
+	const railScale = new Instance("UIScale");
+	railScale.Parent = rail;
+	function fitRail(): void {
+		const portrait = sheetGui.AbsoluteSize.Y > sheetGui.AbsoluteSize.X;
+		railLayout.FillDirection = portrait ? Enum.FillDirection.Horizontal : Enum.FillDirection.Vertical;
+		rail.AnchorPoint = portrait ? new Vector2(0.5, 1) : new Vector2(0, 0.5);
+		rail.Position = portrait ? new UDim2(0.5, 0, 1, -4) : UDim2.fromScale(0, 0.5);
+		const gutter = (sheetGui.AbsoluteSize.X * 0.085) / (RAIL_TAB_SIZE.X.Offset + RAIL_INSET);
+		railScale.Scale = portrait
+			? math.min(1, sheetGui.AbsoluteSize.Y / 766)
+			: math.min(1, open === "none" ? math.max(0.8, gutter) : gutter);
+	}
+	const resized = sheetGui.GetPropertyChangedSignal("AbsoluteSize").Connect(fitRail);
+	rail.Destroying.Connect(() => resized.Disconnect());
+	fitRail();
+
 	for (let index = 0; index < RAIL_TABS.size(); index++) {
 		const tab = RAIL_TABS[index];
 		const button = buildChunkyButton({
 			name: `${tab.title}Tab`,
 			size: RAIL_TAB_SIZE,
 			title: tab.title,
-			iconGlyph: tab.iconGlyph,
 			color: tab.color,
 			shadowColor: tab.shadow,
 			layoutOrder: index + 1,
@@ -120,22 +181,13 @@ export function startShopUi(): void {
 		railButtons.set(tab.id, button);
 	}
 
-	warn("[Shop] rail tab icons are placeholder glyphs until tab art assets are imported");
-
-	// The retired RoundService used to replicate `RoundPhase` ("Playing"), but
-	// the ported DontSpillIt stack is now authoritative: it puts a player on
-	// the active course with IN_KITCHEN_ATTRIBUTE true and clears it when
-	// sendToLobby returns them. Gating on that player attribute therefore
-	// hides both rail and any open sheet while the player is in active play
-	// (countdown/round, plus the brief deployed/results limbo before return)
-	// and brings the rail back as soon as they return to lobby, even while
-	// the tournament round continues for everyone else. AFK lobby players
-	// keep the shop because their InKitchen flag is false. Reading the
-	// replicated attribute also covers a client that joins mid-round already
-	// deployed, since initial replication supplies the current value before
-	// the first refresh below runs.
+	// A lobby spectator can use the shop. Mandatory HUD surfaces take
+	// priority even before the deployment attribute reaches this client.
 	function refreshShopVisibility(): void {
-		const visible = localPlayer.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true;
+		const visible =
+			localPlayer.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true &&
+			playerGui.GetAttribute(HUD_MODAL_ATTRIBUTE) !== true &&
+			playerGui.GetAttribute(LOCKER_OPEN_ATTRIBUTE) !== true;
 		if (visible === shopVisible) {
 			return;
 		}
@@ -147,17 +199,19 @@ export function startShopUi(): void {
 	}
 
 	const kitchenChanged = localPlayer.GetAttributeChangedSignal(IN_KITCHEN_ATTRIBUTE).Connect(refreshShopVisibility);
-	refreshShopVisibility();
-
-	const runService = game.GetService("RunService");
-	const renderConnection = runService.RenderStepped.Connect((dt) => {
-		if (shopVisible && storePanel !== undefined) {
-			storePanel.update(dt);
-		}
+	const hudChanged = playerGui.GetAttributeChangedSignal(HUD_MODAL_ATTRIBUTE).Connect(refreshShopVisibility);
+	const lockerChanged = playerGui.GetAttributeChangedSignal(LOCKER_OPEN_ATTRIBUTE).Connect(refreshShopVisibility);
+	const back = input.InputBegan.Connect((key) => {
+		if (open !== "none" && key.KeyCode === Enum.KeyCode.ButtonB) setOpen("none");
 	});
+	refreshShopVisibility();
 	sheetGui.Destroying.Connect(() => {
 		kitchenChanged.Disconnect();
-		renderConnection.Disconnect();
+		hudChanged.Disconnect();
+		lockerChanged.Disconnect();
+		back.Disconnect();
+		renderConnection?.Disconnect();
+		playerGui.SetAttribute(SHEET_OPEN_ATTRIBUTE, undefined);
 	});
 
 	// Start with every sheet closed, and keep them closed whenever the player

@@ -17,14 +17,18 @@ import {
 	DONT_SPILL_IT_FOLDER_NAME,
 	DONT_SPILL_IT_REMOTES_FOLDER_NAME,
 	EQUIP_COSMETIC_REMOTE_NAME,
+	HUD_MODAL_ATTRIBUTE,
+	LOCKER_OPEN_ATTRIBUTE,
 	EQUIPPED_BOWL_SKIN_ATTRIBUTE,
 	EQUIPPED_EMOTE_ATTRIBUTE,
 	EQUIPPED_SOUP_STYLE_ATTRIBUTE,
 	EQUIPPED_TRAIL_ATTRIBUTE,
 } from "shared/constants";
 import { CosmeticsCatalog } from "shared/dontSpillIt/cosmeticsCatalog";
+import { addTextSizeConstraint } from "shared/ui/text";
+import { applyElevation } from "shared/ui/shadow";
 import { Theme } from "client/dontSpillIt/uiThemeBuilder";
-import { attachPressFeedback } from "shared/ui/press";
+import { attachPanelReveal, attachPressFeedback } from "shared/ui/press";
 
 const players = game.GetService("Players");
 const runService = game.GetService("RunService");
@@ -91,6 +95,7 @@ interface LockerCatalogItem {
 
 interface CategoryButton {
 	readonly btn: TextButton;
+	readonly icon: Frame;
 	readonly stroke: UIStroke;
 	readonly grad: UIGradient;
 	readonly label: TextLabel;
@@ -180,7 +185,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	const player = players.LocalPlayer;
 	const playerGui = player.WaitForChild("PlayerGui");
 	const hud = playerGui.WaitForChild("DontSpillItHUD", 10);
-	if (hud === undefined) return undefined;
+	if (!hud?.IsA("ScreenGui")) return undefined;
 
 	for (const oldName of ["LockerOpenBtn", "LockerModal", "CosmeticsBackdrop"]) {
 		const old = hud.FindFirstChild(oldName);
@@ -195,27 +200,32 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	backdrop.BackgroundTransparency = 0.42;
 	backdrop.Visible = false;
 	backdrop.ZIndex = 40;
+	backdrop.Active = true;
 	backdrop.Parent = hud;
 
-	// Outer pink-coral-to-purple framed Cosmetics window (exact 1:1 silhouette!)
+	// The preview, grid and category tabs scale as a single illustration.
 	const outerBorder = new Instance("Frame");
 	outerBorder.Name = "LockerModal";
 	outerBorder.AnchorPoint = new Vector2(0.5, 0.5);
-	outerBorder.Position = new UDim2(0.5, 0, 0.52, 0);
+	outerBorder.Position = new UDim2(0.5, 0, 0.5, 10);
 	outerBorder.Size = new UDim2(0, 710, 0, 446);
 	outerBorder.BackgroundColor3 = Theme.PANEL;
 	outerBorder.ZIndex = 42;
 	outerBorder.Parent = backdrop;
 	Theme.AddCorner(outerBorder, 26);
 	Theme.AddStroke(outerBorder, 4.5, Theme.DARK_OUTLINE);
-	Theme.AddGradient(outerBorder, Theme.PANEL, Theme.TROUGH, 125);
+	Theme.AddGradient(outerBorder, Theme.CARD, Theme.PANEL, 125);
 
-	// Deep dark plum-indigo interior panel
+	applyElevation(outerBorder, "overlay");
+	attachPanelReveal(outerBorder, backdrop);
+	const fit = new Instance("UIScale");
+	fit.Parent = outerBorder;
+
 	const modal = new Instance("Frame");
 	modal.Name = "InnerPanel";
 	modal.AnchorPoint = new Vector2(0.5, 0.5);
 	modal.Position = new UDim2(0.5, 0, 0.5, 0);
-	modal.Size = new UDim2(1, -12, 1, -12);
+	modal.Size = new UDim2(1, -4, 1, -4);
 	modal.BackgroundColor3 = Theme.PANEL;
 	modal.ZIndex = 43;
 	modal.Parent = outerBorder;
@@ -226,7 +236,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	// This is a static title, not a tab or button. The saturated red glossy
 	// pill made it read as the primary action and pulled attention away from
 	// the real category buttons and EQUIP control, so it now uses the same
-	// matte charcoal heading face as the admin and store panels. The gold
+	// matte slate heading face as the admin and store panels. The gold
 	// badge icon keeps the locker's identity without implying a click target.
 	const headerPill = new Instance("Frame");
 	headerPill.Name = "CosmeticsHeader";
@@ -239,7 +249,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	Theme.AddStroke(headerPill, 4, Theme.DARK_OUTLINE);
 	Theme.AddGradient(headerPill, Theme.CARD, Theme.PANEL, 90);
 
-	// Golden badge icon inside red header
+	// Gold badge inside the locker header
 	const hdrBadge = new Instance("Frame");
 	hdrBadge.Position = new UDim2(0, 10, 0.5, -18);
 	hdrBadge.Size = new UDim2(0, 36, 0, 36);
@@ -481,7 +491,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 
 	let previewCamRef: Camera | undefined;
 	let previewAngle = 0;
-	runService.RenderStepped.Connect((dt) => {
+	const rotate = (dt: number) => {
 		if (backdrop.Visible && previewCamRef !== undefined && previewCamRef.Parent !== undefined) {
 			previewAngle += dt * 0.65;
 			const r = 3.25;
@@ -490,6 +500,32 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 				new Vector3(0, 0.44, 0),
 			);
 		}
+	};
+	let spinning: RBXScriptConnection | undefined;
+	let resized: RBXScriptConnection | undefined;
+	const input = game.GetService("UserInputService");
+	const focus = game.GetService("GuiService");
+	backdrop.GetPropertyChangedSignal("Visible").Connect(() => {
+		playerGui.SetAttribute(LOCKER_OPEN_ATTRIBUTE, backdrop.Visible);
+		spinning?.Disconnect();
+		spinning = backdrop.Visible ? runService.RenderStepped.Connect(rotate) : undefined;
+		if (input.PreferredInput === Enum.PreferredInput.Gamepad && backdrop.Visible) focus.SelectedObject = closeBtn;
+	});
+	const priority = playerGui.GetAttributeChangedSignal(HUD_MODAL_ATTRIBUTE).Connect(() => {
+		if (playerGui.GetAttribute(HUD_MODAL_ATTRIBUTE) === true) backdrop.Visible = false;
+	});
+	const back = input.InputBegan.Connect((key) => {
+		if (backdrop.Visible && key.KeyCode === Enum.KeyCode.ButtonB) {
+			backdrop.Visible = false;
+			onClosed?.();
+		}
+	});
+	backdrop.Destroying.Connect(() => {
+		resized?.Disconnect();
+		priority.Disconnect();
+		back.Disconnect();
+		spinning?.Disconnect();
+		playerGui.SetAttribute(LOCKER_OPEN_ATTRIBUTE, undefined);
 	});
 
 	const renderPreview = (
@@ -499,7 +535,9 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 		unlocked: boolean,
 		equipped: boolean,
 	): void => {
-		for (const c of previewHolder.GetChildren()) c.Destroy();
+		for (const c of previewHolder.GetChildren()) {
+			if (!c.IsA("UIScale")) c.Destroy();
+		}
 		previewCamRef = undefined;
 		previewNameLbl.Text = item !== undefined ? item.Name : "";
 		previewHintLbl.Text = unlocked ? "" : item !== undefined ? item.UnlockHint : "Locked";
@@ -584,6 +622,9 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			);
 		}
 
+		equipBtn.Interactable = unlocked && !equipped;
+		equipBtn.Selectable = unlocked && !equipped;
+		equipLbl.TextColor3 = unlocked && !equipped ? Theme.TROUGH : Theme.TEXT_SECONDARY;
 		if (equipped) {
 			equipGrad.Color = new ColorSequence(Theme.GREEN_TOP, Theme.GREEN_BOT);
 			equipStroke.Color = Theme.DARK_OUTLINE;
@@ -602,6 +643,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 		}
 	};
 
+	const selectionRims = new Map<string, UIStroke>();
 	const render = (): void => {
 		const cat = CATEGORIES[currentCatIndex];
 		const prof = getProfile();
@@ -627,7 +669,9 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			info.label.TextColor3 = active ? Theme.DARK_OUTLINE : Theme.TEXT_SECONDARY;
 		}
 
-		// Clear & rebuild 3-column item grid
+		// Preserve focus on an existing tile after an equipment/profile update.
+		selectionRims.clear();
+		const focusedTile = focus.SelectedObject?.Parent === gridScroll ? focus.SelectedObject.Name : undefined;
 		for (const c of gridScroll.GetChildren()) {
 			if (c.IsA("TextButton")) c.Destroy();
 		}
@@ -648,13 +692,10 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			slot.AutoButtonColor = false;
 			slot.ZIndex = 45;
 			slot.Parent = gridScroll;
+			if (slot.Name === focusedTile && backdrop.Visible) focus.SelectedObject = slot;
 			Theme.AddCorner(slot, 14);
-			Theme.AddStroke(slot, selected ? 4 : 2, selected ? Theme.GOLD : Theme.BORDER);
-			if (selected) {
-				Theme.AddGradient(slot, Theme.DARK_OUTLINE, Theme.DARK_OUTLINE, 90);
-			} else {
-				Theme.AddGradient(slot, Theme.PANEL, Theme.TROUGH, 90);
-			}
+			selectionRims.set(itemId, Theme.AddStroke(slot, selected ? 4 : 2, selected ? Theme.GOLD : Theme.BORDER));
+			Theme.AddGradient(slot, Theme.PANEL, Theme.TROUGH, 90);
 			// Item tiles are selectable controls: the gloss strip and press
 			// scale separate them from the matte category frame and preview
 			// art, so a tile reads as something the player can pick.
@@ -759,8 +800,13 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			}
 
 			slot.Activated.Connect(() => {
+				if (selectedItemId === itemId) return;
 				selectedItemId = itemId;
-				render();
+				for (const [id, rim] of selectionRims) {
+					rim.Thickness = id === itemId ? 4 : 2;
+					rim.Color = id === itemId ? Theme.GOLD : Theme.BORDER;
+				}
+				renderPreview(cat, itemId, item, unlocked, equipped);
 			});
 		}
 
@@ -793,7 +839,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 		Theme.AddGloss(btn, 0.3, 0.8, 12);
 		attachPressFeedback(btn);
 
-		Theme.BuildIcon(btn, cat.id, 28, new UDim2(0, 10, 0.5, -14), 46);
+		const icon = Theme.BuildIcon(btn, cat.id, 28, new UDim2(0, 10, 0.5, -14), 46);
 		const lbl = Theme.MakeText(
 			btn,
 			cat.label,
@@ -813,8 +859,59 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 			selectedItemId = undefined;
 			render();
 		});
-		catButtons.push({ btn, stroke: st, grad: gr, label: lbl });
+		lbl.TextScaled = true;
+		lbl.TextWrapped = false;
+		addTextSizeConstraint(lbl, 12, 17);
+		catButtons.push({ btn, icon, stroke: st, grad: gr, label: lbl });
 	}
+
+	// Placeholder. Stack the categories, grid and preview on narrow displays.
+	// On short screens the scrollable grid gives up height before the actions.
+	const previewFit = new Instance("UIScale");
+	previewFit.Parent = previewHolder;
+	addTextSizeConstraint(previewNameLbl, 12, 20);
+	gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center;
+	const resize = () => {
+		const area = hud.AbsoluteSize;
+		if (area.X <= 40 || area.Y <= 72) return;
+		const stacked = area.X < 596 && area.Y > area.X;
+		const width = stacked ? 352 : 710;
+		const availableHeight = area.Y - 52;
+		fit.Scale = math.min(1.12, (area.X - 30) / width, availableHeight / (stacked ? 412 : 316));
+		const height = math.min(stacked ? 558 : 446, availableHeight / fit.Scale);
+		outerBorder.Size = UDim2.fromOffset(width, height);
+		const short = !stacked && height < 410;
+		sidebar.Size = stacked ? new UDim2(1, -24, 0, 70) : new UDim2(0, 148, 1, -60);
+		sidebar.Position = UDim2.fromOffset(12, 44);
+		sideLayout.FillDirection = stacked ? Enum.FillDirection.Horizontal : Enum.FillDirection.Vertical;
+		sideLayout.Padding = new UDim(0, 6);
+		sidePad.PaddingTop = new UDim(0, 7);
+		for (const tab of catButtons) {
+			tab.btn.Size = stacked ? UDim2.fromOffset(71, 56) : new UDim2(1, 0, 0, 56);
+			tab.icon.Visible = !stacked;
+			tab.label.Position = UDim2.fromOffset(stacked ? 3 : 43, 0);
+			tab.label.Size = new UDim2(1, stacked ? -6 : -47, 1, 0);
+			tab.label.TextXAlignment = stacked ? Enum.TextXAlignment.Center : Enum.TextXAlignment.Left;
+		}
+		gridScroll.Position = stacked ? UDim2.fromOffset(12, 124) : UDim2.fromOffset(174, 44);
+		gridScroll.Size = stacked ? new UDim2(1, -24, 1, -284) : new UDim2(0, 306, 1, -60);
+		previewPane.Position = stacked ? new UDim2(0, 12, 1, -150) : UDim2.fromOffset(492, 44);
+		previewPane.Size = stacked ? new UDim2(1, -24, 0, 138) : new UDim2(0, 194, 1, -60);
+		previewFit.Scale = stacked ? 0.7 : short ? 0.62 : 1;
+		previewHolder.Position = stacked ? UDim2.fromOffset(64, 69) : UDim2.fromScale(0.5, short ? 0.24 : 0.31);
+		glowCircle.Position = previewHolder.Position;
+		glowCircle.Size = UDim2.fromOffset(152 * previewFit.Scale, 152 * previewFit.Scale);
+		glowCircle.Visible = !stacked;
+		previewNameLbl.Size = new UDim2(1, stacked ? -144 : -16, 0, 28);
+		previewNameLbl.Position = new UDim2(0, stacked ? 134 : 8, 1, -133);
+		previewHintLbl.Size = new UDim2(1, stacked ? -144 : -16, 0, 34);
+		previewHintLbl.Position = new UDim2(0, stacked ? 134 : 8, 1, -104);
+		equipBtn.Position = new UDim2(0.5, stacked ? 62 : 0, 1, -10);
+		equipBtn.Size = new UDim2(1, stacked ? -146 : -24, 0, 56);
+		closeBtn.Size = UDim2.fromOffset(56, 56);
+	};
+	resized = hud.GetPropertyChangedSignal("AbsoluteSize").Connect(resize);
+	resize();
 
 	equipBtn.Activated.Connect(() => {
 		const cat = CATEGORIES[currentCatIndex];
@@ -832,6 +929,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 
 	const api: LockerApi = {
 		Open(catName?: string): void {
+			if (playerGui.GetAttribute(HUD_MODAL_ATTRIBUTE) === true) return;
 			if (catName !== undefined) {
 				for (let i = 0; i < CATEGORIES.size(); i++) {
 					if (CATEGORIES[i].id === catName) {
@@ -864,7 +962,6 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 		},
 	};
 
-	render();
 	activeApi = api;
 	return api;
 }

@@ -1,17 +1,16 @@
+import { SHEET_ACTION } from "shared/ui/layoutMetrics";
 import { attachPressFeedback } from "shared/ui/press";
 import { FONT, PANEL_TYPE, RAIL_FONT, SPACING } from "shared/ui/scale";
 import { applyElevation } from "shared/ui/shadow";
 import { outlineText } from "shared/ui/text";
 import { Theme } from "shared/ui/theme";
 
-// Placeholder. Inventory band heights. The fixed inventory sheet is exactly
-// 44 + 36 + 380 + 34 = 494 px, matching the shipped composition; the store
-// has its own 50 px header because that header carries the coin pill.
-export const PANEL_HEADER_HEIGHT = 44;
+// The inventory height is derived from these bands and the active view.
+export const PANEL_HEADER_HEIGHT = SHEET_ACTION + SPACING.md;
 export const PANEL_FOOTER_HEIGHT = 34;
 
 const PANEL_SIDE_PADDING = SPACING.md;
-const CLOSE_BUTTON_SIZE = 30;
+const CLOSE_BUTTON_SIZE = SHEET_ACTION;
 
 export interface PanelHeaderOptions {
 	readonly theme: Theme;
@@ -46,8 +45,8 @@ export function PanelHeader(options: PanelHeaderOptions): Frame {
 	heading.BackgroundTransparency = 1;
 	heading.BorderSizePixel = 0;
 	heading.Font = RAIL_FONT;
-	heading.TextSize = scale.h6.size;
-	heading.TextColor3 = theme.colors.textPrimary;
+	heading.TextSize = 26;
+	heading.TextColor3 = theme.colors.gold;
 	heading.TextXAlignment = Enum.TextXAlignment.Left;
 	heading.TextYAlignment = Enum.TextYAlignment.Center;
 	heading.Text = title;

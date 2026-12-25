@@ -37,6 +37,12 @@ export interface HazardSpillConfig {
 	readonly SaucePuddle: number;
 	readonly BananaPeel: number;
 	readonly StoveBurner: number;
+	// Placeholder. SpaceStation's native-Part moving assemblies were imported
+	// without hazard tuning attributes, so these defaults stand in until the
+	// course is playtested and balanced.
+	readonly SweepRotor: number;
+	readonly Impeller: number;
+	readonly Piston: number;
 }
 
 export interface DontSpillItConfigShape {
@@ -213,5 +219,8 @@ export const DontSpillItConfig: DontSpillItConfigShape = {
 		SaucePuddle: 6,
 		BananaPeel: 12,
 		StoveBurner: 18,
+		SweepRotor: 18,
+		Impeller: 16,
+		Piston: 22,
 	},
 };

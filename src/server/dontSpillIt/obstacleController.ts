@@ -3,7 +3,8 @@
 // every moving/hurting hazard inside the active map clone: rotating spatulas,
 // rolling cans, moving cutting boards, sliding knives, hammer presses, swinging
 // utensil pendulums, periodic stove burners, laser gates, sauce puddles, banana
-// peels, checkpoints, and the finish trigger. Every hazard hit routes through
+// peels, SpaceStation sweep rotors / impellers / piston pushers, checkpoints,
+// and the finish trigger. Every hazard hit routes through
 // SoupManager so spill amount, hazard cooldowns, and elimination all stay
 // server-authoritative in one owner, and knockback routes through
 // PhysicsCharacterManager when the character is in gameplay-physics mode.
@@ -45,13 +46,17 @@ import {
 	OBS_BURNER_FLAME_NAME,
 	OBS_BURNER_GLOW_NAME,
 	OBS_HAMMER_PRESS_PREFIX,
+	OBS_IMPELLER_CAP_NAME,
+	OBS_IMPELLER_PREFIX,
 	OBS_LASER_GATE_PREFIX,
 	OBS_MOVING_BOARD_PREFIX,
+	OBS_PISTON_PREFIX,
 	OBS_ROLLING_CAN_PREFIX,
 	OBS_ROTATING_SPATULA_PREFIX,
 	OBS_SAUCE_PUDDLE_PREFIX,
 	OBS_SLIDING_KNIFE_PREFIX,
 	OBS_STOVE_BURNER_PREFIX,
+	OBS_SWEEP_ROTOR_PREFIX,
 	OBS_SWINGING_HEAD_NAME,
 	OBS_SWINGING_HUB_NAME,
 	OBS_SWINGING_PREFIX,
@@ -81,6 +86,72 @@ interface PendulumPart {
 	part: BasePart;
 	relCF: CFrame;
 }
+
+interface ModelHazardPart {
+	part: BasePart;
+	relCF: CFrame;
+}
+
+interface RotatingModelHazard {
+	model: Model;
+	baseCF: CFrame;
+	parts: ModelHazardPart[];
+	axis: "X" | "Y";
+	spin: number;
+	dir: number;
+}
+
+interface PistonModelHazard {
+	model: Model;
+	baseCF: CFrame;
+	parts: ModelHazardPart[];
+	travel: number;
+	rate: number;
+	phase: number;
+	inwardSign: number;
+}
+
+interface ImpellerModelHazard {
+	model: Model;
+	baseCF: CFrame;
+	parts: ModelHazardPart[];
+	spin: number;
+	dir: number;
+	angle: number;
+	windDir: Vector3;
+	windPhase: number;
+	windOn: boolean;
+}
+
+// Placeholder. SpaceStation's Studio-authored moving assemblies are Models of
+// native Parts rather than the single trigger parts used by the older maps.
+// These defaults give the new obstacle families motion and knockback until the
+// course is playtested; per-model attributes named by the shared contract can
+// override them without adding another code branch per map.
+const SWEEP_ROTOR_DEFAULT_SPIN = 1.1;
+const IMPELLER_DEFAULT_SPIN = 2.4;
+const PISTON_DEFAULT_RATE = 4.2;
+const PISTON_DEFAULT_TRAVEL = 5.5;
+const PISTON_DEFAULT_PHASE_STEP = 0.75;
+
+// The fans are deliberately a timed set piece rather than a touch-only hazard:
+// while on they shove every eligible racer in the fan lane hard enough to slide
+// them across the deck and lift them over the low rails, then switch off for a
+// clear crossing window. Ten seconds on followed by ten seconds off is the
+// requested cadence; the model's Phase attribute can stagger individual fans
+// later without changing this interval.
+const IMPELLER_WIND_ON_SECONDS = 10;
+const IMPELLER_WIND_OFF_SECONDS = 10;
+const IMPELLER_WIND_CYCLE_SECONDS = IMPELLER_WIND_ON_SECONDS + IMPELLER_WIND_OFF_SECONDS;
+
+// Placeholder. Wind force, lift, and catch volume are first-pass tuning values;
+// the fan lane has to reach across the whole deck so a racer cannot simply hug
+// the far rail through the active window.
+const IMPELLER_WIND_SPEED = 50;
+const IMPELLER_WIND_LIFT_SPEED = 26;
+const IMPELLER_WIND_RANGE = 34;
+const IMPELLER_WIND_LANE_HALF_WIDTH = 7.5;
+const IMPELLER_WIND_VERTICAL_RANGE = 8;
 
 interface SpatulaEntry {
 	part: BasePart;
@@ -284,6 +355,25 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 	const bananaPeels: BasePart[] = [];
 	const pendulums: PendulumEntry[] = [];
 	const lasers: LaserEntry[] = [];
+	const sweepRotors: RotatingModelHazard[] = [];
+	const impellers: ImpellerModelHazard[] = [];
+	const pistons: PistonModelHazard[] = [];
+
+	const collectModelHazardParts = (model: Model): ModelHazardPart[] => {
+		const baseCF = model.GetPivot();
+		const parts: ModelHazardPart[] = [];
+		for (const descendant of model.GetDescendants()) {
+			if (!descendant.IsA("BasePart")) continue;
+			// SpaceStation was imported from Blender as native Parts with
+			// CanTouch=false everywhere, so a Touched connection on the arms,
+			// fan blades, or piston heads would never fire and no obstacle
+			// would spill. Enabling touch on the active-map clone keeps the
+			// Studio template untouched and leaves old maps unchanged.
+			descendant.CanTouch = true;
+			parts.push({ part: descendant, relCF: baseCF.ToObjectSpace(descendant.CFrame) });
+		}
+		return parts;
+	};
 
 	if (obsFolder !== undefined) {
 		for (const obs of obsFolder.GetChildren()) {
@@ -305,6 +395,76 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 						axis: readStringAttribute(obs, SWING_AXIS_ATTRIBUTE, "X"),
 						maxRad: math.rad(readNumberAttribute(obs, SWING_MAX_DEG_ATTRIBUTE, 44)),
 						phase: readNumberAttribute(obs, SWING_PHASE_ATTRIBUTE, 0),
+					});
+				}
+			} else if (obs.IsA("Model") && hasPrefix(obs.Name, OBS_SWEEP_ROTOR_PREFIX)) {
+				const parts = collectModelHazardParts(obs);
+				if (parts.size() > 0) {
+					sweepRotors.push({
+						model: obs,
+						baseCF: obs.GetPivot(),
+						parts,
+						axis: "Y",
+						spin: readNumberAttribute(obs, OBSTACLE_SPIN_ATTRIBUTE, SWEEP_ROTOR_DEFAULT_SPIN),
+						dir: readNumberAttribute(
+							obs,
+							OBSTACLE_SPIN_DIR_ATTRIBUTE,
+							sweepRotors.size() % 2 === 0 ? 1 : -1,
+						),
+					});
+				}
+			} else if (obs.IsA("Model") && hasPrefix(obs.Name, OBS_IMPELLER_PREFIX)) {
+				const parts = collectModelHazardParts(obs);
+				if (parts.size() > 0) {
+					const baseCF = obs.GetPivot();
+					// The neon cap sits on the fan's front face. SpaceStation
+					// mirrors the cap to the side facing the course, so its
+					// local-X sign tells the wind which way to blow across the
+					// deck instead of guessing a global direction that would
+					// pin racers into the near rail.
+					let capSign = 1;
+					const cap = obs.FindFirstChild(OBS_IMPELLER_CAP_NAME, true);
+					if (cap !== undefined && cap.IsA("BasePart")) {
+						const capOffset = baseCF.ToObjectSpace(cap.CFrame).Position.X;
+						if (capOffset < 0) capSign = -1;
+					}
+					const rawWindDir = baseCF.XVector.mul(capSign);
+					const flatWindDir = new Vector3(rawWindDir.X, 0, rawWindDir.Z);
+					const windDir = flatWindDir.Magnitude > 0.001 ? flatWindDir.Unit : new Vector3(1, 0, 0);
+					impellers.push({
+						model: obs,
+						baseCF,
+						parts,
+						spin: readNumberAttribute(obs, OBSTACLE_SPIN_ATTRIBUTE, IMPELLER_DEFAULT_SPIN),
+						dir: readNumberAttribute(obs, OBSTACLE_SPIN_DIR_ATTRIBUTE, 1),
+						angle: 0,
+						windDir,
+						windPhase: readNumberAttribute(obs, SWING_PHASE_ATTRIBUTE, 0),
+						windOn: false,
+					});
+				}
+			} else if (obs.IsA("Model") && hasPrefix(obs.Name, OBS_PISTON_PREFIX)) {
+				const parts = collectModelHazardParts(obs);
+				if (parts.size() > 0) {
+					// The assembled piston pose sits at its inward-most point.
+					// Averaging the part offsets tells us which local-X sign
+					// points into the course, so a piston mounted on the
+					// opposite wall retracts away from the path instead of
+					// through the wall and back into the player.
+					let sumX = 0;
+					for (const item of parts) sumX += item.relCF.Position.X;
+					pistons.push({
+						model: obs,
+						baseCF: obs.GetPivot(),
+						parts,
+						travel: readNumberAttribute(obs, OBSTACLE_AMP_ATTRIBUTE, PISTON_DEFAULT_TRAVEL),
+						rate: readNumberAttribute(obs, OBSTACLE_SPIN_ATTRIBUTE, PISTON_DEFAULT_RATE),
+						phase: readNumberAttribute(
+							obs,
+							SWING_PHASE_ATTRIBUTE,
+							pistons.size() * PISTON_DEFAULT_PHASE_STEP,
+						),
+						inwardSign: sumX >= 0 ? 1 : -1,
 					});
 				}
 			} else if (obs.IsA("BasePart")) {
@@ -407,6 +567,7 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 		upSpd: number,
 		cooldown: number,
 		extraCheck?: () => boolean,
+		hazardKey?: string,
 	): void => {
 		connections.push(
 			part.Touched.Connect((hit) => {
@@ -414,7 +575,16 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 				if (extraCheck !== undefined && !extraCheck()) return;
 				const hitInfo = getPlayerFromHit(hit);
 				if (hitInfo === undefined) return;
-				const spilled = SoupManager.SpillSoup(hitInfo.player, spillAmt, reason, part.Name, cooldown);
+				// Multi-part model hazards share one model key so one pass through
+				// a rotor or fan does not spill once per touching segment; the
+				// single-part hazards keep their part-name key.
+				const spilled = SoupManager.SpillSoup(
+					hitInfo.player,
+					spillAmt,
+					reason,
+					hazardKey ?? part.Name,
+					cooldown,
+				);
 				if (spilled) {
 					knockPlayer(hitInfo.player, hitInfo.character, part.Position, knockSpd, upSpd, reason);
 				}
@@ -477,6 +647,49 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 			1.1,
 		);
 	}
+	for (const rotor of sweepRotors) {
+		const spill = readNumberAttribute(
+			rotor.model,
+			OBSTACLE_HIT_SPILL_ATTRIBUTE,
+			DontSpillItConfig.HAZARD_SPILL.SweepRotor,
+		);
+		const reason = readStringAttribute(rotor.model, OBSTACLE_HIT_REASON_ATTRIBUTE, "Swept by a Sweep Rotor!");
+		const push = readNumberAttribute(rotor.model, OBSTACLE_HIT_PUSH_ATTRIBUTE, 28);
+		const lift = readNumberAttribute(rotor.model, OBSTACLE_HIT_LIFT_ATTRIBUTE, 16);
+		for (const item of rotor.parts) {
+			bindHitHazard(item.part, spill, reason, push, lift, 1.1, undefined, rotor.model.Name);
+		}
+	}
+	for (const impeller of impellers) {
+		const spill = readNumberAttribute(
+			impeller.model,
+			OBSTACLE_HIT_SPILL_ATTRIBUTE,
+			DontSpillItConfig.HAZARD_SPILL.Impeller,
+		);
+		const reason = readStringAttribute(
+			impeller.model,
+			OBSTACLE_HIT_REASON_ATTRIBUTE,
+			"Caught by a Ventilation Fan!",
+		);
+		const push = readNumberAttribute(impeller.model, OBSTACLE_HIT_PUSH_ATTRIBUTE, 22);
+		const lift = readNumberAttribute(impeller.model, OBSTACLE_HIT_LIFT_ATTRIBUTE, 14);
+		for (const item of impeller.parts) {
+			bindHitHazard(item.part, spill, reason, push, lift, 1.1, () => impeller.windOn, impeller.model.Name);
+		}
+	}
+	for (const piston of pistons) {
+		const spill = readNumberAttribute(
+			piston.model,
+			OBSTACLE_HIT_SPILL_ATTRIBUTE,
+			DontSpillItConfig.HAZARD_SPILL.Piston,
+		);
+		const reason = readStringAttribute(piston.model, OBSTACLE_HIT_REASON_ATTRIBUTE, "Punched by a Piston Pusher!");
+		const push = readNumberAttribute(piston.model, OBSTACLE_HIT_PUSH_ATTRIBUTE, 34);
+		const lift = readNumberAttribute(piston.model, OBSTACLE_HIT_LIFT_ATTRIBUTE, 16);
+		for (const item of piston.parts) {
+			bindHitHazard(item.part, spill, reason, push, lift, 1.2, undefined, piston.model.Name);
+		}
+	}
 	for (const peel of bananaPeels) {
 		connections.push(
 			peel.Touched.Connect((hit) => {
@@ -507,6 +720,11 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 	if (pathFolder !== undefined) {
 		for (const p of pathFolder.GetChildren()) {
 			if (p.IsA("BasePart") && hasPrefix(p.Name, CHECKPOINT_NAME_PREFIX)) {
+				// A fresh native-Part import can leave CanTouch=false, which
+				// would silently disable checkpoint registration. The active
+				// map clone is the right place to repair it: the template and
+				// the archived maps stay untouched.
+				p.CanTouch = true;
 				connections.push(
 					p.Touched.Connect((hit) => {
 						if (!running || sessionId !== activeSessionId) return;
@@ -528,6 +746,10 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 	// Finish Zone
 	const finishZone = sfFolder?.FindFirstChild(MAP_FINISH_ZONE_NAME);
 	if (finishZone !== undefined && finishZone.IsA("BasePart")) {
+		// Same import caveat as the hazards and checkpoints: SpaceStation's
+		// FinishZone arrived with CanTouch=false, so without this a racer could
+		// cross the finish line and never qualify.
+		finishZone.CanTouch = true;
 		connections.push(
 			finishZone.Touched.Connect((hit) => {
 				if (!running) return;
@@ -679,6 +901,47 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 				}
 			}
 
+			// 7c. SpaceStation native-Part moving hazard assemblies.
+			// Rotors turn around their model pivot's vertical axis, ventilation
+			// fans around their local X axis, and piston pushers slide along the
+			// local X sign that points into the course. Animating every part
+			// relative to one stored pivot keeps the multi-part geometry welded
+			// visually even though the Studio import left the parts separate.
+			for (const rotor of sweepRotors) {
+				const angle = elapsed * rotor.spin * spd * rotor.dir;
+				const rotCF = rotor.baseCF.mul(CFrame.Angles(0, angle, 0));
+				for (const item of rotor.parts) {
+					if (item.part.Parent !== undefined) {
+						item.part.CFrame = rotCF.mul(item.relCF);
+					}
+				}
+			}
+			for (const impeller of impellers) {
+				const cycle = (elapsed * spd + impeller.windPhase) % IMPELLER_WIND_CYCLE_SECONDS;
+				const on = cycle < IMPELLER_WIND_ON_SECONDS;
+				impeller.windOn = on;
+				if (!on) continue;
+				// Keep the accumulated angle across off windows so a fan resumes
+				// from where it stopped instead of jumping when it switches on.
+				impeller.angle += dt * impeller.spin * spd * impeller.dir;
+				const rotCF = impeller.baseCF.mul(CFrame.Angles(impeller.angle, 0, 0));
+				for (const item of impeller.parts) {
+					if (item.part.Parent !== undefined) {
+						item.part.CFrame = rotCF.mul(item.relCF);
+					}
+				}
+			}
+			for (const piston of pistons) {
+				const extension = 0.5 + 0.5 * math.sin(elapsed * piston.rate * spd + piston.phase);
+				const retract = piston.travel * (1 - extension);
+				const slideCF = piston.baseCF.mul(new CFrame(new Vector3(-piston.inwardSign * retract, 0, 0)));
+				for (const item of piston.parts) {
+					if (item.part.Parent !== undefined) {
+						item.part.CFrame = slideCF.mul(item.relCF);
+					}
+				}
+			}
+
 			// 8. Area Hazard Checks (Sauce Puddles & Hot Burners at 5 Hz)
 			hazardTick += dt;
 			if (hazardTick >= 0.2) {
@@ -693,6 +956,31 @@ function start(mapModel: Model | undefined, speedMult?: number, onPlayerQualifie
 					if (st === undefined || st.eliminated || st.qualified) continue;
 
 					const pos = rootPart.Position;
+					if (!IsImmune(player)) {
+						for (const impeller of impellers) {
+							if (!impeller.windOn) continue;
+							const rel = pos.sub(impeller.baseCF.Position);
+							const forward = rel.Dot(impeller.windDir);
+							if (forward < 0 || forward > IMPELLER_WIND_RANGE) continue;
+							const lateral = rel.Dot(impeller.baseCF.ZVector);
+							if (math.abs(lateral) > IMPELLER_WIND_LANE_HALF_WIDTH) continue;
+							const vertical = rel.Dot(impeller.baseCF.YVector);
+							if (math.abs(vertical) > IMPELLER_WIND_VERTICAL_RANGE) continue;
+							// The fan's wind is a continuous shove, not a touch
+							// event: setting horizontal velocity every hazard tick
+							// overwhelms walking speed and carries the character
+							// across the deck, while the lift target lets the
+							// gust clear the low side rails so a caught racer can
+							// actually fall instead of being pinned forever.
+							const vel = rootPart.AssemblyLinearVelocity;
+							rootPart.AssemblyLinearVelocity = new Vector3(
+								impeller.windDir.X * IMPELLER_WIND_SPEED,
+								math.max(vel.Y, IMPELLER_WIND_LIFT_SPEED),
+								impeller.windDir.Z * IMPELLER_WIND_SPEED,
+							);
+							break;
+						}
+					}
 					for (const pud of saucePuddles) {
 						const dx = math.abs(pos.X - pud.Position.X);
 						const dz = math.abs(pos.Z - pud.Position.Z);

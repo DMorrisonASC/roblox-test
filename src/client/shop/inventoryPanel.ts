@@ -1,3 +1,4 @@
+import { COMPACT_SHEET, SHEET_ACTION, WIDE_SHEET } from "shared/ui/layoutMetrics";
 import { addChunkyRing, applyChunkyChrome, ChunkyChrome, dimChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { buildChunkyPanel } from "shared/ui/chunky-panel";
 import { PANEL_FOOTER_HEIGHT, PANEL_HEADER_HEIGHT, PanelFooter, PanelHeader } from "shared/ui/panel";
@@ -7,7 +8,7 @@ import { createPowerToken, PowerToken } from "shared/ui/swatches";
 import { TAB_STRIP_HEIGHT, TabStrip } from "shared/ui/tabs";
 import { createLabel } from "shared/ui/text";
 import { chunkyDarkTheme } from "shared/ui/theme";
-import { applyPanelScale } from "shared/ui/ui-scale";
+import { applyPanelScale, onSheetLayout } from "shared/ui/ui-scale";
 import {
 	descriptionForPower,
 	FUSION_INPUT_COUNT,
@@ -19,22 +20,22 @@ import {
 	rarityOfPower,
 } from "shared/shopConfig";
 
-// Placeholder. Inventory geometry. The sheet is exactly 44 + 36 + 380 + 34 =
-// 494 px high on every screen and is drawn through one UIScale; the middle
-// row divides 72% / 28% minus half the 8 px gap, matching the shipped layout.
-const INVENTORY_WIDTH = 880;
-const INVENTORY_ROW_HEIGHT = 380;
-const INVENTORY_COLLECTION_FRACTION = 0.72;
+// Placeholder. Inventory geometry. The sheet combines header, tabs, collection and footer
+// under one UIScale. The middle
+// row divides into a gallery and a wider reading column, matching the shipped layout.
+const INVENTORY_WIDTH = WIDE_SHEET;
+const INVENTORY_ROW_HEIGHT = 344;
+const INVENTORY_COLLECTION_FRACTION = 0.67;
 const INVENTORY_GAP = SPACING.sm;
 const INVENTORY_PANEL_HEIGHT = PANEL_HEADER_HEIGHT + TAB_STRIP_HEIGHT + INVENTORY_ROW_HEIGHT + PANEL_FOOTER_HEIGHT;
-const INVENTORY_CARD_WIDTH = 84;
-const INVENTORY_CARD_HEIGHT = 86;
-const INVENTORY_TOKEN = 36;
-const INVENTORY_PREVIEW_HEIGHT = 96;
-const INVENTORY_PREVIEW_TOKEN = 56;
-const FUSION_ROW_HEIGHT = 34;
+const INVENTORY_CARD_WIDTH = 102;
+const INVENTORY_CARD_HEIGHT = 99;
+const INVENTORY_TOKEN = 46;
+const INVENTORY_PREVIEW_HEIGHT = 108;
+const INVENTORY_PREVIEW_TOKEN = 68;
+const FUSION_ROW_HEIGHT = SHEET_ACTION;
 const FUSION_TOKEN = 20;
-const FUSION_BUTTON_HEIGHT = 58;
+const FUSION_BUTTON_HEIGHT = SHEET_ACTION;
 const FUSION_Z_INDEX = 5;
 const BAND_Z_INDEX = FUSION_Z_INDEX + 2;
 const CONTROL_Z_INDEX = FUSION_Z_INDEX + 3;
@@ -168,6 +169,27 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 		});
 	}
 
+	// Both tabs keep an independently scrollable collection. Stack the
+	// detail pane below it in narrow layouts so descriptions never compete with
+	// the gallery for a fraction of an already narrow display.
+	function fitCollection(layout: UIListLayout, items: ScrollingFrame, details: Frame): void {
+		onSheetLayout(panel.frame, (stacked) => {
+			const height = stacked ? 684 : INVENTORY_ROW_HEIGHT;
+			row.Size = new UDim2(1, 0, 0, height);
+			panel.frame.Size = UDim2.fromOffset(
+				stacked ? COMPACT_SHEET : INVENTORY_WIDTH,
+				INVENTORY_PANEL_HEIGHT + height - INVENTORY_ROW_HEIGHT,
+			);
+			layout.FillDirection = stacked ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal;
+			items.Size = stacked
+				? new UDim2(1, 0, 0, 330)
+				: new UDim2(INVENTORY_COLLECTION_FRACTION, -INVENTORY_GAP / 2, 1, 0);
+			details.Size = stacked
+				? new UDim2(1, 0, 1, -330 - INVENTORY_GAP)
+				: new UDim2(1 - INVENTORY_COLLECTION_FRACTION, -INVENTORY_GAP / 2, 1, 0);
+		});
+	}
+
 	function buildCollectionWell(view: Frame, name: string): ScrollingFrame {
 		const scroller = new Instance("ScrollingFrame");
 		scroller.Name = name;
@@ -236,6 +258,7 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 		detail.LayoutOrder = 2;
 		detail.ZIndex = BAND_Z_INDEX;
 		detail.Parent = view;
+		fitCollection(viewLayout, collection, detail);
 
 		const detailPadding = new Instance("UIPadding");
 		detailPadding.PaddingTop = new UDim(0, SPACING.sm);
@@ -368,6 +391,7 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 		facts.LayoutOrder = 2;
 		facts.ZIndex = BAND_Z_INDEX;
 		facts.Parent = view;
+		fitCollection(viewLayout, materials, facts);
 
 		const factsPadding = new Instance("UIPadding");
 		factsPadding.PaddingTop = new UDim(0, SPACING.sm);

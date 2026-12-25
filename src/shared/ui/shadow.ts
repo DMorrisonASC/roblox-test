@@ -39,26 +39,26 @@ export const ELEVATION_LEVELS: Record<Elevation, ElevationSpec> = {
 	control: {
 		enabled: true,
 		blurRadius: new UDim(0, 0),
-		offset: UDim2.fromOffset(6, 6),
+		offset: UDim2.fromOffset(3, 3),
 		spread: ZERO_SPREAD,
 		color: THEME_SHADOW,
-		transparency: 0,
+		transparency: 0.28,
 	},
 	rail: {
 		enabled: true,
 		blurRadius: new UDim(0, 0),
-		offset: UDim2.fromOffset(8, 8),
+		offset: UDim2.fromOffset(4, 4),
 		spread: ZERO_SPREAD,
 		color: THEME_SHADOW,
-		transparency: 0,
+		transparency: 0.28,
 	},
 	overlay: {
 		enabled: true,
 		blurRadius: new UDim(0, 16),
-		offset: UDim2.fromOffset(0, 10),
+		offset: UDim2.fromOffset(0, 6),
 		spread: ZERO_SPREAD,
 		color: THEME_SHADOW,
-		transparency: 0.3,
+		transparency: 0.54,
 	},
 };
 
