@@ -35,6 +35,7 @@ import { CameraController } from "client/dontSpillIt/cameraController";
 import { CharacterCarryAnimator } from "client/dontSpillIt/characterCarryAnimator";
 import { GangBeastsController } from "client/dontSpillIt/gangBeastsController";
 import { JumpWindVfxController } from "client/dontSpillIt/jumpWindVfxController";
+import * as LobbyTextureFallback from "client/dontSpillIt/lobbyTextureFallback";
 import { LobbyWaterController } from "client/dontSpillIt/lobbyWaterController";
 import { ReversalVfxController } from "client/dontSpillIt/reversalVfxController";
 import { ShieldVfxController } from "client/dontSpillIt/shieldVfxController";
@@ -163,6 +164,12 @@ export function startDontSpillItClient(): void {
 	GangBeastsController.Start();
 	CameraController.start();
 	LobbyWaterController.Start();
+	// The authored lobby package references texture assets owned by another
+	// account and not shared with this experience. Start the client-only
+	// EditableImage recovery after the lobby water system so it only touches
+	// MeshParts whose content fetch actually failed; the saved place and the
+	// server-authoritative gameplay state are untouched.
+	LobbyTextureFallback.Start();
 	// Pure presentation subscribers: read the replicated Shield and Super Speed
 	// facts plus the Slap, Smite, Bomb, per-jump Super Jump, and Reversal swap
 	// facts, then play the Studio-authored templates; they write no gameplay

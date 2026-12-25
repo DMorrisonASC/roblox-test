@@ -1,13 +1,14 @@
 // Client camera/lighting theme controller ported from the Studio-only
 // `StarterPlayerScripts.DontSpillIt.CameraController` ModuleScript. It owns the
-// transition between the lobby, Giant Kitchen, SpaceStation and Supermarket.
-// Capture the place's original daylight before applying the shared lobby and
-// kitchen light levels. Supermarket needs that original open-sky profile, and
-// leaving SpaceStation must always restore the authored sky and atmosphere.
+// transition between the lobby's daylight, the enclosed kitchen profile, the
+// dark SpaceStation theme, and the open-sky Supermarket profile. The lobby
+// snapshot is captured once before any theme is applied and restored before
+// leaving a themed map; without that restoration a starry sky or dim ambient
+// light could remain stranded in the lobby after a round.
 //
 // The palette values marked Placeholder. in the Studio source were matched by
-// eye to the modelled maps. The lobby reuses the kitchen's existing light
-// levels, while keeping its outdoor clock, atmosphere and colour effects.
+// eye to the modelled maps and are intentionally carried over unchanged here;
+// no gameplay or art redesign is part of this port.
 
 import { ACTIVE_MAP_THEME_ATTRIBUTE, IN_KITCHEN_ATTRIBUTE } from "shared/constants";
 
@@ -67,9 +68,7 @@ function getOrCreateKitchenColorCorrection(): ColorCorrectionEffect {
 }
 const kitchenColorCorrection = getOrCreateKitchenColorCorrection();
 
-// The first sync must also run for a lobby spawn. Starting this flag at
-// false would skip that transition until the player completed a round.
-let isKitchenActive: boolean | undefined;
+let isKitchenActive = false;
 let started = false;
 
 // The space map needs a dark starry sky, but Lighting holds the lobby's sky.
@@ -133,20 +132,6 @@ function setSpaceSky(on: boolean): void {
 	}
 }
 
-// Reflective surfaces in both the kitchen and lobby can clip to white in
-// the full sky light used by the supermarket. Keep these levels together so
-// the two scenes match on first spawn and on every return from a course.
-// This only affects illumination. Mesh and texture access still belongs to
-// the place, and a failed asset fetch cannot be corrected by a colour filter.
-function applyKitchenLightLevels(): void {
-	lighting.Brightness = 1.7;
-	lighting.EnvironmentDiffuseScale = 0.25;
-	lighting.EnvironmentSpecularScale = 0.25;
-	lighting.Ambient = Color3.fromRGB(98, 95, 96);
-	lighting.OutdoorAmbient = Color3.fromRGB(98, 95, 96);
-	lighting.ExposureCompensation = -0.35;
-}
-
 function applyLightingProfile(inKitchen: boolean): void {
 	const isSpace = inKitchen && replicatedStorage.GetAttribute(ACTIVE_MAP_THEME_ATTRIBUTE) === "Space";
 	setSpaceSky(isSpace);
@@ -165,14 +150,20 @@ function applyLightingProfile(inKitchen: boolean): void {
 		if (atmosphere !== undefined) atmosphere.Density = 0;
 		kitchenColorCorrection.Enabled = false;
 	} else if (inKitchen && replicatedStorage.GetAttribute(ACTIVE_MAP_THEME_ATTRIBUTE) !== "Supermarket") {
-		// Supermarket uses the saved daylight below. The Giant Kitchen is an
+		// The Supermarket is open to the sky, so it falls through to the lobby's
+		// daylight below instead of this indoor profile. The Giant Kitchen is an
 		// enclosed hall lit by its own warm lamps. The old open-sky profile
 		// (bright, blue ambient, full sky reflections) bleached its grey steel to
 		// white, so sky light is turned well down here.
 		// Placeholder. These values were matched by eye to the approved model
 		// renders.
-		applyKitchenLightLevels();
+		lighting.Brightness = 1.7;
+		lighting.EnvironmentDiffuseScale = 0.25;
+		lighting.EnvironmentSpecularScale = 0.25;
 		lighting.ClockTime = 14.0;
+		lighting.Ambient = Color3.fromRGB(98, 95, 96);
+		lighting.OutdoorAmbient = Color3.fromRGB(98, 95, 96);
+		lighting.ExposureCompensation = -0.35;
 		if (atmosphere !== undefined) atmosphere.Density = 0.15;
 		kitchenColorCorrection.TintColor = Color3.fromRGB(255, 252, 246);
 		kitchenColorCorrection.Saturation = 0.22;
@@ -180,18 +171,13 @@ function applyLightingProfile(inKitchen: boolean): void {
 		kitchenColorCorrection.Brightness = 0.0;
 		kitchenColorCorrection.Enabled = toyboxCC === undefined;
 	} else {
-		if (inKitchen) {
-			// Only Supermarket reaches this branch while on a course.
-			lighting.Brightness = lobbyLighting.Brightness;
-			lighting.Ambient = lobbyLighting.Ambient;
-			lighting.OutdoorAmbient = lobbyLighting.OutdoorAmbient;
-			lighting.ExposureCompensation = lobbyLighting.ExposureCompensation;
-			lighting.EnvironmentDiffuseScale = lobbyLighting.EnvironmentDiffuseScale;
-			lighting.EnvironmentSpecularScale = lobbyLighting.EnvironmentSpecularScale;
-		} else {
-			applyKitchenLightLevels();
-		}
+		lighting.Brightness = lobbyLighting.Brightness;
 		lighting.ClockTime = lobbyLighting.ClockTime;
+		lighting.Ambient = lobbyLighting.Ambient;
+		lighting.OutdoorAmbient = lobbyLighting.OutdoorAmbient;
+		lighting.ExposureCompensation = lobbyLighting.ExposureCompensation;
+		lighting.EnvironmentDiffuseScale = lobbyLighting.EnvironmentDiffuseScale;
+		lighting.EnvironmentSpecularScale = lobbyLighting.EnvironmentSpecularScale;
 		if (atmosphere !== undefined) atmosphere.Density = lobbyLighting.AtmDensity;
 		kitchenColorCorrection.Enabled = false;
 	}
