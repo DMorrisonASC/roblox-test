@@ -1,3 +1,4 @@
+import { COMPACT_SHEET, SHEET_ACTION, WIDE_SHEET } from "shared/ui/layoutMetrics";
 import { addChunkyRing, applyChunkyChrome, ChunkyChrome, dimChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { buildChunkyPanel } from "shared/ui/chunky-panel";
 import { PANEL_FOOTER_HEIGHT, PANEL_HEADER_HEIGHT, PanelFooter, PanelHeader } from "shared/ui/panel";
@@ -22,7 +23,7 @@ import {
 // Placeholder. Inventory geometry. The sheet combines header, tabs, collection and footer
 // under one UIScale. The middle
 // row divides into a gallery and a wider reading column, matching the shipped layout.
-const INVENTORY_WIDTH = 880;
+const INVENTORY_WIDTH = WIDE_SHEET;
 const INVENTORY_ROW_HEIGHT = 344;
 const INVENTORY_COLLECTION_FRACTION = 0.67;
 const INVENTORY_GAP = SPACING.sm;
@@ -32,9 +33,9 @@ const INVENTORY_CARD_HEIGHT = 99;
 const INVENTORY_TOKEN = 46;
 const INVENTORY_PREVIEW_HEIGHT = 108;
 const INVENTORY_PREVIEW_TOKEN = 68;
-const FUSION_ROW_HEIGHT = 34;
+const FUSION_ROW_HEIGHT = SHEET_ACTION;
 const FUSION_TOKEN = 20;
-const FUSION_BUTTON_HEIGHT = 58;
+const FUSION_BUTTON_HEIGHT = SHEET_ACTION;
 const FUSION_Z_INDEX = 5;
 const BAND_Z_INDEX = FUSION_Z_INDEX + 2;
 const CONTROL_Z_INDEX = FUSION_Z_INDEX + 3;
@@ -169,21 +170,21 @@ export function buildInventoryPanel(parent: Instance, onClose: () => void): Fram
 	}
 
 	// Both tabs keep an independently scrollable collection. Stack the
-	// detail pane below it in portrait so descriptions never compete with
+	// detail pane below it in narrow layouts so descriptions never compete with
 	// the gallery for a fraction of an already narrow display.
 	function fitCollection(layout: UIListLayout, items: ScrollingFrame, details: Frame): void {
-		onSheetLayout(panel.frame, (portrait) => {
-			const height = portrait ? 684 : INVENTORY_ROW_HEIGHT;
+		onSheetLayout(panel.frame, (stacked) => {
+			const height = stacked ? 684 : INVENTORY_ROW_HEIGHT;
 			row.Size = new UDim2(1, 0, 0, height);
 			panel.frame.Size = UDim2.fromOffset(
-				portrait ? 478 : INVENTORY_WIDTH,
+				stacked ? COMPACT_SHEET : INVENTORY_WIDTH,
 				INVENTORY_PANEL_HEIGHT + height - INVENTORY_ROW_HEIGHT,
 			);
-			layout.FillDirection = portrait ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal;
-			items.Size = portrait
+			layout.FillDirection = stacked ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal;
+			items.Size = stacked
 				? new UDim2(1, 0, 0, 330)
 				: new UDim2(INVENTORY_COLLECTION_FRACTION, -INVENTORY_GAP / 2, 1, 0);
-			details.Size = portrait
+			details.Size = stacked
 				? new UDim2(1, 0, 1, -330 - INVENTORY_GAP)
 				: new UDim2(1 - INVENTORY_COLLECTION_FRACTION, -INVENTORY_GAP / 2, 1, 0);
 		});

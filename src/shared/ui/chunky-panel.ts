@@ -2,13 +2,13 @@ import { applyElevation } from "shared/ui/shadow";
 import { chunkyDarkTheme } from "shared/ui/theme";
 
 // Placeholder. Panel geometry. A panel is a surface, not a control: one face,
-// one slim seam, one corner radius, and a native UIShadow child attached
+// one ink border, one corner radius, and a native UIShadow child attached
 // by the shared elevation helper. There is still no sibling shadow plate: an
 // offset plate inside an auto-sized container makes the container measure the
 // overhang and leaves a sliver, while a UIShadow moves and resizes with the
 // surface, follows its corner, and does not participate in layout.
 const CHUNKY_THEME = chunkyDarkTheme();
-export const CHUNKY_PANEL_STROKE = 1.5;
+export const CHUNKY_PANEL_STROKE = 3;
 export const CHUNKY_PANEL_CORNER = 20;
 export const CHUNKY_PANEL_FACE = CHUNKY_THEME.paint.panel.color;
 const CHUNKY_PANEL_OUTLINE = CHUNKY_THEME.colors.outline;
@@ -69,6 +69,7 @@ export function buildChunkyPanel(options: ChunkyPanelOptions): ChunkyPanel {
 	surface.BackgroundColor3 = options.color ?? CHUNKY_PANEL_FACE;
 	surface.BackgroundTransparency = 0;
 	surface.BorderSizePixel = 0;
+	surface.Active = true;
 	surface.ClipsDescendants = options.clipsDescendants === true;
 	surface.ZIndex = z;
 	surface.Parent = frame;
@@ -80,9 +81,9 @@ export function buildChunkyPanel(options: ChunkyPanelOptions): ChunkyPanel {
 	// A restrained top-to-bottom sheen gives the flat charcoal sheet a
 	// machined, arcade-cabinet finish without turning it into a glossy bubble.
 	// UIGradient multiplies BackgroundColor3, so callers that pass a custom
-	// panel colour still keep that hue; the bottom cools to roughly 82% value.
+	// panel colour still keep that hue; the bottom cools to a slightly deeper slate.
 	const sheen = new Instance("UIGradient");
-	sheen.Color = new ColorSequence(Color3.fromRGB(255, 255, 255), Color3.fromRGB(239, 226, 244));
+	sheen.Color = new ColorSequence(Color3.fromRGB(255, 255, 255), Color3.fromRGB(226, 234, 255));
 	sheen.Rotation = 90;
 	sheen.Parent = surface;
 

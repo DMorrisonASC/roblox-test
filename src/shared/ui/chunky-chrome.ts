@@ -13,7 +13,7 @@ import { chunkyDarkTheme } from "shared/ui/theme";
 
 const CHUNKY_THEME = chunkyDarkTheme();
 export const CHUNKY_CONTROL_DEPTH = ELEVATION_LEVELS.control.offset.X.Offset;
-export const CHUNKY_CONTROL_STROKE = 1;
+export const CHUNKY_CONTROL_STROKE = 2;
 export const CHUNKY_CONTROL_CORNER = 12;
 export const CHUNKY_CONTROL_OUTLINE = CHUNKY_THEME.colors.outline;
 export const CHUNKY_FACE_NAME = "Face";
@@ -77,7 +77,7 @@ export function applyChunkyChrome(button: TextButton, options: ChunkyChromeOptio
 
 	const faceStroke = new Instance("UIStroke");
 	faceStroke.Color = CHUNKY_CONTROL_OUTLINE;
-	faceStroke.Thickness = math.min(1.25, stroke);
+	faceStroke.Thickness = math.min(CHUNKY_CONTROL_DEPTH, stroke);
 	faceStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 	faceStroke.Parent = face;
 

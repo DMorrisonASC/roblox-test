@@ -14,9 +14,10 @@ import { chunkyDarkTheme } from "shared/ui/theme";
 // when pressed.
 export const CHUNKY_DEPTH = ELEVATION_LEVELS.rail.offset.X.Offset;
 const CORNER_RADIUS = 16;
-const BORDER_THICKNESS = 1;
-const OUTLINE_COLOR = chunkyDarkTheme().colors.outline;
-const ICON_SIZE = 40;
+const BORDER_THICKNESS = 2;
+const railColors = chunkyDarkTheme().colors;
+const OUTLINE_COLOR = railColors.outline;
+const ICON_SIZE = 44;
 const ICON_TOP_GAP = 4;
 const TITLE_HEIGHT = 16;
 const TITLE_BOTTOM_GAP = 4;
@@ -94,7 +95,7 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 	highlight.Position = UDim2.fromScale(0.08, 0.055);
 	highlight.Size = new UDim2(0.84, 0, 0.2, 0);
 	highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255);
-	highlight.BackgroundTransparency = 0.95;
+	highlight.BackgroundTransparency = 0.84;
 	highlight.BorderSizePixel = 0;
 	highlight.ZIndex = z + 2;
 	highlight.Parent = front;
@@ -136,6 +137,7 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 		// must grow rather than slide so no L-shaped strip is left behind.
 		front.Size = raised ? new UDim2(1, -CHUNKY_DEPTH, 1, -CHUNKY_DEPTH) : UDim2.fromScale(1, 1);
 		shadow.Enabled = raised;
+		frontStroke.Color = raised ? OUTLINE_COLOR : railColors.gold;
 	};
 	setRaised(true);
 

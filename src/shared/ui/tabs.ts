@@ -1,3 +1,4 @@
+import { SHEET_ACTION } from "shared/ui/layoutMetrics";
 import { applyChunkyChrome, ChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { attachPressFeedback } from "shared/ui/press";
 import { PANEL_TYPE, RAIL_FONT, SPACING } from "shared/ui/scale";
@@ -5,7 +6,7 @@ import { Theme } from "shared/ui/theme";
 
 // Placeholder. Tab strip height. Fixed so the content band below never moves
 // when a tab label's length changes.
-export const TAB_STRIP_HEIGHT = 36;
+export const TAB_STRIP_HEIGHT = SHEET_ACTION + SPACING.sm;
 
 const TAB_CORNER_RADIUS = 8;
 const TAB_SIDE_PADDING = SPACING.md;

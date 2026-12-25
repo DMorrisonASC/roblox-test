@@ -21,9 +21,9 @@ export interface Spacing {
 }
 
 // GothamMedium keeps compact descriptions legible. Headings and rail
-// titles use the rounded display face for contrast.
+// titles use a heavier weight from the same family.
 export const FONT = Enum.Font.GothamMedium;
-export const RAIL_FONT = Enum.Font.FredokaOne;
+export const RAIL_FONT = Enum.Font.GothamBlack;
 
 // Placeholder. 4 / 8 / 12 / 16 / 24 ladder shared by every chunky band.
 export const SPACING: Spacing = {

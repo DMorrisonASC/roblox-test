@@ -56,6 +56,16 @@ export const OBS_STOVE_BURNER_PREFIX = "OBS_StoveBurner";
 export const OBS_SAUCE_PUDDLE_PREFIX = "OBS_SaucePuddle";
 export const OBS_BANANA_PEEL_PREFIX = "OBS_BananaPeel";
 
+// SpaceStation's Studio-authored obstacle assemblies are Models made from
+// native Parts rather than the single trigger parts used by the older maps.
+// These prefixes identify the three moving model families the obstacle
+// controller animates and binds as hazards; keeping them here prevents the
+// map model names and the server scanner from drifting apart.
+export const OBS_SWEEP_ROTOR_PREFIX = "SweepRotor";
+export const OBS_IMPELLER_PREFIX = "Impeller";
+export const OBS_PISTON_PREFIX = "Piston";
+export const OBS_IMPELLER_CAP_NAME = "Drum_002";
+
 // Child part names and attributes read on obstacle models/parts inside
 // ServerStorage.Maps.GiantKitchen.Obstacles.
 export const OBS_SWINGING_HUB_NAME = "PivotHub";
@@ -323,6 +333,12 @@ export const WATER_FLOW_DIR_ATTRIBUTE = "WaterFlowDir";
 export const ANIM_PERIOD_ATTRIBUTE = "AnimPeriod";
 export const ANIM_PHASE_ATTRIBUTE = "AnimPhase";
 export const MAX_SCALE_ATTRIBUTE = "MaxScale";
+
+// Client-local GUI presentation state.
+export const HUD_MODAL_ATTRIBUTE = "DsiHudModal";
+export const LOCKER_OPEN_ATTRIBUTE = "DsiLockerOpen";
+export const SHEET_OPEN_ATTRIBUTE = "DsiSheetOpen";
+export const AVATAR_REQUEST_ATTRIBUTE = "DsiAvatarRequest";
 export const FLOATING_ISLAND_NAME = "FloatingIsland";
 export const WATER_POND_NAME = "Water_Pond";
 export const WATER_POND_WATER_NAME = "Water_Pond_Water";

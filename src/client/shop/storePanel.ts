@@ -1,3 +1,4 @@
+import { COMPACT_SHEET, SHEET_ACTION, WIDE_SHEET } from "shared/ui/layoutMetrics";
 import { illustrate } from "shared/ui/illustrations";
 import { addChunkyRing, applyChunkyChrome, dimChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { buildChunkyPanel } from "shared/ui/chunky-panel";
@@ -32,20 +33,20 @@ import {
 // The store is auto-height and 880 px wide; the fixed inventory sheet is
 // defined beside its own builder. Fixed values are design-size tokens, then
 // the whole composition is drawn through one UIScale.
-const STORE_MAX_WIDTH = 880;
+const STORE_MAX_WIDTH = WIDE_SHEET;
 const SHEET_INSET = SPACING.md;
 const BAND_GAP = SPACING.xs + 2;
-const HEADER_HEIGHT = 50;
+const HEADER_HEIGHT = SHEET_ACTION + SPACING.sm;
 const SECTION_TITLE_HEIGHT = 24;
 const PREVIEW_ROW_HEIGHT = 116;
 const CHEST_SQUARE = 108;
-const PRIZE_HEADER_HEIGHT = 28;
+const PRIZE_HEADER_HEIGHT = SHEET_ACTION;
 const PRIZE_HEADER_VIEW_ALL_WIDTH = 96;
 const SHELF_HEIGHT = 82;
 const CARD_WIDTH = 100;
 const CARD_HEIGHT = 78;
 const CARD_ART = 46;
-const BUTTON_ROW_HEIGHT = 58;
+const BUTTON_ROW_HEIGHT = SHEET_ACTION;
 const COIN_SIZE = 20;
 const SHELF_SCROLL_SPEED = 26;
 const SECTION_STROKE_THICKNESS = 1;
@@ -61,7 +62,7 @@ const PRIZE_CARD_WIDTH = 96;
 const PRIZE_CARD_HEIGHT = 100;
 const PRIZE_CARD_ART = 52;
 const PRIZE_CARD_SWATCH = 36;
-const PRIZE_BACK_HEIGHT = 28;
+const PRIZE_BACK_HEIGHT = SHEET_ACTION;
 const PRIZE_BACK_WIDTH = 88;
 const PRIZE_CHEST_BLOCK = 44;
 const PRIZE_TITLE_HEIGHT = 22;
@@ -126,6 +127,9 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 	let prizeCountLabel: TextLabel | undefined;
 	let statusLabel: TextLabel | undefined;
 	let expandedChest: ChestKind | undefined;
+	let lastPrizeButton: TextButton | undefined;
+	const focus = game.GetService("GuiService");
+	const input = game.GetService("UserInputService");
 
 	const coinBalance = PLACEHOLDER_COIN_BALANCE;
 
@@ -141,8 +145,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		size: UDim2.fromOffset(STORE_MAX_WIDTH, 0),
 		autoHeight: true,
 		cornerRadius: SPACING.md,
-		// Store deliberately does not clip: an overgrown sheet is visible and
-		// reportable rather than silently amputated.
+		// The safe-area viewport owns clipping and vertical overflow.
 		clipsDescendants: false,
 		zIndex: STORE_Z_INDEX,
 	});
@@ -250,7 +253,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 
 		const close = new Instance("TextButton");
 		close.Name = "Close";
-		close.Size = UDim2.fromOffset(38, 38);
+		close.Size = UDim2.fromOffset(SHEET_ACTION, SHEET_ACTION);
 		close.LayoutOrder = 4;
 		close.BorderSizePixel = 0;
 		close.AutoButtonColor = false;
@@ -440,14 +443,17 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 			corner: SPACING.xs,
 			label: {
 				text: "View All",
-				textSize: PANEL_TYPE.caption.size,
+				textSize: PANEL_TYPE.body2.size,
 				color: theme.colors.textPrimary,
 				font: FONT,
 				zIndex: LABEL_Z_INDEX,
 			},
 		});
 		attachPressFeedback(viewAll);
-		viewAll.Activated.Connect(() => showPrizeView(kind));
+		viewAll.Activated.Connect(() => {
+			lastPrizeButton = viewAll;
+			showPrizeView(kind);
+		});
 	};
 
 	const buildPrizeShelf = (sectionParent: Instance, order: number): ScrollingFrame => {
@@ -841,10 +847,10 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 
 		const coin = buildChestSection(row, "coin", 1);
 		const premium = buildChestSection(row, "premium", 2);
-		onSheetLayout(panel.frame, (portrait) => {
-			panel.frame.Size = UDim2.fromOffset(portrait ? 478 : STORE_MAX_WIDTH, 0);
-			rowLayout.FillDirection = portrait ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal;
-			const column = portrait ? UDim2.fromScale(1, 0) : new UDim2(0.5, -SECTION_COLUMN_GAP / 2, 0, 0);
+		onSheetLayout(panel.frame, (stacked) => {
+			panel.frame.Size = UDim2.fromOffset(stacked ? COMPACT_SHEET : STORE_MAX_WIDTH, 0);
+			rowLayout.FillDirection = stacked ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal;
+			const column = stacked ? UDim2.fromScale(1, 0) : new UDim2(0.5, -SECTION_COLUMN_GAP / 2, 0, 0);
 			coin.Size = column;
 			premium.Size = column;
 		});
@@ -1025,7 +1031,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 			corner: SPACING.xs,
 			label: {
 				text: "<  Back",
-				textSize: PANEL_TYPE.caption.size,
+				textSize: PANEL_TYPE.body2.size,
 				color: theme.colors.textPrimary,
 				font: FONT,
 				zIndex: LABEL_Z_INDEX,
@@ -1199,13 +1205,13 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		return view;
 	};
 
+	const screen = panel.frame.FindFirstAncestorWhichIsA("ScreenGui");
 	const applyPrizeGridHeight = () => {
 		const grid = prizeGrid;
 		if (grid === undefined) {
 			return;
 		}
-		const camera = game.GetService("Workspace").CurrentCamera;
-		const viewportY = camera !== undefined ? camera.ViewportSize.Y : PRIZE_GRID_MIN_HEIGHT * 2;
+		const viewportY = screen?.AbsoluteSize.Y ?? PRIZE_GRID_MIN_HEIGHT * 2;
 		const height = math.clamp(
 			viewportY * PRIZE_GRID_VIEWPORT_FRACTION,
 			PRIZE_GRID_MIN_HEIGHT,
@@ -1224,6 +1230,10 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 			storeContent.Visible = false;
 		}
 		prizeView.Visible = true;
+		const viewport = panel.frame.Parent;
+		if (viewport?.IsA("ScrollingFrame")) viewport.CanvasPosition = Vector2.zero;
+		const back = prizeView.FindFirstChild("Back", true);
+		if (input.PreferredInput === Enum.PreferredInput.Gamepad && back?.IsA("TextButton")) focus.SelectedObject = back;
 		for (const shelf of shelves) {
 			shelf.CanvasPosition = new Vector2(0, 0);
 		}
@@ -1237,6 +1247,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		prizeView.Visible = false;
 		if (storeContent !== undefined) {
 			storeContent.Visible = true;
+			if (input.PreferredInput === Enum.PreferredInput.Gamepad) focus.SelectedObject = lastPrizeButton;
 		}
 	};
 
@@ -1269,17 +1280,8 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 	refreshAffordability();
 	applyPrizeGridHeight();
 
-	const camera = game.GetService("Workspace").CurrentCamera;
-	let viewportConnection: RBXScriptConnection | undefined;
-	if (camera !== undefined) {
-		viewportConnection = camera.GetPropertyChangedSignal("ViewportSize").Connect(() => applyPrizeGridHeight());
-	}
-	panel.frame.Destroying.Connect(() => {
-		if (viewportConnection !== undefined) {
-			viewportConnection.Disconnect();
-			viewportConnection = undefined;
-		}
-	});
+	const viewportConnection = screen?.GetPropertyChangedSignal("AbsoluteSize").Connect(applyPrizeGridHeight);
+	panel.frame.Destroying.Connect(() => viewportConnection?.Disconnect());
 
 	return {
 		frame: panel.frame,
