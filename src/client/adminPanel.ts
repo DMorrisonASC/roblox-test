@@ -1,4 +1,6 @@
 import {
+	ADMIN_POWER_ACTIONS,
+	AdminPowerAction,
 	ADMIN_CHECK_ACCESS_REMOTE_NAME,
 	ADMIN_REMOTES_FOLDER_NAME,
 	ADMIN_SET_FLY_DIRECTION_REMOTE_NAME,
@@ -8,6 +10,8 @@ import {
 	DEFAULT_FLY_SPEED,
 	DEFAULT_WALK_SPEED,
 } from "shared/admin";
+import { ADMIN_POWER_ACTION_REMOTE_NAME, HELD_POWER_ATTRIBUTE } from "shared/constants";
+import { POWER_IDS, POWER_METADATA } from "shared/dontSpillIt/powers";
 import { applyChunkyChrome, ChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { buildChunkyPanel } from "shared/ui/chunky-panel";
 import { attachPressFeedback } from "shared/ui/press";
@@ -231,13 +235,15 @@ export function startAdminPanel(): void {
 	const setFlySpeedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_FLY_SPEED_REMOTE_NAME);
 	const setFlyDirectionRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_FLY_DIRECTION_REMOTE_NAME);
 	const setWalkSpeedRemote = waitForRemoteEvent(remotesFolder, ADMIN_SET_WALK_SPEED_REMOTE_NAME);
+	const powerRemote = waitForRemoteEvent(remotesFolder, ADMIN_POWER_ACTION_REMOTE_NAME);
 
 	if (
 		checkAccess === undefined ||
 		setFlyRemote === undefined ||
 		setFlySpeedRemote === undefined ||
 		setFlyDirectionRemote === undefined ||
-		setWalkSpeedRemote === undefined
+		setWalkSpeedRemote === undefined ||
+		powerRemote === undefined
 	) {
 		warn("AdminPanel: admin remotes are incomplete; admin panel disabled");
 		return;
@@ -409,11 +415,15 @@ export function startAdminPanel(): void {
 	let dragPanelStart = Vector2.zero;
 	let lastDragEndedAt = -math.huge;
 
-	const controls = new Instance("Frame");
+	const controls = new Instance("ScrollingFrame");
 	controls.Name = "Controls";
 	controls.LayoutOrder = 2;
 	controls.Size = UDim2.fromScale(1, 0);
-	controls.AutomaticSize = Enum.AutomaticSize.Y;
+	controls.CanvasSize = UDim2.fromScale(0, 0);
+	controls.AutomaticCanvasSize = Enum.AutomaticSize.Y;
+	controls.ScrollingDirection = Enum.ScrollingDirection.Y;
+	controls.ScrollBarThickness = CONTROL_PADDING;
+	controls.VerticalScrollBarInset = Enum.ScrollBarInset.Always;
 	controls.BackgroundTransparency = 1;
 	controls.BorderSizePixel = 0;
 	controls.Visible = false;
@@ -468,6 +478,41 @@ export function startAdminPanel(): void {
 	});
 	walkSpeedRow.Parent = controls;
 
+	let selected = 0;
+	const selectorText = () => `Powers: ${POWER_METADATA[POWER_IDS[selected]].displayName}  >`;
+	const selector = createButton("PowerSelector", selectorText(), THEME.colors.accent, () => {
+		selected = (selected + 1) % POWER_IDS.size();
+		selector.setText(selectorText());
+	});
+	selector.button.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+	selector.button.LayoutOrder = 4;
+	selector.button.Parent = controls;
+	const labels: Record<AdminPowerAction, string> = {
+		grantPower: "Grant",
+		useHeldPower: "Use",
+		resetPowerCooldown: "Reset cooldown",
+		clearPowerBuffs: "Clear buffs",
+		applyPowerBuff: "Apply buff (passive)",
+		testKnockback: "Test knockback",
+	};
+	ADMIN_POWER_ACTIONS.forEach((action, index) => {
+		const control = createButton(action, labels[action], THEME.paint.card.color, () =>
+			powerRemote.FireServer(action, POWER_IDS[selected]),
+		);
+		control.button.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+		control.button.LayoutOrder = selector.button.LayoutOrder + index + 1;
+		control.button.Parent = controls;
+		if (action === "useHeldPower") {
+			const update = () => {
+				const held = localPlayer.GetAttribute(HELD_POWER_ATTRIBUTE);
+				control.setText(`Use: ${typeIs(held, "string") && held !== "" ? held : "(empty)"}`);
+			};
+			const changed = localPlayer.GetAttributeChangedSignal(HELD_POWER_ATTRIBUTE).Connect(update);
+			control.button.Destroying.Connect(() => changed.Disconnect());
+			update();
+		}
+	});
+
 	const placePanel = (): void => {
 		const screenSize = screenGui.AbsoluteSize;
 		if (screenSize.X <= 0 || screenSize.Y <= 0) {
@@ -479,6 +524,7 @@ export function startAdminPanel(): void {
 		const minWidth = math.min(PANEL_COLLAPSED_WIDTH, availableWidth);
 		const maxWidth = math.max(minWidth, math.min(PANEL_EXPANDED_WIDTH, availableWidth));
 		const maxHeight = math.min(PANEL_MAX_HEIGHT, availableHeight);
+		controls.Size = new UDim2(1, 0, 0, math.max(0, maxHeight - CONTROL_HEIGHT - CONTROL_GAP - PANEL_PADDING * 2));
 		sizeConstraint.MinSize = new Vector2(minWidth, 0);
 		sizeConstraint.MaxSize = new Vector2(maxWidth, maxHeight);
 

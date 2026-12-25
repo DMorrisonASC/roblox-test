@@ -8,7 +8,8 @@
 // bowl viewports) still come from `UIThemeBuilder`; the shared config and
 // cosmetics catalog modules replace the Studio `Config` and `CosmeticsCatalog`
 // ModuleScripts, while the three outgoing remotes are looked up on the
-// Studio-owned `DontSpillIt.Remotes` folder and are never created here.
+// code-owned `DontSpillIt.Remotes` folder ensured by the server bootstrap and
+// are never created here.
 
 import { Theme } from "client/dontSpillIt/uiThemeBuilder";
 import {

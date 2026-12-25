@@ -103,12 +103,13 @@ export const MAP_REMOTES_FOLDER_NAME = "MapRemotes";
 export const TRAMPOLINE_VFX_REMOTE_NAME = "TrampolineVfx";
 
 // ---------------------------------------------------------------------------
-// Studio-owned DontSpillIt contract.
-// These folders, remotes, InputActions, and replicated attributes live in the
-// saved place rather than being created by the roblox-ts port. The port reads
-// and writes the existing instances by these exact names; renaming one here
-// without updating the place would silently disconnect the server authority
-// from the client HUD and the existing remotes.
+// DontSpillIt shared contract. RemoteEvents are code-owned: the server
+// bootstrap ensures every DONT_SPILL_IT_REMOTE_NAMES entry under
+// ReplicatedStorage.DontSpillIt.Remotes before any manager WaitForChild reads
+// one, so a fresh place self-heals instead of hanging at startup. The saved
+// place must not contain these RemoteEvents. InputContext/InputActions remain
+// place-owned because they carry binding/asset data and are never created by
+// code; replicated attributes are runtime instance properties.
 // ---------------------------------------------------------------------------
 
 export const DONT_SPILL_IT_FOLDER_NAME = "DontSpillIt";
@@ -124,6 +125,31 @@ export const MAP_VOTE_UPDATE_REMOTE_NAME = "MapVoteUpdate";
 export const CAST_VOTE_REMOTE_NAME = "CastVote";
 export const SOUP_UPDATE_REMOTE_NAME = "SoupUpdate";
 export const COMBAT_ACTION_REMOTE_NAME = "CombatAction";
+// Action tag on COMBAT_ACTION_REMOTE_NAME broadcast when Smite lands. Payload is
+// (casterUserId, candidateUserIds): the caster first, then the full candidate
+// list of eligible other players, including shielded candidates. Shielded
+// candidates see the strike visually but are filtered from the ragdoll effect
+// by IsImmune on the server. Presentation only; no gameplay authority.
+export const SMITE_HIT_ACTION_NAME = "SmiteHit";
+// Bomb contact carries victim first and caster second. Each client reads the
+// authored particle count locally so the fact stays independent of the artwork.
+export const BOMB_BLAST_ACTION_NAME = "BombBlast";
+export const EMIT_COUNT_ATTRIBUTE = "EmitCount";
+// Action tag on COMBAT_ACTION_REMOTE_NAME broadcast when a player transitions
+// into Roblox's Jumping humanoid state while the server's Super Jump passive
+// is active. Payload is (playerUserId) only: clients resolve the live character
+// and anchor the Studio "jumpWind" template themselves. This is presentation,
+// one broadcast per jump, with no gameplay authority; the server still owns
+// the buff bonus and its expiry.
+export const JUMP_WIND_ACTION_NAME = "JumpWind";
+// Action tag on COMBAT_ACTION_REMOTE_NAME broadcast when Reversal completes a
+// successful swap. Payload is (reverserUserId, targetUserId, reverserPreCframe,
+// targetPreCframe): both UserIds for attribution and both pre-swap root CFrames
+// captured before the teleport. CFrames travel natively through RemoteEvents,
+// so no table or position reconstruction is needed. Every client draws both
+// portals at the captured world positions; this is presentation only and a
+// failed Reversal never broadcasts it.
+export const REVERSAL_PORTAL_ACTION_NAME = "ReversalPortal";
 export const NOTIFICATION_REMOTE_NAME = "Notification";
 export const RESULTS_UPDATE_REMOTE_NAME = "ResultsUpdate";
 export const RETURN_TO_LOBBY_REMOTE_NAME = "ReturnToLobby";
@@ -132,6 +158,30 @@ export const EQUIP_COSMETIC_REMOTE_NAME = "EquipCosmetic";
 export const SET_SOUP_HAND_REMOTE_NAME = "SetSoupHand";
 export const PHYSICS_IMPULSE_REMOTE_NAME = "PhysicsImpulse";
 export const SET_TOURNAMENT_OPT_IN_REMOTE_NAME = "SetTournamentOptIn";
+// Future Use button intent: a client fires this with no payload and the server
+// validates the held power, rate limit, round eligibility, and effect seam.
+export const USE_POWER_REMOTE_NAME = "UsePower";
+
+// Single source of truth for the server bootstrap's remote ensure step. Every
+// entry is the exact constant its call sites read, so keeping one list prevents
+// adding a WaitForChild for a new remote without also creating it on a fresh
+// place (which would hang the server at module load).
+export const DONT_SPILL_IT_REMOTE_NAMES = [
+	GAME_STATE_CHANGED_REMOTE_NAME,
+	MAP_VOTE_UPDATE_REMOTE_NAME,
+	CAST_VOTE_REMOTE_NAME,
+	SOUP_UPDATE_REMOTE_NAME,
+	COMBAT_ACTION_REMOTE_NAME,
+	NOTIFICATION_REMOTE_NAME,
+	RESULTS_UPDATE_REMOTE_NAME,
+	RETURN_TO_LOBBY_REMOTE_NAME,
+	PLAYER_PROFILE_UPDATE_REMOTE_NAME,
+	EQUIP_COSMETIC_REMOTE_NAME,
+	SET_SOUP_HAND_REMOTE_NAME,
+	PHYSICS_IMPULSE_REMOTE_NAME,
+	SET_TOURNAMENT_OPT_IN_REMOTE_NAME,
+	USE_POWER_REMOTE_NAME,
+] as const;
 
 export const TOURNAMENT_PHASE_ATTRIBUTE = "TournamentPhase";
 export const ACTIVE_MAP_THEME_ATTRIBUTE = "ActiveMapTheme";
@@ -140,7 +190,30 @@ export const EQUIPPED_SOUP_STYLE_ATTRIBUTE = "EquippedSoupStyle";
 export const EQUIPPED_TRAIL_ATTRIBUTE = "EquippedTrail";
 export const EQUIPPED_EMOTE_ATTRIBUTE = "EquippedEmote";
 export const WINS_ATTRIBUTE = "Wins";
+// Placeholder. Persisted per-player Smite thunder volume multiplier (0-1).
+// The setting key is stored inside the profile's AudioSettings map, the
+// Player attribute is the single replicated read channel, and the server owns
+// every write. Keep all four values in this registry so a second sound setting
+// can reuse the same schema/normalization path instead of adding a new channel.
+export const SMITE_THUNDER_SETTING_KEY = "smiteThunder";
+export const SMITE_THUNDER_DEFAULT_VOLUME = 0.5;
+export const SMITE_THUNDER_VOLUME_MIN = 0;
+export const SMITE_THUNDER_VOLUME_MAX = 1;
+export const SMITE_THUNDER_VOLUME_ATTRIBUTE = "SmiteThunderVolume";
 export const IN_TOURNAMENT_ATTRIBUTE = "InTournament";
+// Replicated server-computed AFK state on each Player. True while either the
+// manual SET AFK override or the inactivity timeout applies; ActivityTracker is
+// the only writer. It is the single read channel for other server systems and a
+// future HUD, and a late joiner reads the current value directly on join rather
+// than replaying a missed change event.
+export const AFK_ATTRIBUTE = "Afk";
+// Replicated server-computed movement flag on each Player, published by
+// ActivityTracker's existing throttled movement poll. True while the player's
+// Humanoid.MoveDirection magnitude is above the moving threshold, so pressing
+// into a wall still counts as moving even when position displacement stops.
+// Clients combine this with SUPER_SPEED_ACTIVE_ATTRIBUTE to show the Super
+// Speed trail; it carries no gameplay authority and is session-only.
+export const MOVING_ATTRIBUTE = "Moving";
 export const TOURNAMENT_QUEUED_ATTRIBUTE = "TournamentQueued";
 export const PARTICIPATION_STATUS_ATTRIBUTE = "ParticipationStatus";
 export const SOUP_ATTRIBUTE = "Soup";
@@ -150,6 +223,27 @@ export const QUALIFIED_ATTRIBUTE = "Qualified";
 export const ELIMINATED_ATTRIBUTE = "Eliminated";
 export const SOUP_HAND_ATTRIBUTE = "SoupHand";
 export const HELD_HAND_ATTRIBUTE = "HeldHand";
+// Replicated held power id on each Player, or the empty string when the player
+// holds nothing. The future Use button reads this id and maps it through the
+// existing shared/shopConfig.ts catalogue; the server is the only writer.
+export const HELD_POWER_ATTRIBUTE = "HeldPower";
+// Replicated Workspace:GetServerTimeNow() timestamp when the next power grant
+// is ready, or 0 when no round cooldown is active. A client computes remaining
+// time against the same synchronized clock; no client timer writes state.
+export const POWER_READY_AT_ATTRIBUTE = "PowerReadyAt";
+// Replicated presentation fact for the Shield passive: true for exactly as long
+// as the server's Shield buff exists. The server's Shield activate/deactivate
+// path is the only writer and keeps this attribute in lockstep with IsImmune.
+// Clients subscribe to this one attribute to play the Shield VFX; it carries no
+// gameplay authority, and reading it never changes immunity.
+export const SHIELD_ACTIVE_ATTRIBUTE = "ShieldActive";
+// Replicated presentation fact for the Super Speed passive: true for exactly as
+// long as the server's Super Speed buff exists. The power activate/deactivate
+// path is the only writer; every buff cleanup route (expiry, death, character
+// removal, leave, round end, admin clear) ends in deactivate, so the attribute
+// cannot outlive the movement bonus. Clients combine it per player with
+// MOVING_ATTRIBUTE to draw the trail only while the buffed player is moving.
+export const SUPER_SPEED_ACTIVE_ATTRIBUTE = "SuperSpeedActive";
 export const STEADY_MODE_ATTRIBUTE = "SteadyMode";
 export const FROZEN_ATTRIBUTE = "Frozen";
 export const GAMEPLAY_PHYSICS_ACTIVE_ATTRIBUTE = "GameplayPhysicsActive";
@@ -229,3 +323,4 @@ export const SWIM_ATTACHMENT_NAME = "LobbySwimAttachment";
 export const SWIM_VELOCITY_NAME = "LobbySwimVelocity";
 export const SWIM_ORIENTATION_NAME = "LobbySwimOrientation";
 export const SWIM_BUBBLES_NAME = "LobbySwimBubbles";
+export const ADMIN_POWER_ACTION_REMOTE_NAME = "AdminPowerAction";

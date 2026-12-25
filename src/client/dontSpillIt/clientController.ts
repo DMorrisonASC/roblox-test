@@ -10,11 +10,12 @@
 // the Slap action reuses the existing SlapAction InputAction (F / ButtonX) and
 // the `CombatAction` remote string channel.
 //
-// The saved place owns `ReplicatedStorage.DontSpillIt.Remotes` and
-// `ReplicatedStorage.DontSpillIt.Input.GameplayInput`. This client only waits
-// for or reads the existing instances through shared/constants.ts; it never
-// creates or renames a remote, InputContext, or InputAction, so the server
-// authority and the client controller cannot drift apart on a typo.
+// The server bootstrap owns and ensures `ReplicatedStorage.DontSpillIt.Remotes`;
+// `ReplicatedStorage.DontSpillIt.Input.GameplayInput` remains place-owned. This
+// client only waits for or reads the replicated instances through
+// shared/constants.ts; it never creates or renames a remote, InputContext, or
+// InputAction, so the server authority and the client controller cannot drift
+// apart on a typo.
 //
 // The Studio script bound both InputContext actions and the legacy
 // UserInputService fallback for the same controls. That overlap is deliberate
@@ -31,10 +32,16 @@ import { AudioController } from "client/dontSpillIt/audioController";
 import { CameraController } from "client/dontSpillIt/cameraController";
 import { CharacterCarryAnimator } from "client/dontSpillIt/characterCarryAnimator";
 import { GangBeastsController } from "client/dontSpillIt/gangBeastsController";
+import { JumpWindVfxController } from "client/dontSpillIt/jumpWindVfxController";
 import { LobbyWaterController } from "client/dontSpillIt/lobbyWaterController";
 import { LockerUI } from "client/dontSpillIt/lockerUi";
 import type { LockerApi } from "client/dontSpillIt/lockerUi";
+import { ReversalVfxController } from "client/dontSpillIt/reversalVfxController";
+import { ShieldVfxController } from "client/dontSpillIt/shieldVfxController";
+import { BombVfxController } from "client/dontSpillIt/bombVfxController";
+import { SmiteVfxController } from "client/dontSpillIt/smiteVfxController";
 import { SoupVisualController } from "client/dontSpillIt/soupVisualController";
+import { SuperSpeedVfxController } from "client/dontSpillIt/superSpeedVfxController";
 import { UIController } from "client/dontSpillIt/uiController";
 import type {
 	GameStateData,
@@ -144,6 +151,16 @@ export function startDontSpillItClient(): void {
 	GangBeastsController.Start();
 	CameraController.start();
 	LobbyWaterController.Start();
+	// Pure presentation subscribers: read the replicated Shield and Super Speed
+	// facts plus the Smite, Bomb, per-jump Super Jump, and Reversal swap facts,
+	// then play the Studio-authored templates; they write no gameplay state and
+	// send nothing.
+	ShieldVfxController.Start();
+	BombVfxController.Start();
+	SmiteVfxController.Start();
+	JumpWindVfxController.Start();
+	SuperSpeedVfxController.Start();
+	ReversalVfxController.Start();
 
 	const localPlayer = players.LocalPlayer;
 	let localSlapReady = 0;

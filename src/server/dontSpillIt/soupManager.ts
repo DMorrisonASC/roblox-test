@@ -7,11 +7,14 @@
 // DontSpillIt managers can call it without an adapter layer while the live
 // Studio place is still the source of truth for the remote/attribute names.
 //
-// The module only reads the existing Studio-owned remotes under
-// `ReplicatedStorage.DontSpillIt.Remotes`; it never creates or renames one.
+// The module only reads the code-owned remotes under
+// `ReplicatedStorage.DontSpillIt.Remotes` ensured by the server bootstrap
+// before managers load; it never creates or renames one itself.
 // The heartbeat monitor stays server-authoritative: clients receive
 // SoupUpdate/Notification messages and never write soup state.
 
+import { ActivityTracker } from "server/dontSpillIt/activityTracker";
+import { IsImmune } from "server/dontSpillIt/powerModifiers";
 import {
 	BOWL_PART_NAMES,
 	DONT_SPILL_IT_FOLDER_NAME,
@@ -316,7 +319,11 @@ function SetSoupHand(player: Player, handSide: string): boolean {
 SetSoupHandRemote.OnServerEvent.Connect((player, ...args) => {
 	const handSide = args[0];
 	if (!typeIs(handSide, "string")) return;
-	SoupManager.SetSoupHand(player, handSide);
+	if (SoupManager.SetSoupHand(player, handSide)) {
+		// Only an accepted hand switch counts; type-rejected or rate-limited
+		// calls do not refresh the activity timestamp.
+		ActivityTracker.RecordActivity(player);
+	}
 });
 
 players.PlayerAdded.Connect((player) => {
@@ -453,7 +460,7 @@ function IsSpillGuarded(player: Player): boolean {
 // power effects, so they keep their authored spill values. Slap deliberately
 // does not call this at all.
 function SpillSoup(player: Player, amount: number, reason?: string, hazardKey?: string, cooldown?: number): boolean {
-	if (!SoupManager.RoundActive) return false;
+	if (!SoupManager.RoundActive || IsImmune(player)) return false;
 	if (player.GetAttribute(IN_KITCHEN_ATTRIBUTE) !== true || player.GetAttribute(IN_TOURNAMENT_ATTRIBUTE) !== true) {
 		return false;
 	}
@@ -593,7 +600,8 @@ runService.Heartbeat.Connect((dt) => {
 			// heading through a slow corner and then accelerating back above
 			// the gate used to compare the new heading with the old one and
 			// false-trigger on ordinary movement.
-			if (speed >= SHARP_TURN_MIN_SPEED) {
+			const shielded = IsImmune(player);
+			if (!shielded && speed >= SHARP_TURN_MIN_SPEED) {
 				const curDir = horizVel.Unit;
 				if (st.lastDir.Magnitude > 0.5) {
 					const dot = curDir.Dot(st.lastDir);
@@ -623,7 +631,7 @@ runService.Heartbeat.Connect((dt) => {
 
 			// 2. Hard Landing Impact
 			const airborne = hum.FloorMaterial === Enum.Material.Air;
-			if (st.wasAirborne && !airborne && st.lastVel.Y < -DontSpillItConfig.HARD_LANDING_SPEED) {
+			if (!shielded && st.wasAirborne && !airborne && st.lastVel.Y < -DontSpillItConfig.HARD_LANDING_SPEED) {
 				const spill =
 					DontSpillItConfig.HARD_LANDING_SPILL *
 					(isTruthyAttribute(player.GetAttribute(STEADY_MODE_ATTRIBUTE)) ? HARD_LANDING_STEADY_FACTOR : 1.0);
@@ -648,7 +656,13 @@ runService.Heartbeat.Connect((dt) => {
 					st.graceUntil = now + 1.25;
 					st.lastDir = Vector3.zero;
 					char.PivotTo(st.lastCheckpointCF);
-					Notification.FireClient(player, "Respawned at Checkpoint! (-15% Soup)", "Warning");
+					Notification.FireClient(
+						player,
+						shielded
+							? "Shield protected your soup! Back at checkpoint."
+							: "Respawned at Checkpoint! (-15% Soup)",
+						"Warning",
+					);
 				}
 			}
 		}
