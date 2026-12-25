@@ -20,10 +20,10 @@ export interface Spacing {
 	readonly xl: number;
 }
 
-// Placeholder. The sheet uses GothamMedium everywhere except the rail card
-// titles, which use GothamBlack as poster lettering.
+// GothamMedium keeps compact descriptions legible. Headings and rail
+// titles use the rounded display face for contrast.
 export const FONT = Enum.Font.GothamMedium;
-export const RAIL_FONT = Enum.Font.GothamBlack;
+export const RAIL_FONT = Enum.Font.FredokaOne;
 
 // Placeholder. 4 / 8 / 12 / 16 / 24 ladder shared by every chunky band.
 export const SPACING: Spacing = {

@@ -2,14 +2,14 @@ import { applyElevation } from "shared/ui/shadow";
 import { chunkyDarkTheme } from "shared/ui/theme";
 
 // Placeholder. Panel geometry. A panel is a surface, not a control: one face,
-// one thick outline, one corner radius, and a native UIShadow child attached
+// one slim seam, one corner radius, and a native UIShadow child attached
 // by the shared elevation helper. There is still no sibling shadow plate: an
 // offset plate inside an auto-sized container makes the container measure the
 // overhang and leaves a sliver, while a UIShadow moves and resizes with the
 // surface, follows its corner, and does not participate in layout.
 const CHUNKY_THEME = chunkyDarkTheme();
-export const CHUNKY_PANEL_STROKE = 6;
-export const CHUNKY_PANEL_CORNER = 14;
+export const CHUNKY_PANEL_STROKE = 1.5;
+export const CHUNKY_PANEL_CORNER = 20;
 export const CHUNKY_PANEL_FACE = CHUNKY_THEME.paint.panel.color;
 const CHUNKY_PANEL_OUTLINE = CHUNKY_THEME.colors.outline;
 
@@ -82,7 +82,7 @@ export function buildChunkyPanel(options: ChunkyPanelOptions): ChunkyPanel {
 	// UIGradient multiplies BackgroundColor3, so callers that pass a custom
 	// panel colour still keep that hue; the bottom cools to roughly 82% value.
 	const sheen = new Instance("UIGradient");
-	sheen.Color = new ColorSequence(Color3.fromRGB(255, 255, 255), Color3.fromRGB(214, 218, 232));
+	sheen.Color = new ColorSequence(Color3.fromRGB(255, 255, 255), Color3.fromRGB(239, 226, 244));
 	sheen.Rotation = 90;
 	sheen.Parent = surface;
 

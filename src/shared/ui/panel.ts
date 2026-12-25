@@ -46,8 +46,8 @@ export function PanelHeader(options: PanelHeaderOptions): Frame {
 	heading.BackgroundTransparency = 1;
 	heading.BorderSizePixel = 0;
 	heading.Font = RAIL_FONT;
-	heading.TextSize = scale.h6.size;
-	heading.TextColor3 = theme.colors.textPrimary;
+	heading.TextSize = 26;
+	heading.TextColor3 = theme.colors.gold;
 	heading.TextXAlignment = Enum.TextXAlignment.Left;
 	heading.TextYAlignment = Enum.TextYAlignment.Center;
 	heading.Text = title;

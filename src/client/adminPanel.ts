@@ -31,11 +31,11 @@ import { chunkyDarkTheme } from "shared/ui/theme";
 // edge and run every control through the shared Chunky UI kit so the admin
 // drawer reads as part of the same arcade shell as the store, HUD and locker.
 const THEME = chunkyDarkTheme();
-const PANEL_COLLAPSED_WIDTH = 112;
-const PANEL_EXPANDED_WIDTH = 224;
+const PANEL_COLLAPSED_WIDTH = 94;
+const PANEL_EXPANDED_WIDTH = 246;
 const PANEL_MAX_HEIGHT = 260;
 const PANEL_EDGE_MARGIN = 16;
-const PANEL_PADDING = 8;
+const PANEL_PADDING = 5;
 const CONTROL_HEIGHT = 34;
 const CONTROL_GAP = 6;
 const CONTROL_PADDING = 4;
@@ -133,6 +133,9 @@ function createButton(name: string, text: string, faceColor: Color3, onClick: ()
 
 function createTextBox(defaultValue: number): TextBox {
 	const textBox = new Instance("TextBox");
+	// Global Z ordering draws a default TextBox behind the panel surface
+	// even when flex gives it width. Keep input ink level with its caption.
+	textBox.ZIndex = LABEL_Z_INDEX;
 	textBox.BackgroundColor3 = THEME.paint.trough.color;
 	textBox.BackgroundTransparency = 0;
 	textBox.BorderSizePixel = 0;
@@ -450,7 +453,7 @@ export function startAdminPanel(): void {
 		expanded = !expanded;
 		controls.Visible = expanded;
 		toggleButton.setText(expanded ? "CLOSE" : "ADMIN");
-		toggleButton.setFace(expanded ? THEME.colors.error : THEME.colors.accent);
+		toggleButton.setFace(expanded ? THEME.colors.red : THEME.colors.accent);
 		root.Size = new UDim2(0, expanded ? PANEL_EXPANDED_WIDTH : PANEL_COLLAPSED_WIDTH, 0, 0);
 		placePanel();
 	});
@@ -614,7 +617,9 @@ export function startAdminPanel(): void {
 		} else {
 			const desiredLeft = screenSize.X - PANEL_EDGE_MARGIN - resolvedWidth;
 			left = math.clamp(desiredLeft, PANEL_EDGE_MARGIN, maxLeft);
-			top = math.clamp((screenSize.Y - resolvedHeight) / 2, PANEL_EDGE_MARGIN, maxTop);
+			// Keep the resting chip between the action dock and hand selector.
+			// The full drawer recentres until the player supplies a drag position.
+			top = math.clamp(screenSize.Y * (expanded ? 0.5 : 0.64) - resolvedHeight / 2, PANEL_EDGE_MARGIN, maxTop);
 		}
 
 		root.Position = UDim2.fromOffset(math.floor(left), math.floor(top));

@@ -208,14 +208,14 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	outerBorder.Parent = backdrop;
 	Theme.AddCorner(outerBorder, 26);
 	Theme.AddStroke(outerBorder, 4.5, Theme.DARK_OUTLINE);
-	Theme.AddGradient(outerBorder, Theme.PANEL, Theme.TROUGH, 125);
+	Theme.AddGradient(outerBorder, Theme.CARD, Theme.PANEL, 125);
 
 	// Deep dark plum-indigo interior panel
 	const modal = new Instance("Frame");
 	modal.Name = "InnerPanel";
 	modal.AnchorPoint = new Vector2(0.5, 0.5);
 	modal.Position = new UDim2(0.5, 0, 0.5, 0);
-	modal.Size = new UDim2(1, -12, 1, -12);
+	modal.Size = new UDim2(1, -4, 1, -4);
 	modal.BackgroundColor3 = Theme.PANEL;
 	modal.ZIndex = 43;
 	modal.Parent = outerBorder;
@@ -226,7 +226,7 @@ function Build(onClosed?: () => void): LockerApi | undefined {
 	// This is a static title, not a tab or button. The saturated red glossy
 	// pill made it read as the primary action and pulled attention away from
 	// the real category buttons and EQUIP control, so it now uses the same
-	// matte charcoal heading face as the admin and store panels. The gold
+	// matte plum heading face as the admin and store panels. The gold
 	// badge icon keeps the locker's identity without implying a click target.
 	const headerPill = new Instance("Frame");
 	headerPill.Name = "CosmeticsHeader";

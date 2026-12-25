@@ -1,7 +1,7 @@
 import { Rarity } from "shared/shopConfig";
 
-// The dark chunky direction: opaque charcoal surfaces, pale ink, and the
-// saturated identity colours only where an object is pressable. Keeping the
+// The diner palette uses plum surfaces, cream ink and warm food colours.
+// Mint confirms a choice and mango marks time or a reward. Keeping the
 // palette in job-named slots stops one screen inventing a local colour that
 // drifts from the rest of the arcade UI.
 
@@ -53,34 +53,34 @@ export function chunkyDarkTheme(): Theme {
 
 	return {
 		paint: {
-			// Slightly cool charcoal tiers separate nested surfaces without
+			// Related plum tiers separate nested surfaces without
 			// introducing a second hue: wells recede, sheets sit mid, cards lift.
-			surface: opaque(Color3.fromRGB(30, 32, 39)), // #1E2027 interior of scrolling wells
-			panel: opaque(Color3.fromRGB(44, 46, 55)), // #2C2E37 sheet face
-			card: opaque(Color3.fromRGB(58, 61, 73)), // #3A3D49 cards and rows
-			trough: opaque(Color3.fromRGB(23, 25, 31)), // #17191F recessed controls
+			surface: opaque(Color3.fromRGB(43, 30, 49)), // interior of scrolling wells
+			panel: opaque(Color3.fromRGB(59, 38, 64)), // sheet face
+			card: opaque(Color3.fromRGB(86, 58, 85)), // cards and rows
+			trough: opaque(Color3.fromRGB(34, 23, 42)), // recessed controls
 		},
 		colors: {
-			textPrimary: Color3.fromRGB(255, 255, 255),
-			textSecondary: Color3.fromRGB(202, 206, 220),
-			textDisabled: Color3.fromRGB(126, 130, 148),
-			accent: Color3.fromRGB(72, 149, 232),
-			onAccent: Color3.fromRGB(255, 255, 255),
-			success: Color3.fromRGB(56, 184, 122),
-			warning: Color3.fromRGB(238, 180, 64),
-			error: Color3.fromRGB(226, 82, 82),
-			border: Color3.fromRGB(92, 96, 114),
-			outline: Color3.fromRGB(8, 9, 13),
-			shadow: Color3.fromRGB(0, 0, 0),
-			coin: Color3.fromRGB(245, 190, 74),
-			premium: Color3.fromRGB(64, 190, 128),
-			red: Color3.fromRGB(232, 78, 78),
-			blue: Color3.fromRGB(72, 149, 232),
-			green: Color3.fromRGB(56, 184, 122),
-			gold: Color3.fromRGB(245, 190, 74),
-			orange: Color3.fromRGB(255, 145, 54),
-			violet: Color3.fromRGB(174, 124, 255),
-			cyan: Color3.fromRGB(86, 200, 240),
+			textPrimary: Color3.fromRGB(255, 248, 225),
+			textSecondary: Color3.fromRGB(243, 219, 229),
+			textDisabled: Color3.fromRGB(184, 158, 180),
+			accent: Color3.fromRGB(18, 132, 135),
+			onAccent: Color3.fromRGB(255, 248, 225),
+			success: Color3.fromRGB(83, 228, 176),
+			warning: Color3.fromRGB(255, 181, 66),
+			error: Color3.fromRGB(255, 134, 123),
+			border: Color3.fromRGB(151, 110, 142),
+			outline: Color3.fromRGB(38, 21, 42),
+			shadow: Color3.fromRGB(25, 12, 30),
+			coin: Color3.fromRGB(255, 203, 82),
+			premium: Color3.fromRGB(157, 70, 166),
+			red: Color3.fromRGB(236, 78, 85),
+			blue: Color3.fromRGB(18, 132, 135),
+			green: Color3.fromRGB(83, 228, 176),
+			gold: Color3.fromRGB(255, 203, 82),
+			orange: Color3.fromRGB(227, 91, 54),
+			violet: Color3.fromRGB(167, 94, 207),
+			cyan: Color3.fromRGB(108, 228, 242),
 			rarity: {
 				common: Color3.fromRGB(164, 170, 184),
 				rare: Color3.fromRGB(95, 168, 245),

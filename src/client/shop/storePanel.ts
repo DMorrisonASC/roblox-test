@@ -1,3 +1,4 @@
+import { illustrate } from "shared/ui/illustrations";
 import { addChunkyRing, applyChunkyChrome, dimChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { buildChunkyPanel } from "shared/ui/chunky-panel";
 import { attachPressFeedback } from "shared/ui/press";
@@ -5,7 +6,7 @@ import { FONT, PANEL_TYPE, SPACING } from "shared/ui/scale";
 import { createCoinIcon, createPowerToken } from "shared/ui/swatches";
 import { createLabel } from "shared/ui/text";
 import { chunkyDarkTheme } from "shared/ui/theme";
-import { applyPanelScale } from "shared/ui/ui-scale";
+import { applyPanelScale, onSheetLayout } from "shared/ui/ui-scale";
 import {
 	COIN_CHEST_COST,
 	ChestOdd,
@@ -41,7 +42,7 @@ const CHEST_SQUARE = 108;
 const PRIZE_HEADER_HEIGHT = 28;
 const PRIZE_HEADER_VIEW_ALL_WIDTH = 96;
 const SHELF_HEIGHT = 82;
-const CARD_WIDTH = 82;
+const CARD_WIDTH = 100;
 const CARD_HEIGHT = 78;
 const CARD_ART = 46;
 const BUTTON_ROW_HEIGHT = 58;
@@ -185,9 +186,10 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		const title = createLabel({
 			name: "Title",
 			text: "Store",
+			font: Enum.Font.FredokaOne,
 			size: new UDim2(0, 0, 1, 0),
-			textSize: PANEL_TYPE.h4.size,
-			color: theme.colors.textPrimary,
+			textSize: 26,
+			color: theme.colors.gold,
 			layoutOrder: 1,
 			zIndex: LABEL_Z_INDEX,
 			parent: header,
@@ -355,17 +357,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		previewStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 		previewStroke.Parent = preview;
 
-		createLabel({
-			name: "ChestFallback",
-			text: "CHEST",
-			size: UDim2.fromScale(1, 1),
-			textSize: PANEL_TYPE.overline.size,
-			color: theme.colors.textDisabled,
-			xAlignment: Enum.TextXAlignment.Center,
-			yAlignment: Enum.TextYAlignment.Center,
-			zIndex: LABEL_Z_INDEX,
-			parent: preview,
-		});
+		illustrate(preview, spec.kind, CHEST_SQUARE - SPACING.sm, LABEL_Z_INDEX);
 
 		const stats = new Instance("Frame");
 		stats.Name = "RarityStats";
@@ -702,7 +694,8 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		section.Name = kind === "premium" ? "PremiumChestSection" : "CoinChestSection";
 		section.Size = new UDim2(0.5, -SECTION_COLUMN_GAP / 2, 0, 0);
 		section.AutomaticSize = Enum.AutomaticSize.Y;
-		section.BackgroundTransparency = 1;
+		section.BackgroundColor3 = theme.paint.surface.color;
+		section.BackgroundTransparency = 0;
 		section.BorderSizePixel = 0;
 		section.LayoutOrder = order;
 		section.ZIndex = BAND_Z_INDEX;
@@ -715,6 +708,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		const stroke = new Instance("UIStroke");
 		stroke.Color = kind === "premium" ? theme.colors.premium : theme.colors.accent;
 		stroke.Thickness = SECTION_STROKE_THICKNESS;
+		stroke.Transparency = 0.48;
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
 		stroke.Parent = section;
 
@@ -750,6 +744,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		const title = createLabel({
 			name: "SectionTitle",
 			text: spec.title,
+			font: Enum.Font.FredokaOne,
 			size: new UDim2(0, 0, 1, 0),
 			textSize: PANEL_TYPE.h6.size,
 			color: theme.colors.textPrimary,
@@ -774,7 +769,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 				parent: titleRow,
 			});
 			badge.AutomaticSize = Enum.AutomaticSize.X;
-			badge.BackgroundColor3 = theme.colors.premium;
+			badge.BackgroundColor3 = theme.paint.card.color;
 			badge.BackgroundTransparency = 0.85;
 			badge.BorderSizePixel = 0;
 			const badgeCorner = new Instance("UICorner");
@@ -808,6 +803,7 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 			});
 			policyNote.Visible = false;
 		}
+		return section;
 	};
 
 	const buildContent = () => {
@@ -843,8 +839,15 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		rowLayout.Padding = new UDim(0, SECTION_COLUMN_GAP);
 		rowLayout.Parent = row;
 
-		buildChestSection(row, "coin", 1);
-		buildChestSection(row, "premium", 2);
+		const coin = buildChestSection(row, "coin", 1);
+		const premium = buildChestSection(row, "premium", 2);
+		onSheetLayout(panel.frame, (portrait) => {
+			panel.frame.Size = UDim2.fromOffset(portrait ? 478 : STORE_MAX_WIDTH, 0);
+			rowLayout.FillDirection = portrait ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal;
+			const column = portrait ? UDim2.fromScale(1, 0) : new UDim2(0.5, -SECTION_COLUMN_GAP / 2, 0, 0);
+			coin.Size = column;
+			premium.Size = column;
+		});
 
 		return content;
 	};
@@ -867,6 +870,8 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		}
 		if (prizeChestBlock !== undefined) {
 			const tint = spec.kind === "premium" ? theme.colors.premium : theme.colors.accent;
+			prizeChestBlock.FindFirstChild("Illustration")?.Destroy();
+			illustrate(prizeChestBlock, spec.kind, PRIZE_CHEST_BLOCK, LABEL_Z_INDEX);
 			prizeChestBlock.BackgroundColor3 = tint;
 			prizeChestBlock.BackgroundTransparency = 0.85;
 		}
@@ -1058,18 +1063,6 @@ export function buildStorePanel(parent: Instance, onClose: () => void): StorePan
 		const blockCorner = new Instance("UICorner");
 		blockCorner.CornerRadius = new UDim(0, SPACING.xs);
 		blockCorner.Parent = block;
-
-		createLabel({
-			name: "ChestFallback",
-			text: "CHEST",
-			size: UDim2.fromScale(1, 1),
-			textSize: PANEL_TYPE.overline.size,
-			color: theme.colors.textPrimary,
-			xAlignment: Enum.TextXAlignment.Center,
-			yAlignment: Enum.TextYAlignment.Center,
-			zIndex: LABEL_Z_INDEX,
-			parent: block,
-		});
 
 		const details = new Instance("Frame");
 		details.Name = "Details";

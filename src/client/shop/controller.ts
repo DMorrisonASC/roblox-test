@@ -11,32 +11,29 @@ type PanelId = "shop" | "inventory" | "none";
 interface RailTabSpec {
 	readonly id: "shop" | "inventory";
 	readonly title: string;
-	readonly iconGlyph: string;
 	readonly color: Color3;
 	readonly shadow: Color3;
 }
 
 // Placeholder. Rail identity colours from the shipped Chunky Arcade store:
-// STORE is red and INVENTORY is blue. The shadows are hand-picked darker
+// STORE is tomato and INVENTORY is teal. The shadows are hand-picked darker
 // shades of each face so the three-value ladder holds.
 const RAIL_TABS: Array<RailTabSpec> = [
 	{
 		id: "shop",
 		title: "STORE",
-		iconGlyph: "$",
-		color: Color3.fromRGB(232, 68, 68),
+		color: Color3.fromRGB(214, 65, 69),
 		shadow: Color3.fromRGB(170, 34, 34),
 	},
 	{
 		id: "inventory",
 		title: "INVENTORY",
-		iconGlyph: "I",
-		color: Color3.fromRGB(64, 140, 240),
-		shadow: Color3.fromRGB(26, 82, 160),
+		color: Color3.fromRGB(14, 127, 129),
+		shadow: Color3.fromRGB(9, 75, 82),
 	},
 ];
 
-const RAIL_TAB_SIZE = UDim2.fromOffset(84, 84);
+const RAIL_TAB_SIZE = UDim2.fromOffset(80, 72);
 const RAIL_INSET = SPACING.sm;
 const RAIL_GAP = SPACING.sm;
 const RAIL_Z_INDEX = 4;
@@ -103,13 +100,30 @@ export function startShopUi(): void {
 	railLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left;
 	railLayout.Parent = rail;
 
+	// A centred sheet reserves a gutter on each side. Scale the entire rail
+	// to its own gutter so its hit targets cannot cover the prize list when
+	// DeviceSafeInsets take space from both sides of a landscape phone.
+	const railScale = new Instance("UIScale");
+	railScale.Parent = rail;
+	const fitRail = () => {
+		const portrait = sheetGui.AbsoluteSize.Y > sheetGui.AbsoluteSize.X;
+		railLayout.FillDirection = portrait ? Enum.FillDirection.Horizontal : Enum.FillDirection.Vertical;
+		rail.AnchorPoint = portrait ? new Vector2(0.5, 1) : new Vector2(0, 0.5);
+		rail.Position = portrait ? new UDim2(0.5, 0, 1, -4) : UDim2.fromScale(0, 0.5);
+		railScale.Scale = portrait
+			? math.min(1, sheetGui.AbsoluteSize.Y / 766)
+			: math.min(1, (sheetGui.AbsoluteSize.X * 0.085) / (RAIL_TAB_SIZE.X.Offset + RAIL_INSET));
+	};
+	const resized = sheetGui.GetPropertyChangedSignal("AbsoluteSize").Connect(fitRail);
+	rail.Destroying.Connect(() => resized.Disconnect());
+	fitRail();
+
 	for (let index = 0; index < RAIL_TABS.size(); index++) {
 		const tab = RAIL_TABS[index];
 		const button = buildChunkyButton({
 			name: `${tab.title}Tab`,
 			size: RAIL_TAB_SIZE,
 			title: tab.title,
-			iconGlyph: tab.iconGlyph,
 			color: tab.color,
 			shadowColor: tab.shadow,
 			layoutOrder: index + 1,
@@ -119,8 +133,6 @@ export function startShopUi(): void {
 		});
 		railButtons.set(tab.id, button);
 	}
-
-	warn("[Shop] rail tab icons are placeholder glyphs until tab art assets are imported");
 
 	// The retired RoundService used to replicate `RoundPhase` ("Playing"), but
 	// the ported DontSpillIt stack is now authoritative: it puts a player on

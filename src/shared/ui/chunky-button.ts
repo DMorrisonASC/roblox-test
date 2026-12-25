@@ -1,3 +1,4 @@
+import { illustrate } from "shared/ui/illustrations";
 import { attachPressFeedback } from "shared/ui/press";
 import { RAIL_FONT } from "shared/ui/scale";
 import { applyElevation, ELEVATION_LEVELS } from "shared/ui/shadow";
@@ -6,29 +7,26 @@ import { chunkyDarkTheme } from "shared/ui/theme";
 
 // Placeholder. Rail card geometry. Depth is taken from the rail elevation
 // level so the face inset and native UIShadow offset stay in step; against a
-// 4 px stroke it leaves a 6 px visible shadow strip (8 - 4/2), and D >= 2X is
+// thin stroke the short offset leaves a visible shadow strip. That gap is
 // what stops the outline eating the shadow and making the card read flat. The
 // face is inset by this depth and the UIShadow child is offset by the same
 // amount, so the shadow remains inside the card's layout cell and disappears
 // when pressed.
 export const CHUNKY_DEPTH = ELEVATION_LEVELS.rail.offset.X.Offset;
-const CORNER_RADIUS = 12;
-const BORDER_THICKNESS = 4;
+const CORNER_RADIUS = 16;
+const BORDER_THICKNESS = 1;
 const OUTLINE_COLOR = chunkyDarkTheme().colors.outline;
 const ICON_SIZE = 40;
-const ICON_TOP_GAP = 8;
+const ICON_TOP_GAP = 4;
 const TITLE_HEIGHT = 16;
 const TITLE_BOTTOM_GAP = 4;
 const TITLE_MIN_SIZE = 10;
 const TITLE_MAX_SIZE = 14;
-const ICON_MIN_SIZE = 16;
-const ICON_MAX_SIZE = 26;
 
 export interface ChunkyButtonOptions {
 	readonly name: string;
 	readonly size: UDim2;
 	readonly title: string;
-	readonly iconGlyph: string;
 	readonly color: Color3;
 	readonly shadowColor: Color3;
 	readonly layoutOrder?: number;
@@ -46,7 +44,7 @@ export interface ChunkyButton {
 }
 
 // The rail's poster card: transparent cell, bright face inset on the
-// bottom/right, native UIShadow child for depth, thick outline, fixed icon
+// bottom/right, native UIShadow child for depth, thin edge, fixed icon
 // slot, and a bottom title band whose TextScaled label is capped by a
 // UITextSizeConstraint.
 export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
@@ -96,7 +94,7 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 	highlight.Position = UDim2.fromScale(0.08, 0.055);
 	highlight.Size = new UDim2(0.84, 0, 0.2, 0);
 	highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255);
-	highlight.BackgroundTransparency = 0.8;
+	highlight.BackgroundTransparency = 0.95;
 	highlight.BorderSizePixel = 0;
 	highlight.ZIndex = z + 2;
 	highlight.Parent = front;
@@ -104,23 +102,15 @@ export function buildChunkyButton(options: ChunkyButtonOptions): ChunkyButton {
 	highlightCorner.CornerRadius = new UDim(0, CORNER_RADIUS - 4);
 	highlightCorner.Parent = highlight;
 
-	const icon = new Instance("TextLabel");
+	const icon = new Instance("Frame");
 	icon.Name = "Icon";
 	icon.AnchorPoint = new Vector2(0.5, 0);
 	icon.Position = new UDim2(0.5, 0, 0, ICON_TOP_GAP);
 	icon.Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE);
 	icon.BackgroundTransparency = 1;
-	icon.BorderSizePixel = 0;
-	icon.Font = RAIL_FONT;
-	icon.Text = options.iconGlyph;
-	icon.TextColor3 = Color3.fromRGB(255, 255, 255);
-	icon.TextXAlignment = Enum.TextXAlignment.Center;
-	icon.TextYAlignment = Enum.TextYAlignment.Center;
-	icon.TextScaled = true;
 	icon.ZIndex = z + 2;
 	icon.Parent = front;
-	addTextSizeConstraint(icon, ICON_MIN_SIZE, ICON_MAX_SIZE);
-	outlineText(icon, TITLE_OUTLINE_THICKNESS);
+	illustrate(icon, options.title, ICON_SIZE, z + 3);
 
 	const label = new Instance("TextLabel");
 	label.Name = "Title";
