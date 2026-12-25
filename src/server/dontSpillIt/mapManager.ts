@@ -54,6 +54,11 @@ function unloadMap(): void {
 	currentMap = undefined;
 }
 
+function hasMap(name: string): boolean {
+	const template = serverStorage.FindFirstChild(MAPS_STORAGE_FOLDER_NAME)?.FindFirstChild(name);
+	return template !== undefined && template.IsA("Model") && template.Archivable;
+}
+
 function loadMap(mapModelName?: string): Model {
 	unloadMap();
 	const mapsFolder = serverStorage.FindFirstChild(MAPS_STORAGE_FOLDER_NAME);
@@ -176,6 +181,7 @@ function teleportCharacter(player: Player, targetCFrame: CFrame): void {
 export const MapManager = {
 	getLobbySpawns,
 	unloadMap,
+	hasMap,
 	loadMap,
 	getStartSpawns,
 	waitForMapReady,

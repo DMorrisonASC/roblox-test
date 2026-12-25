@@ -51,6 +51,8 @@ import {
 	SET_TOURNAMENT_OPT_IN_REMOTE_NAME,
 	SOUP_ATTRIBUTE,
 	STEADY_MODE_ATTRIBUTE,
+	TournamentPhase,
+	TOURNAMENT_PAUSED_ATTRIBUTE,
 	TOURNAMENT_PHASE_ATTRIBUTE,
 	TOURNAMENT_QUEUED_ATTRIBUTE,
 } from "shared/constants";
@@ -89,8 +91,6 @@ const Notification = getRemoteEvent(NOTIFICATION_REMOTE_NAME);
 const ResultsUpdate = getRemoteEvent(RESULTS_UPDATE_REMOTE_NAME);
 const ReturnToLobby = getRemoteEvent(RETURN_TO_LOBBY_REMOTE_NAME);
 const SetTournamentOptIn = getRemoteEvent(SET_TOURNAMENT_OPT_IN_REMOTE_NAME);
-
-type TournamentPhase = "INTERMISSION" | "MAP_VOTING" | "COUNTDOWN" | "ROUND_ACTIVE" | "RESULTS";
 
 interface QualifiedEntry {
 	readonly player: Player;
@@ -607,13 +607,197 @@ players.PlayerRemoving.Connect((player) => {
 	broadcastState();
 });
 
+// Only the tournament loop consumes a jump. A second coroutine could unload
+// the map under a character still deploying, or let an old countdown start
+// another round. A newer request supersedes one still waiting for a safe point.
+let requested: TournamentPhase | undefined;
+let pausedAt: number | undefined;
+let pausedSeconds = 0;
+
+function hasRequest(): boolean {
+	return requested !== undefined;
+}
+
+function takeRequest(): TournamentPhase | undefined {
+	const phase = requested;
+	requested = undefined;
+	return phase;
+}
+
+function takeResultsRequest(): boolean {
+	if (requested !== "RESULTS") return false;
+	requested = undefined;
+	return true;
+}
+
+function pausePhase(): void {
+	if (pausedAt !== undefined) return;
+	pausedAt = os.clock();
+	replicatedStorage.SetAttribute(TOURNAMENT_PAUSED_ATTRIBUTE, true);
+}
+
+function resumePhase(): void {
+	if (pausedAt !== undefined) pausedSeconds += os.clock() - pausedAt;
+	pausedAt = undefined;
+	replicatedStorage.SetAttribute(TOURNAMENT_PAUSED_ATTRIBUTE, false);
+}
+
+function setPhase(phase: TournamentPhase): void {
+	requested = phase;
+	resumePhase();
+}
+
+// currentTimer remains the whole-second value sent to the HUD. Excluding
+// paused intervals from the clock also preserves the unfinished part of a
+// tick. Checking a flag only after task.wait(1) would lose that fraction and
+// could advance a phase while paused on its last second.
+function phaseClock(): number {
+	return (pausedAt ?? os.clock()) - pausedSeconds;
+}
+
+function waitForTick(seconds: number): boolean {
+	const deadline = phaseClock() + seconds;
+	while (!hasRequest() && (pausedAt !== undefined || phaseClock() < deadline)) task.wait();
+	return !hasRequest();
+}
+
+function showResults(preview: boolean): void {
+	// A jump from outside gameplay has no legal scores. Clear any previous
+	// finishers before publishing the ordinary results payload so an old round
+	// cannot pay out twice or record a second tournament win.
+	if (preview) {
+		clearRoundParticipants();
+		qualifiedOrder.clear();
+		eliminatedOrder.clear();
+	}
+	// 5. RESULTS
+	roundSessionId += 1;
+	SoupManager.RoundActive = false;
+	CombatManager.CombatEnabled = false;
+	ObstacleController.Stop();
+	for (const plr of players.GetPlayers()) {
+		PhysicsCharacterManager.SetGameplayPhysicsActive(plr, false);
+	}
+	currentPhase = "RESULTS";
+	statusText = string.format("Round %d Results!", currentRound);
+	PowerManager.EndRound();
+
+	const resultsList: ResultsRow[] = [];
+	const qualifiedSet = new Set<Player>();
+	for (let index = 0; index < qualifiedOrder.size(); index++) {
+		const entry = qualifiedOrder[index];
+		const place = index + 1;
+		if (entry.player.Parent !== undefined) {
+			qualifiedSet.add(entry.player);
+			const pts = math.max(10, 120 - (place - 1) * 15) + math.floor(entry.soup * 0.5);
+			const totalPoints = (tournamentPoints.get(entry.player) ?? 0) + pts;
+			tournamentPoints.set(entry.player, totalPoints);
+			resultsList.push({
+				Name: entry.player.DisplayName,
+				Status: `QUALIFIED #${place}`,
+				Qualified: true,
+				Soup: entry.soup,
+				RoundPoints: pts,
+				TotalPoints: totalPoints,
+			});
+		}
+	}
+
+	for (const plr of roundParticipants) {
+		if (plr.Parent !== undefined && !qualifiedSet.has(plr)) {
+			const st = SoupManager.GetState(plr);
+			const soupLeft = st !== undefined ? math.floor(st.soup + 0.5) : 0;
+			const pts = soupLeft > 0 ? math.floor(soupLeft * 0.2) : 0;
+			const totalPoints = (tournamentPoints.get(plr) ?? 0) + pts;
+			tournamentPoints.set(plr, totalPoints);
+			resultsList.push({
+				Name: plr.DisplayName,
+				Status: soupLeft <= 0 ? "SPILLED OUT" : "TIME UP",
+				Qualified: false,
+				Soup: soupLeft,
+				RoundPoints: pts,
+				TotalPoints: totalPoints,
+			});
+		}
+	}
+
+	resultsList.sort((a, b) => {
+		if (a.TotalPoints !== b.TotalPoints) return a.TotalPoints > b.TotalPoints;
+		return a.Soup > b.Soup;
+	});
+
+	const isTournamentEnd = !preview && currentRound >= DontSpillItConfig.ROUNDS_PER_TOURNAMENT;
+	let championName: string | undefined = undefined;
+	if (resultsList.size() > 0 && resultsList[0].TotalPoints > 0) {
+		championName = resultsList[0].Name;
+	}
+	let championUserId = 0;
+	let championWins = 0;
+	if (isTournamentEnd) {
+		for (const plr of roundParticipants) {
+			if (plr.Parent !== undefined) {
+				const isWin = championName !== undefined && plr.DisplayName === championName;
+				PlayerDataManager.recordTournamentEnd(plr, isWin);
+				if (isWin) {
+					championUserId = plr.UserId;
+					championWins = PlayerDataManager.getWins(plr);
+				}
+			}
+		}
+	}
+
+	ResultsUpdate.FireAllClients({
+		Round: currentRound,
+		TotalRounds: DontSpillItConfig.ROUNDS_PER_TOURNAMENT,
+		IsTournamentEnd: isTournamentEnd,
+		Champion: championName,
+		ChampionUserId: championUserId,
+		ChampionWins: championWins,
+		Rows: resultsList,
+	});
+
+	do {
+		for (let t = DontSpillItConfig.RESULTS_TIME; t >= 1; t--) {
+			currentTimer = t;
+			broadcastState();
+			if (!waitForTick(1)) break;
+		}
+	} while (takeResultsRequest());
+	if (preview) return;
+	for (const plr of roundParticipants) {
+		if (plr.Parent !== undefined) {
+			sendToLobby(plr);
+		}
+	}
+	clearRoundParticipants();
+	MapManager.unloadMap();
+
+	if (isTournamentEnd) {
+		currentRound = 1;
+		clearRoster();
+		tournamentPoints.clear();
+		for (const plr of players.GetPlayers()) {
+			tournamentPoints.set(plr, 0);
+		}
+	} else {
+		currentRound += 1;
+	}
+}
+
 function startLoop(): void {
 	if (loopRunning) return; // Prevent duplicate round loops!
 	loopRunning = true;
+	resumePhase();
 	MapManager.unloadMap();
 
 	task.spawn(() => {
 		while (true) {
+			const jump = takeRequest();
+			if (jump !== undefined) {
+				roundSessionId += 1;
+				if (currentPhase === "ROUND_ACTIVE") PowerManager.EndRound();
+				currentTimer = 0;
+			}
 			// Ensure clean lobby state between tournaments or rounds.
 			// Always return any player still in the kitchen to Lobby BEFORE unloading ActiveMap
 			// so a floor is never destroyed beneath a character.
@@ -638,6 +822,12 @@ function startLoop(): void {
 
 			MapManager.unloadMap();
 
+			if (jump === "RESULTS") {
+				showResults(true);
+				continue;
+			}
+			const skipLobby = jump !== undefined && jump !== "INTERMISSION";
+			const directMap = jump === "COUNTDOWN" || jump === "ROUND_ACTIVE";
 			// 1. INTERMISSION / AUTO-ENROLLMENT
 			// Before Round 1: wait cleanly for enough active players. Every
 			// non-AFK player is enrolled by default; getQueuedPlayers excludes
@@ -657,7 +847,7 @@ function startLoop(): void {
 					);
 					broadcastState();
 					while (getQueuedPlayers().size() < DontSpillItConfig.MIN_PLAYERS) {
-						task.wait(0.5);
+						if (!waitForTick(0.5)) break;
 						const nowQ = getQueuedPlayers();
 						const nextText = string.format(
 							"Waiting for active players (%d / %d enrolled)",
@@ -669,12 +859,13 @@ function startLoop(): void {
 							broadcastState();
 						}
 					}
+					if (hasRequest()) continue;
 					queued = getQueuedPlayers();
 				}
 
 				statusText = string.format("Tournament starting soon! (%d queued)", queued.size());
 				let cancelled = false;
-				for (let t = DontSpillItConfig.INTERMISSION_TIME; t >= 1; t--) {
+				for (let t = skipLobby ? 0 : DontSpillItConfig.INTERMISSION_TIME; t >= 1; t--) {
 					const nowQueued = getQueuedPlayers();
 					if (nowQueued.size() < DontSpillItConfig.MIN_PLAYERS) {
 						cancelled = true;
@@ -683,7 +874,7 @@ function startLoop(): void {
 					currentTimer = t;
 					statusText = string.format("Tournament starting in %ds! (%d queued)", t, nowQueued.size());
 					broadcastState();
-					task.wait(1);
+					if (!waitForTick(1)) break;
 				}
 				if (cancelled) {
 					currentTimer = 0;
@@ -725,12 +916,12 @@ function startLoop(): void {
 					currentRound,
 					DontSpillItConfig.ROUNDS_PER_TOURNAMENT,
 				);
-				for (let t = DontSpillItConfig.INTERMISSION_TIME; t >= 1; t--) {
+				for (let t = skipLobby ? 0 : DontSpillItConfig.INTERMISSION_TIME; t >= 1; t--) {
 					pruneRoster();
 					if (tournamentRoster.size() === 0) break;
 					currentTimer = t;
 					broadcastState();
-					task.wait(1);
+					if (!waitForTick(1)) break;
 				}
 				pruneRoster();
 				if (tournamentRoster.size() === 0) {
@@ -740,14 +931,17 @@ function startLoop(): void {
 				}
 			}
 
+			if (hasRequest()) continue;
 			// 2. MAP VOTING (only eligible tournamentRoster participants vote & enter!)
-			currentPhase = "MAP_VOTING";
 			votes.clear();
-			statusText = "Vote for the next map!";
-			broadcastVotes();
+			if (!directMap) {
+				currentPhase = "MAP_VOTING";
+				statusText = "Vote for the next map!";
+				broadcastVotes();
+			}
 
 			let votingAborted = false;
-			for (let t = DontSpillItConfig.VOTING_TIME; t >= 1; t--) {
+			for (let t = directMap ? 0 : DontSpillItConfig.VOTING_TIME; t >= 1; t--) {
 				pruneRoster();
 				if (tournamentRoster.size() < (currentRound === 1 ? DontSpillItConfig.MIN_PLAYERS : 1)) {
 					votingAborted = true;
@@ -755,10 +949,11 @@ function startLoop(): void {
 				}
 				currentTimer = t;
 				broadcastState();
-				task.wait(1);
+				if (!waitForTick(1)) break;
 			}
 
 			pruneRoster();
+			if (hasRequest()) continue;
 			// Re-filter Round 1 roster in case any player toggled AFK right at the end of MAP_VOTING
 			if (currentRound === 1) {
 				for (let i = tournamentRoster.size() - 1; i >= 0; i--) {
@@ -777,7 +972,20 @@ function startLoop(): void {
 				continue;
 			}
 
-			const mapOption = pickWinningMap();
+			// A Playing jump bypasses only the ballot and timed countdown. Keep
+			// the same loading, deployment and activation path or the HUD could
+			// announce Playing while racers are frozen in an empty lobby.
+			let mapOption: MapOption;
+			if (directMap) {
+				const options = DontSpillItConfig.MAP_OPTIONS.filter(
+					(opt) => opt.Available && MapManager.hasMap(opt.MapModelName),
+				);
+				if (options.size() === 0) {
+					warn("[Tournament] No available map models for phase jump");
+					continue;
+				}
+				mapOption = options[math.random(1, options.size()) - 1];
+			} else mapOption = pickWinningMap();
 			currentMapOption = mapOption;
 			Notification.FireAllClients(`Selected: ${mapOption.Title}!`, "Info");
 
@@ -788,7 +996,8 @@ function startLoop(): void {
 			broadcastState();
 
 			const mapModel = MapManager.loadMap(mapOption.MapModelName);
-			MapManager.waitForMapReady(mapModel, 3.0);
+			const ready = MapManager.waitForMapReady(mapModel, 3.0);
+			if (hasRequest() || (directMap && !ready)) continue;
 			SoupManager.SpillMultiplier = mapOption.SpillMultiplier ?? 1.0;
 			const fallOutY = mapModel.GetAttribute(MAP_FALL_OUT_Y_ATTRIBUTE);
 			SoupManager.FallOutY = typeIs(fallOutY, "number") ? fallOutY : 55;
@@ -800,6 +1009,10 @@ function startLoop(): void {
 			replicatedStorage.SetAttribute(ACTIVE_MAP_THEME_ATTRIBUTE, mapOption.Theme ?? "");
 
 			const startSpawns = MapManager.getStartSpawns();
+			if (directMap && startSpawns.size() === 0) {
+				warn("[Tournament] Selected map has no start spawns");
+				continue;
+			}
 			clearRoundParticipants();
 			qualifiedOrder.clear();
 			eliminatedOrder.clear();
@@ -814,7 +1027,8 @@ function startLoop(): void {
 					ensureCharacterLoaded(plr);
 					// Re-verify after potential LoadCharacter yield so a player who toggled AFK
 					// during Round 1 load is never teleported onto the course.
-					if (canDeployPlayerToCurrentRound(plr)) {
+					if (hasRequest()) break;
+					if (canDeployPlayerToCurrentRound(plr) && (!directMap || characterIsReady(plr))) {
 						// Lua used 1-based roster index `i` and a 1-based spawns array;
 						// the 0-based loop index maps directly to the same modulo slot.
 						const spawnIndex = i % math.max(1, startSpawns.size());
@@ -835,12 +1049,17 @@ function startLoop(): void {
 						// identity. If `plr` disconnected during the character-load
 						// yield, PlayerRemoving already removed them, so this can pop
 						// a different participant; reported rather than redesigned.
-						roundParticipants.pop();
+						// Admin deployment can also reject a missing root. Only pop the
+						// entry we just pushed if it survived PlayerRemoving, so another
+						// deployed racer cannot be left frozen outside the activation list.
+						if (!directMap || roundParticipants[roundParticipants.size() - 1] === plr)
+							roundParticipants.pop();
 						enforceLobbyState(plr, false);
 					}
 				}
 			}
 
+			if (hasRequest()) continue;
 			if (roundParticipants.size() === 0) {
 				currentRound = 1;
 				clearRoster();
@@ -854,12 +1073,14 @@ function startLoop(): void {
 			}
 
 			statusText = "Hold onto your soup!";
-			for (let t = DontSpillItConfig.COUNTDOWN_TIME; t >= 1; t--) {
+			for (let t = jump === "ROUND_ACTIVE" ? 0 : DontSpillItConfig.COUNTDOWN_TIME; t >= 1; t--) {
 				currentTimer = t;
 				broadcastState();
-				task.wait(1);
+				if (!waitForTick(1)) break;
 			}
 
+			if (!waitForTick(0)) continue;
+			if (directMap && (mapModel.Parent === undefined || roundParticipants.size() === 0)) continue;
 			// 4. ROUND ACTIVE
 			currentPhase = "ROUND_ACTIVE";
 			statusText = "Carry your soup to the FINISH!";
@@ -908,125 +1129,23 @@ function startLoop(): void {
 				currentTimer = t;
 				broadcastState();
 				const alive = countStatus().alive;
-				if (alive === 0) break;
-				task.wait(1);
-			}
-
-			// 5. RESULTS
-			roundSessionId += 1;
-			SoupManager.RoundActive = false;
-			CombatManager.CombatEnabled = false;
-			ObstacleController.Stop();
-			for (const plr of players.GetPlayers()) {
-				PhysicsCharacterManager.SetGameplayPhysicsActive(plr, false);
-			}
-			currentPhase = "RESULTS";
-			statusText = string.format("Round %d Results!", currentRound);
-			PowerManager.EndRound();
-
-			const resultsList: ResultsRow[] = [];
-			const qualifiedSet = new Set<Player>();
-			for (let index = 0; index < qualifiedOrder.size(); index++) {
-				const entry = qualifiedOrder[index];
-				const place = index + 1;
-				if (entry.player.Parent !== undefined) {
-					qualifiedSet.add(entry.player);
-					const pts = math.max(10, 120 - (place - 1) * 15) + math.floor(entry.soup * 0.5);
-					const totalPoints = (tournamentPoints.get(entry.player) ?? 0) + pts;
-					tournamentPoints.set(entry.player, totalPoints);
-					resultsList.push({
-						Name: entry.player.DisplayName,
-						Status: `QUALIFIED #${place}`,
-						Qualified: true,
-						Soup: entry.soup,
-						RoundPoints: pts,
-						TotalPoints: totalPoints,
-					});
+				if (alive === 0) {
+					waitForTick(0);
+					break;
 				}
+				if (!waitForTick(1)) break;
 			}
 
-			for (const plr of roundParticipants) {
-				if (plr.Parent !== undefined && !qualifiedSet.has(plr)) {
-					const st = SoupManager.GetState(plr);
-					const soupLeft = st !== undefined ? math.floor(st.soup + 0.5) : 0;
-					const pts = soupLeft > 0 ? math.floor(soupLeft * 0.2) : 0;
-					const totalPoints = (tournamentPoints.get(plr) ?? 0) + pts;
-					tournamentPoints.set(plr, totalPoints);
-					resultsList.push({
-						Name: plr.DisplayName,
-						Status: soupLeft <= 0 ? "SPILLED OUT" : "TIME UP",
-						Qualified: false,
-						Soup: soupLeft,
-						RoundPoints: pts,
-						TotalPoints: totalPoints,
-					});
-				}
-			}
-
-			resultsList.sort((a, b) => {
-				if (a.TotalPoints !== b.TotalPoints) return a.TotalPoints > b.TotalPoints;
-				return a.Soup > b.Soup;
-			});
-
-			const isTournamentEnd = currentRound >= DontSpillItConfig.ROUNDS_PER_TOURNAMENT;
-			let championName: string | undefined = undefined;
-			if (resultsList.size() > 0 && resultsList[0].TotalPoints > 0) {
-				championName = resultsList[0].Name;
-			}
-			let championUserId = 0;
-			let championWins = 0;
-			if (isTournamentEnd) {
-				for (const plr of roundParticipants) {
-					if (plr.Parent !== undefined) {
-						const isWin = championName !== undefined && plr.DisplayName === championName;
-						PlayerDataManager.recordTournamentEnd(plr, isWin);
-						if (isWin) {
-							championUserId = plr.UserId;
-							championWins = PlayerDataManager.getWins(plr);
-						}
-					}
-				}
-			}
-
-			ResultsUpdate.FireAllClients({
-				Round: currentRound,
-				TotalRounds: DontSpillItConfig.ROUNDS_PER_TOURNAMENT,
-				IsTournamentEnd: isTournamentEnd,
-				Champion: championName,
-				ChampionUserId: championUserId,
-				ChampionWins: championWins,
-				Rows: resultsList,
-			});
-
-			for (let t = DontSpillItConfig.RESULTS_TIME; t >= 1; t--) {
-				currentTimer = t;
-				broadcastState();
-				task.wait(1);
-			}
-
-			for (const plr of roundParticipants) {
-				if (plr.Parent !== undefined) {
-					sendToLobby(plr);
-				}
-			}
-			clearRoundParticipants();
-			MapManager.unloadMap();
-
-			if (isTournamentEnd) {
-				currentRound = 1;
-				clearRoster();
-				tournamentPoints.clear();
-				for (const plr of players.GetPlayers()) {
-					tournamentPoints.set(plr, 0);
-				}
-			} else {
-				currentRound += 1;
-			}
+			if (hasRequest() && !takeResultsRequest()) continue;
+			showResults(false);
 		}
 	});
 }
 
 export const TournamentManager = {
+	SetPhase: setPhase,
+	PausePhase: pausePhase,
+	ResumePhase: resumePhase,
 	IsQueued: isQueued,
 	IsInActiveTournament: isInActiveTournament,
 	IsActiveRoundParticipant: isActiveRoundParticipant,

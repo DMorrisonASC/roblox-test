@@ -1,7 +1,11 @@
 // This import must stay first: requiring remoteBootstrap executes
 // ensureDontSpillItRemotes() before the manager modules below are required,
 // because those modules call WaitForChild on their remotes at top level and a
-// fresh place has neither the Remotes folder nor its RemoteEvents yet.
+// fresh place has neither the Remotes folder nor its RemoteEvents yet. The
+// server entry point must also import bootstrap before any other module that
+// transitively requires a manager (for example AdminService importing
+// TournamentManager); otherwise roblox-ts emits that manager's require first
+// and its top-level WaitForChild blocks before this file can run the ensure.
 import { DONT_SPILL_IT_REMOTE_ENSURE_RESULT } from "server/dontSpillIt/remoteBootstrap";
 import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import { CombatManager } from "server/dontSpillIt/combatManager";

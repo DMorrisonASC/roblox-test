@@ -1,6 +1,15 @@
 import { logInfo } from "shared/logger";
-import { AdminService } from "server/adminService";
+// Keep this import before AdminService and PowerTests. roblox-ts emits static
+// imports in source order, and both modules now reach the DontSpillIt manager
+// graph at require time (AdminService imports TournamentManager for the admin
+// phase controls; PowerTests comes from powerManager). Those managers call
+// WaitForChild on ReplicatedStorage.DontSpillIt.Remotes at module evaluation,
+// so requiring either one before bootstrap would make them wait forever before
+// remoteBootstrap could run ensureDontSpillItRemotes(). That regression produced
+// empty runtime remotes, an endless server hang at SoupUpdate, and a matching
+// client hang at PhysicsImpulse even though Rojo was connected and serving.
 import { startDontSpillItServer } from "server/dontSpillIt/bootstrap";
+import { AdminService } from "server/adminService";
 import { PowerTests } from "server/dontSpillIt/powerManager";
 import { EconomyService } from "server/economyService";
 

@@ -10,7 +10,13 @@ import {
 	DEFAULT_FLY_SPEED,
 	DEFAULT_WALK_SPEED,
 } from "shared/admin";
-import { ADMIN_POWER_ACTION_REMOTE_NAME, HELD_POWER_ATTRIBUTE } from "shared/constants";
+import {
+	ADMIN_POWER_ACTION_REMOTE_NAME,
+	TOURNAMENT_PHASES,
+	TOURNAMENT_PHASE_ATTRIBUTE,
+	TOURNAMENT_PAUSED_ATTRIBUTE,
+	TournamentPhase,
+} from "shared/constants";
 import { POWER_IDS, POWER_METADATA } from "shared/dontSpillIt/powers";
 import { applyChunkyChrome, ChunkyChrome, shadowOf } from "shared/ui/chunky-chrome";
 import { buildChunkyPanel } from "shared/ui/chunky-panel";
@@ -487,9 +493,14 @@ export function startAdminPanel(): void {
 	selector.button.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
 	selector.button.LayoutOrder = 4;
 	selector.button.Parent = controls;
+	// The former Grant and Use pair mirrored the two server stages (stage into
+	// the held slot, then consume that slot), but it made the power selector
+	// only affect Grant and forced an extra click before every test. `usePower`
+	// now grants and activates the selected power in one authenticated request;
+	// the button label follows the selector rather than the replicated held
+	// attribute, so what the admin sees selected is exactly what Use fires.
 	const labels: Record<AdminPowerAction, string> = {
-		grantPower: "Grant",
-		useHeldPower: "Use",
+		usePower: "Use selected",
 		resetPowerCooldown: "Reset cooldown",
 		clearPowerBuffs: "Clear buffs",
 		applyPowerBuff: "Apply buff (passive)",
@@ -502,16 +513,63 @@ export function startAdminPanel(): void {
 		control.button.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
 		control.button.LayoutOrder = selector.button.LayoutOrder + index + 1;
 		control.button.Parent = controls;
-		if (action === "useHeldPower") {
-			const update = () => {
-				const held = localPlayer.GetAttribute(HELD_POWER_ATTRIBUTE);
-				control.setText(`Use: ${typeIs(held, "string") && held !== "" ? held : "(empty)"}`);
-			};
-			const changed = localPlayer.GetAttributeChangedSignal(HELD_POWER_ATTRIBUTE).Connect(update);
-			control.button.Destroying.Connect(() => changed.Disconnect());
-			update();
-		}
 	});
+
+	const phaseLabels: Record<TournamentPhase, string> = {
+		INTERMISSION: "Intermission",
+		MAP_VOTING: "Map voting",
+		COUNTDOWN: "Countdown",
+		ROUND_ACTIVE: "Playing",
+		RESULTS: "Results",
+	};
+	const phaseOrder = selector.button.LayoutOrder + ADMIN_POWER_ACTIONS.size() + 1;
+	const phaseStatus = createLabel({
+		name: "PhaseStatus",
+		text: "Phase",
+		size: new UDim2(1, 0, 0, CONTROL_HEIGHT),
+		textSize: PANEL_TYPE.caption.size,
+		color: THEME.colors.textSecondary,
+		xAlignment: Enum.TextXAlignment.Center,
+		layoutOrder: phaseOrder,
+		zIndex: LABEL_Z_INDEX,
+		font: RAIL_FONT,
+		parent: controls,
+	});
+	let phaseIndex = 0;
+	const phaseText = () => `${phaseLabels[TOURNAMENT_PHASES[phaseIndex]]}  >`;
+	const phaseSelector = createButton("PhaseSelector", phaseText(), THEME.colors.accent, () => {
+		phaseIndex = (phaseIndex + 1) % TOURNAMENT_PHASES.size();
+		phaseSelector.setText(phaseText());
+	});
+	phaseSelector.button.LayoutOrder = phaseOrder + 1;
+	phaseSelector.button.Size = new UDim2(1, 0, 0, CONTROL_HEIGHT);
+	phaseSelector.button.Parent = controls;
+	const actions = createHorizontalRow(phaseOrder + 2);
+	actions.Parent = controls;
+	const applyPhase = createButton("SetPhase", "Set", THEME.paint.card.color, () =>
+		powerRemote.FireServer("setPhase", TOURNAMENT_PHASES[phaseIndex]),
+	);
+	const paused = () => replicatedStorage.GetAttribute(TOURNAMENT_PAUSED_ATTRIBUTE) === true;
+	const pause = createButton("PausePhase", "Pause", THEME.paint.card.color, () =>
+		powerRemote.FireServer(paused() ? "resumePhase" : "pausePhase"),
+	);
+	for (const control of [applyPhase, pause]) {
+		control.button.Size = new UDim2(0.5, -CONTROL_PADDING / 2, 1, 0);
+		control.button.Parent = actions;
+	}
+	// The selector is an unsent choice. Only replicated state can confirm a
+	// transition, including a pause or jump made by another admin.
+	const refreshPhase = () => {
+		const value = replicatedStorage.GetAttribute(TOURNAMENT_PHASE_ATTRIBUTE);
+		const phase = TOURNAMENT_PHASES.find((candidate) => candidate === value);
+		phaseStatus.Text = `Phase: ${phase ? phaseLabels[phase] : "Waiting"}${paused() ? " (paused)" : ""}`;
+		pause.setText(paused() ? "Resume" : "Pause");
+	};
+	for (const attribute of [TOURNAMENT_PHASE_ATTRIBUTE, TOURNAMENT_PAUSED_ATTRIBUTE]) {
+		const connection = replicatedStorage.GetAttributeChangedSignal(attribute).Connect(refreshPhase);
+		phaseStatus.Destroying.Connect(() => connection.Disconnect());
+	}
+	refreshPhase();
 
 	const placePanel = (): void => {
 		const screenSize = screenGui.AbsoluteSize;

@@ -38,6 +38,7 @@ import { LockerUI } from "client/dontSpillIt/lockerUi";
 import type { LockerApi } from "client/dontSpillIt/lockerUi";
 import { ReversalVfxController } from "client/dontSpillIt/reversalVfxController";
 import { ShieldVfxController } from "client/dontSpillIt/shieldVfxController";
+import { SlapHitVfxController } from "client/dontSpillIt/slapHitVfxController";
 import { BombVfxController } from "client/dontSpillIt/bombVfxController";
 import { SmiteVfxController } from "client/dontSpillIt/smiteVfxController";
 import { SoupVisualController } from "client/dontSpillIt/soupVisualController";
@@ -81,6 +82,7 @@ import {
 	RAGDOLL_STATE_ATTRIBUTE,
 	RESULTS_UPDATE_REMOTE_NAME,
 	SET_SOUP_HAND_REMOTE_NAME,
+	SLAP_HIT_ACTION_NAME,
 	SOUP_ATTRIBUTE,
 	SOUP_HAND_ATTRIBUTE,
 	SOUP_UPDATE_REMOTE_NAME,
@@ -152,10 +154,11 @@ export function startDontSpillItClient(): void {
 	CameraController.start();
 	LobbyWaterController.Start();
 	// Pure presentation subscribers: read the replicated Shield and Super Speed
-	// facts plus the Smite, Bomb, per-jump Super Jump, and Reversal swap facts,
-	// then play the Studio-authored templates; they write no gameplay state and
-	// send nothing.
+	// facts plus the Slap, Smite, Bomb, per-jump Super Jump, and Reversal swap
+	// facts, then play the Studio-authored templates; they write no gameplay
+	// state and send nothing.
 	ShieldVfxController.Start();
+	SlapHitVfxController.Start();
 	BombVfxController.Start();
 	SmiteVfxController.Start();
 	JumpWindVfxController.Start();
@@ -471,7 +474,7 @@ export function startDontSpillItClient(): void {
 	});
 
 	CombatAction.OnClientEvent.Connect((vfxType: unknown, arg1?: unknown, arg2?: unknown) => {
-		if (vfxType === "SlapHit" && typeIs(arg1, "Vector3")) {
+		if (vfxType === SLAP_HIT_ACTION_NAME && typeIs(arg1, "Vector3")) {
 			// Server-confirmed stun contact cue for everyone; this is
 			// feedback after the authoritative hit, never a local hit decision.
 			splashVfx(arg1, Color3.fromRGB(255, 236, 170), 5.5);

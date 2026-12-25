@@ -15,7 +15,8 @@ import {
 import { ActivityTracker } from "server/dontSpillIt/activityTracker";
 import type { PowerTests } from "server/dontSpillIt/powerManager";
 import { setMovementBase } from "server/dontSpillIt/powerModifiers";
-import { ADMIN_POWER_ACTION_REMOTE_NAME } from "shared/constants";
+import { TournamentManager } from "server/dontSpillIt/tournamentManager";
+import { ADMIN_POWER_ACTION_REMOTE_NAME, TOURNAMENT_PHASES } from "shared/constants";
 import { isPowerId } from "shared/dontSpillIt/powers";
 
 interface FlyState {
@@ -316,8 +317,25 @@ function start(powerTests: typeof PowerTests): void {
 		if (!isAdmin(player)) return;
 		ActivityTracker.RecordActivity(player);
 		const [action, id] = args;
+		// Phase changes affect everyone. Reuse the authenticated channel above but
+		// accept only these explicit intents. Indexing the manager by client input
+		// would expose unrelated commands and let a forged phase bypass setup.
+		if (action === "setPhase") {
+			const phase = TOURNAMENT_PHASES.find((candidate) => candidate === id);
+			if (phase !== undefined) TournamentManager.SetPhase(phase);
+			else warn("[Admin] Unknown tournament phase");
+			return;
+		}
+		if (action === "pausePhase" || action === "resumePhase") {
+			if (action === "pausePhase") TournamentManager.PausePhase();
+			else TournamentManager.ResumePhase();
+			return;
+		}
 		let outcome: string | boolean = true;
-		if (action === "grantPower" || action === "applyPowerBuff") {
+		if (action === "usePower") {
+			if (!isPowerId(id)) outcome = "Unknown power id";
+			else outcome = powerTests.usePower(player, id);
+		} else if (action === "grantPower" || action === "applyPowerBuff") {
 			if (!isPowerId(id)) outcome = "Unknown power id";
 			else if (action === "grantPower") outcome = powerTests.grantPower(player, id);
 			else {
